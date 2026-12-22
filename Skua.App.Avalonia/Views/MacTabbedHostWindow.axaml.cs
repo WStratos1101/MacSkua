@@ -86,6 +86,11 @@ public partial class MacTabbedHostWindow : Window
     private DispatcherTimer? _boundsSyncTimer;
     private bool _pendingBoundsRaise;
     private bool _closing;
+    private bool _sameRoomEnabled;
+    private int _sameRoomNumber;
+    private readonly SemaphoreSlim _spawnGate = new(1, 1);
+    private DateTime _lastTabSpawnUtc = DateTime.MinValue;
+    private const int TabSpawnStaggerMs = 1800;
 
     public MacTabbedHostWindow() : this(Array.Empty<string>())
     {
@@ -386,16 +391,31 @@ public partial class MacTabbedHostWindow : Window
                                 string? line = await sr.ReadLineAsync(ct).ConfigureAwait(false);
                                 if (string.IsNullOrWhiteSpace(line)) return;
                                 string[]? args = JsonSerializer.Deserialize<string[]>(line);
-                                int spawnedPid = await Dispatcher.UIThread.InvokeAsync(() =>
+                                await _spawnGate.WaitAsync(ct).ConfigureAwait(false);
+                                int spawnedPid;
+                                try
                                 {
-                                    if (_closing)
-                                        return 0;
-                                    int pid = SpawnTab(args ?? Array.Empty<string>());
-                                    if (WindowState == WindowState.Minimized)
-                                        WindowState = WindowState.Normal;
-                                    Activate();
-                                    return pid;
-                                });
+                                    TimeSpan sinceLast = DateTime.UtcNow - _lastTabSpawnUtc;
+                                    int remainingMs = TabSpawnStaggerMs - (int)sinceLast.TotalMilliseconds;
+                                    if (remainingMs > 0 && _tabs.Count > 0)
+                                        await Task.Delay(remainingMs, ct).ConfigureAwait(false);
+
+                                    spawnedPid = await Dispatcher.UIThread.InvokeAsync(() =>
+                                    {
+                                        if (_closing)
+                                            return 0;
+                                        int pid = SpawnTab(args ?? Array.Empty<string>());
+                                        if (WindowState == WindowState.Minimized)
+                                            WindowState = WindowState.Normal;
+                                        Activate();
+                                        return pid;
+                                    });
+                                    _lastTabSpawnUtc = DateTime.UtcNow;
+                                }
+                                finally
+                                {
+                                    _spawnGate.Release();
+                                }
                                 try { await sw.WriteLineAsync(spawnedPid.ToString()).ConfigureAwait(false); } catch { }
                             }
                         }, ct);
@@ -836,6 +856,8 @@ public partial class MacTabbedHostWindow : Window
                         SyncActiveTabBounds(raise: true);
                     else
                         _ = SendTabCommandAsync(loadedTab, new { cmd = "syncBounds", x = 0, y = 0, width = 960, height = 540, visible = false, raise = false });
+                    if (_sameRoomEnabled && _sameRoomNumber > 0)
+                        _ = SendTabCommandAsync(loadedTab, new { cmd = "setSameRoom", enabled = true, roomNumber = _sameRoomNumber });
                 }
             }
             if (_activeTab is not null)
@@ -924,7 +946,7 @@ public partial class MacTabbedHostWindow : Window
     {
         try
         {
-            if (_managerProcess is not null && !_managerProcess.HasExited)
+            if (_managerProcess is not null && !IsProcessExited(_managerProcess))
             {
                 // Already running — bring Manager to front on macOS via AppleScript
                 Process.Start(new ProcessStartInfo("osascript", $"-e 'tell application \"System Events\" to set frontmost of first process whose unix id is {_managerProcess.Id} to true'")
@@ -972,6 +994,11 @@ public partial class MacTabbedHostWindow : Window
     private void NativeArmyStartAll_Click(object? sender, EventArgs e) => ArmyStartAll_Click(sender, new RoutedEventArgs());
     private void NativeArmyStopAll_Click(object? sender, EventArgs e) => ArmyStopAll_Click(sender, new RoutedEventArgs());
     private void NativeArmyLoadAll_Click(object? sender, EventArgs e) => ArmyLoadAll_Click(sender, new RoutedEventArgs());
+    private void NativeToggleSameRoom_Click(object? sender, EventArgs e)
+    {
+        ArmySameRoomToggle.IsChecked = !(ArmySameRoomToggle.IsChecked == true);
+        ArmySameRoom_Click(sender, new RoutedEventArgs());
+    }
     private void NativeOpenScriptLoader_Click(object? sender, EventArgs e) { if (_activeTab is not null) _ = SendTabCommandAsync(_activeTab, new { cmd = "openWindow", key = "Script Loader" }); }
     private void NativeOpenScriptRepo_Click(object? sender, EventArgs e) { if (_activeTab is not null) _ = SendTabCommandAsync(_activeTab, new { cmd = "openWindow", key = "Script Repo" }); }
     private void NativeOpenScheduler_Click(object? sender, EventArgs e) => OpenArmyScheduler();
@@ -1285,6 +1312,30 @@ public partial class MacTabbedHostWindow : Window
         {
             tab.HidePlayers = enable;
             _ = SendTabCommandAsync(tab, new { cmd = "setHidePlayers", value = enable });
+        }
+    }
+
+    private void ArmySameRoom_Click(object? sender, RoutedEventArgs e)
+    {
+        bool enable = ArmySameRoomToggle.IsChecked == true;
+        _sameRoomEnabled = enable;
+        if (enable)
+        {
+            if (_sameRoomNumber <= 0)
+                _sameRoomNumber = Random.Shared.Next(10000, 99999);
+            ArmySameRoomText.Text = $"Room {_sameRoomNumber}";
+            ToolTip.SetTip(ArmySameRoomToggle, $"Locked all tabs to room #{_sameRoomNumber} (click to unlock)");
+        }
+        else
+        {
+            _sameRoomNumber = 0;
+            ArmySameRoomText.Text = "Same Room";
+            ToolTip.SetTip(ArmySameRoomToggle, "Lock all tabs to join the exact same private room number");
+        }
+
+        foreach (TabSession tab in _tabs.ToArray())
+        {
+            _ = SendTabCommandAsync(tab, new { cmd = "setSameRoom", enabled = enable, roomNumber = _sameRoomNumber });
         }
     }
 

@@ -8,56 +8,41 @@
              x:DataType="vms:AboutViewModel"
              d:DesignHeight="700" d:DesignWidth="600"
              mc:Ignorable="d">
-    <Grid Margin="12" RowDefinitions="Auto,*">
-        <!-- Header Card -->
+    <Grid RowDefinitions="Auto,*">
+        <!-- Flat native macOS About header -->
         <Border Grid.Row="0"
                 Background="{DynamicResource SkuaSurfaceBrush}"
                 BorderBrush="{DynamicResource SkuaBorderBrush}"
-                BorderThickness="1"
-                CornerRadius="8"
-                Padding="12,10"
-                Margin="0,0,0,10">
-            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" VerticalAlignment="Center">
-                <Border Grid.Column="0"
-                        Width="40" Height="40"
-                        CornerRadius="8"
+                BorderThickness="0,0,0,1"
+                Padding="20,16">
+            <StackPanel Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
+                <Border Width="44" Height="44"
+                        CornerRadius="10"
                         ClipToBounds="True"
                         VerticalAlignment="Center">
                     <Image Source="avares://Skua.Shared.Avalonia/Assets/SkuaClientShellImage.png"
                            Stretch="UniformToFill" />
                 </Border>
-                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                    <TextBlock Text="ABOUT &amp; INFO"
-                               FontSize="10"
-                               FontWeight="Bold"
-                               Foreground="{DynamicResource SkuaMutedTextBrush}" />
+                <StackPanel Spacing="2" VerticalAlignment="Center">
                     <TextBlock FontSize="16"
-                               FontWeight="Bold"
+                               FontWeight="SemiBold"
                                Foreground="{DynamicResource SkuaTextBrush}"
-                               Text="About MacSkua v2.0.0" />
+                               Text="MacSkua" />
+                    <TextBlock FontSize="12"
+                               Foreground="{DynamicResource SkuaMutedTextBrush}"
+                               Text="Version 2.0.0 · Apple Silicon (Metal)" />
                 </StackPanel>
-                <materialIcons:MaterialIcon Grid.Column="2"
-                                            Kind="Information"
-                                            Width="22" Height="22"
-                                            Foreground="{DynamicResource SkuaAccentBrush}" />
-            </Grid>
+            </StackPanel>
         </Border>
 
-        <!-- Content Card -->
-        <Border Grid.Row="1"
-                Background="{DynamicResource SkuaSurfaceBrush}"
-                BorderBrush="{DynamicResource SkuaBorderBrush}"
-                BorderThickness="1"
-                CornerRadius="8"
-                Padding="16">
-            <ScrollViewer VerticalScrollBarVisibility="Auto">
-                <SelectableTextBlock Text="{Binding MarkdownDoc}"
-                                     TextWrapping="Wrap"
-                                     Foreground="{DynamicResource SkuaTextBrush}"
-                                     FontSize="13"
-                                     LineHeight="20" />
-            </ScrollViewer>
-        </Border>
+        <!-- Clean scrollable content directly on surface -->
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="20,16">
+            <SelectableTextBlock Text="{Binding MarkdownDoc}"
+                                 TextWrapping="Wrap"
+                                 Foreground="{DynamicResource SkuaTextBrush}"
+                                 FontSize="13"
+                                 LineHeight="20" />
+        </ScrollViewer>
     </Grid>
 </UserControl>
 

@@ -43,6 +43,7 @@ public sealed class MacTabBackendHost : IDisposable
     private CancellationTokenSource? _cts;
     private volatile bool _isFlashLoaded;
     private bool? _lastSyncedVisible;
+    private int _lastAppliedFps;
     private int _preHeadlessFps = 30;
     private string _preHeadlessQuality = "MEDIUM";
     private string _cachedUsername = string.Empty;
@@ -395,6 +396,11 @@ public sealed class MacTabBackendHost : IDisposable
                 }
                 catch { }
 
+                if (_isFlashLoaded && _lastSyncedVisible == false)
+                {
+                    ApplyAdaptiveFps(visible: false);
+                }
+
                 string backendName = _flash is FlashUtil mf ? mf.ActiveBackendName : "Flash";
                 return JsonSerializer.Serialize(new
                 {
@@ -501,36 +507,31 @@ public sealed class MacTabBackendHost : IDisposable
                     macFlash.SyncHostWindow(x, y, w, h, visible, raise, hostWindowNumber);
                 }
 
-                // Balance thermal/CPU load on macOS with Ultra boss responsiveness:
-                // - Explicit HeadlessMode: 1 FPS + LOW quality + E-core QoS.
-                // - Ruffle/Metal native or actively running scripts: keep full 24 FPS even when hidden
-                //   (only drop quality to LOW) so taunt loops, heals, and WalkTo match Windows timing.
-                // - Legacy PepperFlash hidden & idle: throttle to 6 FPS + LOW quality.
-                bool isMetal = _flash is FlashUtil mf && string.Equals(mf.ActiveBackendName, "Metal", StringComparison.OrdinalIgnoreCase);
-                bool keepFullSpeed = !_options.HeadlessMode && (visible || isMetal || _scriptManager.ScriptRunning);
                 if (_isFlashLoaded && _lastSyncedVisible != visible)
                 {
                     _lastSyncedVisible = visible;
-                    ApplyMacQoS(highPriority: keepFullSpeed);
-                    _ = Task.Run(() =>
+                    ApplyAdaptiveFps(visible);
+                }
+                return "{\"ok\":true}";
+            }
+
+            case "setSameRoom":
+            {
+                bool enabled = root.TryGetProperty("enabled", out var eEl) && eEl.GetBoolean();
+                int roomNumber = root.TryGetProperty("roomNumber", out var rEl) ? rEl.GetInt32() : 0;
+                if (enabled && roomNumber > 0)
+                {
+                    Skua.Core.Scripts.ScriptMap.LockedRoomNumber = roomNumber;
+                    try
                     {
-                        try
-                        {
-                            if (!visible)
-                            {
-                                int hiddenFps = _options.HeadlessMode ? 1 : (keepFullSpeed ? 24 : 6);
-                                _bot.Flash?.SetGameObject("stage.frameRate", hiddenFps);
-                                _bot.Flash?.SetGameObject("stage.quality", "LOW");
-                            }
-                            else
-                            {
-                                if (!_options.HeadlessMode)
-                                    _bot.Flash?.SetGameObject("stage.frameRate", _preHeadlessFps > 2 ? _preHeadlessFps : 30);
-                                _bot.Flash?.SetGameObject("stage.quality", string.IsNullOrWhiteSpace(_preHeadlessQuality) ? "MEDIUM" : _preHeadlessQuality);
-                            }
-                        }
-                        catch { }
-                    });
+                        _options.PrivateRooms = true;
+                        _options.PrivateNumber = roomNumber;
+                    }
+                    catch { }
+                }
+                else
+                {
+                    Skua.Core.Scripts.ScriptMap.LockedRoomNumber = 0;
                 }
                 return "{\"ok\":true}";
             }
@@ -571,6 +572,8 @@ public sealed class MacTabBackendHost : IDisposable
                     {
                         if (!_scriptManager.ScriptRunning && !string.IsNullOrWhiteSpace(_scriptManager.LoadedScript))
                             await _scriptManager.StartScript();
+                        if (_isFlashLoaded && _lastSyncedVisible == false)
+                            ApplyAdaptiveFps(visible: false);
                     }
                     catch { }
                 });
@@ -579,7 +582,13 @@ public sealed class MacTabBackendHost : IDisposable
             case "stopScript":
                 _ = Task.Run(async () =>
                 {
-                    try { await _scriptManager.StopScript(); } catch { }
+                    try
+                    {
+                        await _scriptManager.StopScript();
+                        if (_isFlashLoaded && _lastSyncedVisible == false)
+                            ApplyAdaptiveFps(visible: false);
+                    }
+                    catch { }
                 });
                 return "{\"ok\":true}";
 
@@ -748,6 +757,40 @@ public sealed class MacTabBackendHost : IDisposable
             default:
                 return "{\"ok\":false,\"error\":\"Unknown command\"}";
         }
+    }
+
+    private void ApplyAdaptiveFps(bool visible)
+    {
+        // 8 GB RAM / Apple Silicon adaptive FPS policy:
+        // - Headless: 1 FPS + LOW quality + E-core QoS
+        // - Visible active tab: 30 FPS (or user FPS) + MEDIUM quality + P-core QoS
+        // - Hidden tab running a script: 24 FPS + LOW quality + P-core QoS (keeps boss taunt/heal timing sharp)
+        // - Hidden tab idle/login: 10 FPS + LOW quality + E-core QoS (saves CPU/GPU/heat on 8 GB Macs)
+        bool runningScript = _scriptManager.ScriptRunning;
+        int targetFps = _options.HeadlessMode
+            ? 1
+            : (visible
+                ? (_preHeadlessFps > 2 ? _preHeadlessFps : 30)
+                : (runningScript ? 24 : 10));
+        bool highPriority = !_options.HeadlessMode && (visible || runningScript);
+        string targetQuality = (!visible || _options.HeadlessMode)
+            ? "LOW"
+            : (string.IsNullOrWhiteSpace(_preHeadlessQuality) ? "MEDIUM" : _preHeadlessQuality);
+
+        if (_lastAppliedFps == targetFps)
+            return;
+        _lastAppliedFps = targetFps;
+
+        ApplyMacQoS(highPriority);
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                _bot.Flash?.SetGameObject("stage.frameRate", targetFps);
+                _bot.Flash?.SetGameObject("stage.quality", targetQuality);
+            }
+            catch { }
+        });
     }
 
     private static void WriteTabIdentityFile(string username)

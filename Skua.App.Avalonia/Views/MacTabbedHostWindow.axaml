@@ -21,6 +21,8 @@
           <NativeMenuItem Header="Start All Scripts" Click="NativeArmyStartAll_Click" />
           <NativeMenuItem Header="Stop All Scripts" Click="NativeArmyStopAll_Click" />
           <NativeMenuItem Header="Load Script for All Tabs..." Click="NativeArmyLoadAll_Click" />
+          <NativeMenuItemSeparator />
+          <NativeMenuItem Header="Toggle Same Room Lock (All Tabs)" Click="NativeToggleSameRoom_Click" />
         </NativeMenu>
       </NativeMenuItem>
       <NativeMenuItem Header="Scripts">
@@ -155,6 +157,17 @@
             <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
               <materialIcons:MaterialIcon Kind="AccountOffOutline" Width="13" Height="13" Foreground="{DynamicResource SkuaMutedTextBrush}" />
               <TextBlock Text="Hide" FontSize="11.5" FontWeight="Medium" VerticalAlignment="Center" />
+            </StackPanel>
+          </ToggleButton>
+          <ToggleButton x:Name="ArmySameRoomToggle"
+                        Click="ArmySameRoom_Click"
+                        Classes="top-nav-item"
+                        Height="24"
+                        Padding="7,0"
+                        ToolTip.Tip="Lock all tabs to join the exact same private room number">
+            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+              <materialIcons:MaterialIcon Kind="LockOutline" Width="13" Height="13" Foreground="{DynamicResource SkuaMutedTextBrush}" />
+              <TextBlock x:Name="ArmySameRoomText" Text="Same Room" FontSize="11.5" FontWeight="Medium" VerticalAlignment="Center" />
             </StackPanel>
           </ToggleButton>
         </StackPanel>
