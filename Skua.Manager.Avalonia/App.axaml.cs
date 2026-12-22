@@ -30,23 +30,45 @@ public partial class App : Application
         AvaloniaXamlLoader.Load(this);
     }
 
+    private global::Avalonia.Controls.Window? _aboutWindow;
+
     private void NativeAboutMacSkua_Click(object? sender, EventArgs e)
     {
-        try
+        Dispatcher.UIThread.Post(() =>
         {
-            var vm = new Skua.Shared.Avalonia.ViewModels.AboutViewModel(Ioc.Default.GetService<IProcessService>()!);
-            vm.IsActive = true;
-            var win = new global::Avalonia.Controls.Window
+            try
             {
-                Title = "About MacSkua v2.0.0",
-                Width = 540,
-                Height = 520,
-                WindowStartupLocation = global::Avalonia.Controls.WindowStartupLocation.CenterScreen,
-                Content = new Skua.Shared.Avalonia.Views.AboutView { DataContext = vm }
-            };
-            win.Show();
-        }
-        catch { }
+                if (_aboutWindow is not null)
+                {
+                    if (_aboutWindow.WindowState == global::Avalonia.Controls.WindowState.Minimized)
+                        _aboutWindow.WindowState = global::Avalonia.Controls.WindowState.Normal;
+                    _aboutWindow.Topmost = true;
+                    _aboutWindow.Show();
+                    _aboutWindow.Activate();
+                    return;
+                }
+
+                var vm = new Skua.Shared.Avalonia.ViewModels.AboutViewModel(Ioc.Default.GetService<IProcessService>()!);
+                vm.IsActive = true;
+                var win = new global::Avalonia.Controls.Window
+                {
+                    Title = "About MacSkua v2.0.0",
+                    Width = 560,
+                    Height = 560,
+                    Topmost = true,
+                    WindowStartupLocation = global::Avalonia.Controls.WindowStartupLocation.CenterScreen,
+                    Content = new Skua.Shared.Avalonia.Views.AboutView { DataContext = vm }
+                };
+                win.Closed += (_, _) => _aboutWindow = null;
+                _aboutWindow = win;
+                win.Show();
+                win.Activate();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.WriteLine($"[Manager] NativeAboutMacSkua_Click failed: {ex}");
+            }
+        });
     }
 
     public override void OnFrameworkInitializationCompleted()

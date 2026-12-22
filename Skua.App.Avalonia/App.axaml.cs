@@ -43,23 +43,45 @@ public partial class App : Application
         Skua.Shared.Avalonia.Controls.Shell.WindowTitleBar.SetDefaultIcon("avares://Skua.Shared.Avalonia/Assets/SkuaClientShellImage.png");
     }
 
+    private Window? _aboutWindow;
+
     private void NativeAboutMacSkua_Click(object? sender, EventArgs e)
     {
-        try
+        Dispatcher.UIThread.Post(() =>
         {
-            var vm = new Skua.Shared.Avalonia.ViewModels.AboutViewModel(Ioc.Default.GetService<IProcessService>()!);
-            vm.IsActive = true;
-            var win = new Window
+            try
             {
-                Title = "About MacSkua v2.0.0",
-                Width = 540,
-                Height = 520,
-                WindowStartupLocation = WindowStartupLocation.CenterScreen,
-                Content = new Skua.Shared.Avalonia.Views.AboutView { DataContext = vm }
-            };
-            win.Show();
-        }
-        catch { }
+                if (_aboutWindow is not null)
+                {
+                    if (_aboutWindow.WindowState == WindowState.Minimized)
+                        _aboutWindow.WindowState = WindowState.Normal;
+                    _aboutWindow.Topmost = true;
+                    _aboutWindow.Show();
+                    _aboutWindow.Activate();
+                    return;
+                }
+
+                var vm = new Skua.Shared.Avalonia.ViewModels.AboutViewModel(Ioc.Default.GetService<IProcessService>()!);
+                vm.IsActive = true;
+                var win = new Window
+                {
+                    Title = "About MacSkua v2.0.0",
+                    Width = 560,
+                    Height = 560,
+                    Topmost = true,
+                    WindowStartupLocation = WindowStartupLocation.CenterScreen,
+                    Content = new Skua.Shared.Avalonia.Views.AboutView { DataContext = vm }
+                };
+                win.Closed += (_, _) => _aboutWindow = null;
+                _aboutWindow = win;
+                win.Show();
+                win.Activate();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.WriteLine($"[App] NativeAboutMacSkua_Click failed: {ex}");
+            }
+        });
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SetParent", SetLastError = true)]
