@@ -12,6 +12,12 @@
              x:Class="Skua.Manager.Avalonia.App"
              Name="MacSkua Manager"
              RequestedThemeVariant="Dark">
+
+    <NativeMenu.Menu>
+        <NativeMenu>
+            <NativeMenuItem Header="About MacSkua" Click="NativeAboutMacSkua_Click" />
+        </NativeMenu>
+    </NativeMenu.Menu>
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>

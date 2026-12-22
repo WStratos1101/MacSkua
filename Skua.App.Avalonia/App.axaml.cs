@@ -43,6 +43,25 @@ public partial class App : Application
         Skua.Shared.Avalonia.Controls.Shell.WindowTitleBar.SetDefaultIcon("avares://Skua.Shared.Avalonia/Assets/SkuaClientShellImage.png");
     }
 
+    private void NativeAboutMacSkua_Click(object? sender, EventArgs e)
+    {
+        try
+        {
+            var vm = new Skua.Shared.Avalonia.ViewModels.AboutViewModel(Ioc.Default.GetService<IProcessService>()!);
+            vm.IsActive = true;
+            var win = new Window
+            {
+                Title = "About MacSkua v2.0.0",
+                Width = 540,
+                Height = 520,
+                WindowStartupLocation = WindowStartupLocation.CenterScreen,
+                Content = new Skua.Shared.Avalonia.Views.AboutView { DataContext = vm }
+            };
+            win.Show();
+        }
+        catch { }
+    }
+
     [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SetParent", SetLastError = true)]
     public static extern IntPtr SetParent_Native(IntPtr hWndChild, IntPtr hWndNewParent);
 

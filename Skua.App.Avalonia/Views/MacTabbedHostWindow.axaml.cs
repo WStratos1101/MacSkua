@@ -101,14 +101,13 @@ public partial class MacTabbedHostWindow : Window
         StrongReferenceMessenger.Default.Register<MacTabbedHostWindow, ScriptSchedulerViewModel.ArmySchedulerMessage>(this, (r, m) => r.OnArmySchedulerStart(m));
         StrongReferenceMessenger.Default.Register<MacTabbedHostWindow, ScriptSchedulerViewModel.ArmySchedulerStopMessage>(this, (r, m) => r.OnArmySchedulerStop(m));
         PositionChanged += (_, _) => ScheduleSyncActiveTabBounds(raise: false);
-        Activated += (_, _) => SyncActiveTabBounds(raise: true);
-        Deactivated += (_, _) => SyncActiveTabBounds(raise: false);
-        // Any click on the toolbar/tab bar raises MacTabbedHostWindow; immediately re-pin the active
-        // Flash viewport 1 layer above this host window so the game never goes black behind it.
-        AddHandler(InputElement.PointerPressedEvent, (_, _) =>
-        {
-            Dispatcher.UIThread.Post(() => SyncActiveTabBounds(raise: true), DispatcherPriority.Background);
-        }, RoutingStrategies.Tunnel, handledEventsToo: true);
+        Activated += (_, _) => ScheduleRePinActiveTab();
+        // Any click or menu interaction on the toolbar/tab bar causes macOS AppKit to orderFront
+        // MacTabbedHostWindow above the docked MacSkuaPlayer window. Re-pin the active Flash viewport
+        // immediately after mouse down/up so the game never goes black behind the host window.
+        AddHandler(InputElement.PointerPressedEvent, (_, _) => ScheduleRePinActiveTab(), RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(InputElement.PointerReleasedEvent, (_, _) => ScheduleRePinActiveTab(), RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(MenuItem.SubmenuOpenedEvent, (_, _) => ScheduleRePinActiveTab(), RoutingStrategies.Bubble, handledEventsToo: true);
         ViewportContainer.SizeChanged += (_, _) => ScheduleSyncActiveTabBounds(raise: false);
         PropertyChanged += (_, args) =>
         {
@@ -540,6 +539,42 @@ public partial class MacTabbedHostWindow : Window
         RebuildPluginsMenu();
         UpdateStatusBar();
         SyncActiveTabBounds(raise: true);
+    }
+
+    private CancellationTokenSource? _repinCts;
+
+    private void ScheduleRePinActiveTab()
+    {
+        if (_closing || _activeTab is null)
+            return;
+
+        SyncActiveTabBounds(raise: true);
+
+        try { _repinCts?.Cancel(); } catch { }
+        var cts = new CancellationTokenSource();
+        _repinCts = cts;
+        CancellationToken ct = cts.Token;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(35, ct).ConfigureAwait(false);
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (!_closing && !ct.IsCancellationRequested)
+                        SyncActiveTabBounds(raise: true);
+                });
+                await Task.Delay(120, ct).ConfigureAwait(false);
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (!_closing && !ct.IsCancellationRequested)
+                        SyncActiveTabBounds(raise: true);
+                });
+            }
+            catch (OperationCanceledException) { }
+            catch { }
+        }, ct);
     }
 
     private void ScheduleSyncActiveTabBounds(bool raise)

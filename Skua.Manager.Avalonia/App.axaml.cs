@@ -30,6 +30,25 @@ public partial class App : Application
         AvaloniaXamlLoader.Load(this);
     }
 
+    private void NativeAboutMacSkua_Click(object? sender, EventArgs e)
+    {
+        try
+        {
+            var vm = new Skua.Shared.Avalonia.ViewModels.AboutViewModel(Ioc.Default.GetService<IProcessService>()!);
+            vm.IsActive = true;
+            var win = new global::Avalonia.Controls.Window
+            {
+                Title = "About MacSkua v2.0.0",
+                Width = 540,
+                Height = 520,
+                WindowStartupLocation = global::Avalonia.Controls.WindowStartupLocation.CenterScreen,
+                Content = new Skua.Shared.Avalonia.Views.AboutView { DataContext = vm }
+            };
+            win.Show();
+        }
+        catch { }
+    }
+
     public override void OnFrameworkInitializationCompleted()
     {
         Skua.Shared.Avalonia.Services.PointerCaptureReset.Track();

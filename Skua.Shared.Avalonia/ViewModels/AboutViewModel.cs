@@ -52,9 +52,9 @@ public class AboutViewModel : BotControlViewModelBase
 
     private async Task GetAboutContent()
     {
-        MarkdownDoc = @"# MacSkua
+        MarkdownDoc = @"# MacSkua v2.0.0
 
-A native macOS multi-account AQW client and automation toolkit built on the Skua framework, combining a tabbed Avalonia desktop workspace, integrated Manager, Army Queue, Task Scheduler, scripting tools, diagnostics, and plugins.
+A native macOS Apple Silicon (arm64 + Metal) multi-account AQW client and automation toolkit built on the Skua & VibeSkua framework, combining a tabbed Avalonia desktop workspace, native Metal MacSkuaPlayer, integrated Manager, Army Queue, Task Scheduler, scripting tools, diagnostics, and plugins.
 
 ### Key Features
 * **Unified macOS App:** Multi-tab client and integrated Manager (Accounts, Army Queue, Task Scheduler, Script Repo) in a single application bundle.
