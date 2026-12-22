@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
+using Skua.Core.Interfaces;
 using Skua.Shared.Avalonia.ViewModels;
 
 namespace Skua.Shared.Avalonia.Views;
@@ -17,8 +18,8 @@ public partial class AboutView : UserControl
     public AboutView()
     {
         global::Avalonia.Markup.Xaml.AvaloniaXamlLoader.Load(this);
-        DataContext = Ioc.Default.GetRequiredService<AboutViewModel>();
-        // Markdownview.MarkdownStyle = MarkdownStyle.SasabuneStandard;
+        DataContext = Ioc.Default.GetService<AboutViewModel>()
+            ?? new AboutViewModel(Ioc.Default.GetService<IProcessService>()!);
     }
 
     // private void Markdownview_DataContextChanged(object sender, DependencyPropertyChangedEventArgs e)

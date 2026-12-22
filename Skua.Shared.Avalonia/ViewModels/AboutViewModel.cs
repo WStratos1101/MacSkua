@@ -9,17 +9,15 @@ public class AboutViewModel : BotControlViewModelBase
 {
     private string _markDownContent = "Loading content...";
 
-    public AboutViewModel(IProcessService processService) : base("About")
+    public AboutViewModel(IProcessService? processService) : base("About")
     {
         _processService = processService;
-        _markDownContent = string.Empty;
-
-        Task.Run(async () => await GetAboutContent());
+        _markDownContent = BuildAboutContent();
 
         NavigateCommand = new RelayCommand<string>(NavigateToUrl);
     }
 
-    private readonly IProcessService _processService;
+    private readonly IProcessService? _processService;
 
     public string MarkdownDoc
     {
@@ -37,11 +35,11 @@ public class AboutViewModel : BotControlViewModelBase
         {
             if (url.StartsWith("./"))
             {
-                _processService.OpenLink($"https://github.com/auqw/Skua/blob/master/{url.Substring(2)}");
+                _processService?.OpenLink($"https://github.com/auqw/Skua/blob/master/{url.Substring(2)}");
             }
             else
             {
-                _processService.OpenLink(url);
+                _processService?.OpenLink(url);
             }
         }
         catch
@@ -50,9 +48,9 @@ public class AboutViewModel : BotControlViewModelBase
         }
     }
 
-    private async Task GetAboutContent()
+    private static string BuildAboutContent()
     {
-        MarkdownDoc = @"MacSkua v2.0.0
+        return @"MacSkua v2.0.0
 Skua, but for Universal Mac User — A native macOS Apple Silicon (arm64 + Metal) multi-account AQW client and automation toolkit built on the Skua & VibeSkua framework.
 
 APPLE SILICON ONLY (M1 / M2 / M3 / M4 — arm64)
@@ -77,6 +75,5 @@ Credits & Upstream Projects
 
 License & Disclaimer
 Distributed ""as-is"" under the upstream MIT License (MacSkuaPlayer follows Ruffle MIT/Apache-2.0 & skua-mugetsu GPL-3.0). Educational and personal use only; use at your own risk.";
-        await Task.CompletedTask;
     }
 }
