@@ -113,16 +113,9 @@
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
                         <Border Classes="tag-chip">
-                            <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
-                                <materialIcons:MaterialIcon Kind="TagOutline"
-                                                            Width="9"
-                                                            Height="9"
-                                                            VerticalAlignment="Center"
-                                                            Opacity="0.75"
-                                                            Foreground="{DynamicResource SkuaTagTextBrush}" />
-                                <TextBlock Text="{Binding}"
-                                           Classes="tag-chip-text" />
-                            </StackPanel>
+                            <TextBlock Text="{Binding}"
+                                       FontSize="10.5"
+                                       Foreground="{DynamicResource SkuaMutedTextBrush}" />
                         </Border>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>

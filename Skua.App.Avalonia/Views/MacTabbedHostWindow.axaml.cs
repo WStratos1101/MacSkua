@@ -705,7 +705,7 @@ public partial class MacTabbedHostWindow : Window
                     Kind = MaterialIconKind.MonitorOff,
                     Width = 12,
                     Height = 12,
-                    Foreground = Brushes.Orange,
+                    Foreground = Brush.Parse("#A3A3A3"),
                     VerticalAlignment = VerticalAlignment.Center
                 });
             }
@@ -713,10 +713,10 @@ public partial class MacTabbedHostWindow : Window
             {
                 content.Children.Add(new Border
                 {
-                    Width = 7,
-                    Height = 7,
-                    CornerRadius = new CornerRadius(3.5),
-                    Background = tab.ScriptRunning ? Brush.Parse("#10B981") : (tab.LoggedIn ? Brush.Parse("#3B82F6") : Brush.Parse("#71717A")),
+                    Width = 6,
+                    Height = 6,
+                    CornerRadius = new CornerRadius(3),
+                    Background = tab.ScriptRunning ? Brush.Parse("#34D399") : (tab.LoggedIn ? Brush.Parse("#60A5FA") : Brush.Parse("#71717A")),
                     VerticalAlignment = VerticalAlignment.Center
                 });
             }
@@ -725,7 +725,8 @@ public partial class MacTabbedHostWindow : Window
             {
                 Text = tab.DisplayName,
                 FontSize = 12,
-                FontWeight = isSelected ? FontWeight.SemiBold : FontWeight.Normal,
+                FontWeight = isSelected ? FontWeight.Medium : FontWeight.Normal,
+                Foreground = isSelected ? Brush.Parse("#F5F5F5") : Brush.Parse("#A3A3A3"),
                 VerticalAlignment = VerticalAlignment.Center,
                 MaxWidth = 135,
                 TextTrimming = TextTrimming.CharacterEllipsis
@@ -733,12 +734,13 @@ public partial class MacTabbedHostWindow : Window
 
             Button closeBtn = new()
             {
-                Width = 18,
-                Height = 18,
+                Width = 16,
+                Height = 16,
                 Padding = new Thickness(0),
                 Background = Brushes.Transparent,
                 BorderThickness = new Thickness(0),
-                Content = new MaterialIcon { Kind = MaterialIconKind.Close, Width = 11, Height = 11, Foreground = Brush.Parse("#A1A1AA") },
+                CornerRadius = new CornerRadius(4),
+                Content = new MaterialIcon { Kind = MaterialIconKind.Close, Width = 10, Height = 10, Foreground = Brush.Parse("#8A8A94") },
                 VerticalAlignment = VerticalAlignment.Center
             };
             TabSession captured = tab;
@@ -752,12 +754,12 @@ public partial class MacTabbedHostWindow : Window
             Button tabBtn = new()
             {
                 Content = content,
-                Height = 30,
+                Height = 28,
                 Padding = new Thickness(10, 0, 6, 0),
                 CornerRadius = new CornerRadius(6, 6, 0, 0),
-                BorderThickness = isSelected ? new Thickness(1, 2, 1, 0) : new Thickness(1, 1, 1, 0),
-                Background = isSelected ? Brush.Parse("#242428") : Brush.Parse("#1A1A1E"),
-                BorderBrush = isSelected ? Brush.Parse("#6366F1") : Brush.Parse("#2E2E34"),
+                BorderThickness = isSelected ? new Thickness(1, 1, 1, 0) : new Thickness(0),
+                Background = isSelected ? Brush.Parse("#222226") : Brushes.Transparent,
+                BorderBrush = isSelected ? Brush.Parse("#34343A") : Brushes.Transparent,
                 VerticalAlignment = VerticalAlignment.Bottom
             };
             tabBtn.Click += (_, _) => SelectTab(captured);
@@ -777,10 +779,10 @@ public partial class MacTabbedHostWindow : Window
             return;
         }
 
-        string mode = _activeTab.Headless ? " [HEADLESS]" : "";
-        string script = _activeTab.ScriptRunning ? $" | Script: {_activeTab.ScriptName}" : "";
-        string map = !string.IsNullOrWhiteSpace(_activeTab.Map) ? $" | Map: {_activeTab.Map}" : "";
-        string hp = _activeTab.MaxHp > 0 ? $" | HP: {_activeTab.Hp}/{_activeTab.MaxHp}" : "";
+        string mode = _activeTab.Headless ? " (Headless)" : "";
+        string script = _activeTab.ScriptRunning ? $" · {_activeTab.ScriptName}" : "";
+        string map = !string.IsNullOrWhiteSpace(_activeTab.Map) ? $" · {_activeTab.Map}" : "";
+        string hp = _activeTab.MaxHp > 0 ? $" · HP {_activeTab.Hp}/{_activeTab.MaxHp}" : "";
         StatusText.Text = $"{_activeTab.DisplayName}{mode}{map}{hp}{script}";
         Title = $"MacSkua — {_activeTab.DisplayName}{mode}";
     }

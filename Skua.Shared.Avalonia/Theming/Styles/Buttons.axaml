@@ -14,31 +14,11 @@
 
     <Style Selector="Button, ToggleButton">
         <Setter Property="Cursor" Value="Hand" />
-        <!-- Hover glow (Controls\Buttons\HoverGlow.cs): the hover styles below bind to its brushes. Colours here
-             are the secondary look (accent light on NavHover); primary, danger, soft danger and checked toggles
-             set their own. -->
-        <Setter Property="buttons:HoverGlow.Enabled" Value="True" />
-        <Setter Property="buttons:HoverGlow.Base" Value="{DynamicResource SkuaNavHoverBrush}" />
-        <Setter Property="buttons:HoverGlow.Light" Value="{DynamicResource SkuaAccentBrush}" />
-        <Setter Property="buttons:HoverGlow.Amount" Value="0.22" />
-        <Setter Property="buttons:HoverGlow.EdgeBase" Value="{DynamicResource SkuaBorderStrongBrush}" />
-        <Setter Property="buttons:HoverGlow.EdgeLight" Value="{DynamicResource SkuaAccentBrush}" />
-        <Setter Property="buttons:HoverGlow.EdgeAmount" Value="1" />
+        <Setter Property="buttons:HoverGlow.Enabled" Value="False" />
         <Setter Property="RenderTransform" Value="none" />
     </Style>
-    <!-- Press-shrink: the button squeezes while held and springs back on release (a render transform, so
-         nothing around it moves). The RenderTransform transitions sit in the Button/ToggleButton Transitions. -->
-    <Style Selector="Button:pressed, ToggleButton:pressed">
-        <Setter Property="RenderTransform" Value="scale(0.96)" />
-    </Style>
-    <!-- Toggles glow only where a hover style binds the glow (.app-toggle/.option-chip turn it back on) -->
     <Style Selector="ToggleButton">
         <Setter Property="buttons:HoverGlow.Enabled" Value="False" />
-        <Setter Property="Transitions">
-            <Transitions>
-                <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.15" Easing="BackEaseOut" />
-            </Transitions>
-        </Setter>
     </Style>
 
     <!-- Keyboard focus: an accent ring on the control's own edge, following its corners, with a page-coloured
@@ -68,31 +48,27 @@
         </Setter>
     </Style>
 
-    <!-- Default Button: the secondary look -->
+    <!-- Default Button: flat macOS-style secondary control -->
     <Style Selector="Button">
         <Setter Property="Background" Value="{DynamicResource SkuaSurfaceAltBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource SkuaBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="12" />
+        <Setter Property="CornerRadius" Value="6" />
         <Setter Property="Transitions">
             <Transitions>
-                <BrushTransition Property="Background" Duration="0:0:0.12" Easing="CubicEaseOut" />
-                <BrushTransition Property="BorderBrush" Duration="0:0:0.12" Easing="CubicEaseOut" />
-                <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.15" Easing="BackEaseOut" />
+                <BrushTransition Property="Background" Duration="0:0:0.1" Easing="CubicEaseOut" />
+                <BrushTransition Property="BorderBrush" Duration="0:0:0.1" Easing="CubicEaseOut" />
             </Transitions>
         </Setter>
         <Setter Property="Foreground" Value="{DynamicResource SkuaTextBrush}" />
         <Setter Property="FontSize" Value="12" />
-        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="FontWeight" Value="Medium" />
         <Setter Property="HorizontalContentAlignment" Value="Center" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
-    <!-- No rest-state rule on the presenter: it takes Background/BorderBrush from the button and inherits
-         Foreground, so class and local colours (skua-primary, skua-danger, plugins) show through. -->
-    <!-- Hover: NavHover fill and BorderStrong border, lit by an accent glow that follows the cursor -->
     <Style Selector="Button:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-        <Setter Property="Background" Value="{CompiledBinding $parent[Button].(buttons:HoverGlow.Fill)}" />
-        <Setter Property="BorderBrush" Value="{CompiledBinding $parent[Button].(buttons:HoverGlow.Edge)}" />
+        <Setter Property="Background" Value="{DynamicResource SkuaNavHoverBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource SkuaBorderStrongBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource SkuaTextBrush}" />
     </Style>
     <Style Selector="Button:pressed /template/ ContentPresenter#PART_ContentPresenter">
@@ -114,42 +90,41 @@
         <Setter Property="Margin" Value="0,0,8,0" />
     </Style>
 
-    <!-- Icon buttons: square, r6, accent glyph; 26 by default, .icon-28 is the regular 32 -->
+    <!-- Icon buttons: quiet neutral glyph that highlights on hover -->
     <Style Selector="Button.danger-icon, Button.icon">
-        <!-- Flat hover, no glow -->
         <Setter Property="buttons:HoverGlow.Enabled" Value="False" />
         <Setter Property="Width" Value="26" />
         <Setter Property="Height" Value="26" />
         <Setter Property="Padding" Value="0" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="CornerRadius" Value="12" />
+        <Setter Property="CornerRadius" Value="6" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="HorizontalContentAlignment" Value="Center" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
-        <Setter Property="Foreground" Value="{DynamicResource SkuaAccentBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource SkuaMutedTextBrush}" />
     </Style>
     <Style Selector="Button.icon-28">
-        <Setter Property="Width" Value="32" />
-        <Setter Property="Height" Value="32" />
+        <Setter Property="Width" Value="28" />
+        <Setter Property="Height" Value="28" />
     </Style>
     <Style Selector="Button.danger-icon TextBlock, Button.icon TextBlock">
-        <Setter Property="Foreground" Value="{DynamicResource SkuaAccentBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource SkuaMutedTextBrush}" />
     </Style>
     <Style Selector="Button.danger-icon /template/ ContentPresenter#PART_ContentPresenter, Button.icon /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="CornerRadius" Value="12" />
+        <Setter Property="CornerRadius" Value="6" />
     </Style>
     <Style Selector="Button.danger-icon:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.icon:pointerover /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource SkuaNavHoverBrush}" />
         <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="Foreground" Value="{DynamicResource SkuaAccentBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource SkuaTextBrush}" />
     </Style>
     <Style Selector="Button.danger-icon:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.icon:pressed /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource SkuaPressedBrush}" />
         <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="Foreground" Value="{DynamicResource SkuaAccentPressedBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource SkuaTextBrush}" />
     </Style>
     <!-- Muted icon buttons: grey glyph that turns white on hover -->
     <Style Selector="Button.icon-muted">
@@ -183,22 +158,20 @@
 
     <!-- Secondary (default) button -->
     <Style Selector="Button.skua-button, ToggleButton.skua-button">
-        <Setter Property="Height" Value="32" />
-        <Setter Property="Padding" Value="12,0" />
-        <Setter Property="CornerRadius" Value="12" />
+        <Setter Property="Height" Value="28" />
+        <Setter Property="Padding" Value="10,0" />
+        <Setter Property="CornerRadius" Value="6" />
         <Setter Property="Background" Value="{DynamicResource SkuaSurfaceAltBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource SkuaBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="Foreground" Value="{DynamicResource SkuaTextBrush}" />
-        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="FontWeight" Value="Medium" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="HorizontalContentAlignment" Value="Center" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
 
-    <!-- At rest the presenter takes the button's own Background/BorderBrush/Foreground (TemplateBinding),
-         so a local Background on a skua-button is honoured. Only hover/pressed/disabled override it. -->
     <Style Selector="Button.skua-button /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.skua-button /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="Transitions">
             <Transitions>
@@ -209,8 +182,8 @@
         </Setter>
     </Style>
     <Style Selector="Button.skua-button:pointerover /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.skua-button:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-        <Setter Property="Background" Value="{CompiledBinding $parent[Button].(buttons:HoverGlow.Fill)}" />
-        <Setter Property="BorderBrush" Value="{CompiledBinding $parent[Button].(buttons:HoverGlow.Edge)}" />
+        <Setter Property="Background" Value="{DynamicResource SkuaNavHoverBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource SkuaBorderStrongBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource SkuaTextBrush}" />
     </Style>
     <Style Selector="Button.skua-button:pressed /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.skua-button:pressed /template/ ContentPresenter#PART_ContentPresenter">
@@ -218,10 +191,8 @@
         <Setter Property="BorderBrush" Value="{DynamicResource SkuaBorderStrongBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource SkuaTextBrush}" />
     </Style>
-    <!-- A skua-button toggle (e.g. a dropdown opener) is a secondary button at rest; on = accent tint + accent
-         border like the boxed toggles, instead of Fluent's solid accent fill. -->
     <Style Selector="ToggleButton.skua-button">
-        <Setter Property="buttons:HoverGlow.Enabled" Value="True" />
+        <Setter Property="buttons:HoverGlow.Enabled" Value="False" />
     </Style>
     <Style Selector="ToggleButton.skua-button:checked /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource SkuaAccentTintBrush}" />
@@ -271,13 +242,6 @@
         <Setter Property="Foreground" Value="{DynamicResource SkuaAccentForegroundBrush}" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Cursor" Value="Hand" />
-        <!-- Glow: a white highlight on the hover colour -->
-        <Setter Property="buttons:HoverGlow.Base" Value="{DynamicResource SkuaAccentHoverBrush}" />
-        <Setter Property="buttons:HoverGlow.Light" Value="White" />
-        <Setter Property="buttons:HoverGlow.Amount" Value="0.4" />
-        <Setter Property="buttons:HoverGlow.EdgeBase" Value="{DynamicResource SkuaAccentHoverBrush}" />
-        <Setter Property="buttons:HoverGlow.EdgeLight" Value="White" />
-        <Setter Property="buttons:HoverGlow.EdgeAmount" Value="0.6" />
     </Style>
     <Style Selector="Button.skua-primary /template/ ContentPresenter#PART_ContentPresenter, Button.skua-button.skua-primary /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="Transitions">
@@ -288,8 +252,8 @@
         </Setter>
     </Style>
     <Style Selector="Button.skua-primary:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.skua-button.skua-primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-        <Setter Property="Background" Value="{CompiledBinding $parent[Button].(buttons:HoverGlow.Fill)}" />
-        <Setter Property="BorderBrush" Value="{CompiledBinding $parent[Button].(buttons:HoverGlow.Edge)}" />
+        <Setter Property="Background" Value="{DynamicResource SkuaAccentHoverBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource SkuaAccentHoverBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource SkuaAccentForegroundBrush}" />
     </Style>
     <Style Selector="Button.skua-primary:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.skua-button.skua-primary:pressed /template/ ContentPresenter#PART_ContentPresenter">
@@ -305,13 +269,6 @@
         <Setter Property="Foreground" Value="{DynamicResource SkuaDangerForegroundBrush}" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Cursor" Value="Hand" />
-        <!-- Glow: a white highlight on the hover colour -->
-        <Setter Property="buttons:HoverGlow.Base" Value="{DynamicResource SkuaDangerHoverBrush}" />
-        <Setter Property="buttons:HoverGlow.Light" Value="White" />
-        <Setter Property="buttons:HoverGlow.Amount" Value="0.25" />
-        <Setter Property="buttons:HoverGlow.EdgeBase" Value="{DynamicResource SkuaDangerHoverBrush}" />
-        <Setter Property="buttons:HoverGlow.EdgeLight" Value="White" />
-        <Setter Property="buttons:HoverGlow.EdgeAmount" Value="0.6" />
     </Style>
     <Style Selector="Button.skua-danger /template/ ContentPresenter#PART_ContentPresenter, Button.skua-button.skua-danger /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="Transitions">
@@ -321,8 +278,8 @@
         </Setter>
     </Style>
     <Style Selector="Button.skua-danger:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.skua-button.skua-danger:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-        <Setter Property="Background" Value="{CompiledBinding $parent[Button].(buttons:HoverGlow.Fill)}" />
-        <Setter Property="BorderBrush" Value="{CompiledBinding $parent[Button].(buttons:HoverGlow.Edge)}" />
+        <Setter Property="Background" Value="{DynamicResource SkuaDangerHoverBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource SkuaDangerHoverBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource SkuaDangerForegroundBrush}" />
     </Style>
     <Style Selector="Button.skua-danger:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.skua-button.skua-danger:pressed /template/ ContentPresenter#PART_ContentPresenter">
@@ -336,17 +293,10 @@
         <Setter Property="Background" Value="{DynamicResource SkuaDangerTintBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource SkuaDangerSoftBorderBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource SkuaDangerBrush}" />
-        <!-- Glow: the stronger tint, thickening towards solid red at the cursor -->
-        <Setter Property="buttons:HoverGlow.Base" Value="{DynamicResource SkuaDangerTintStrongBrush}" />
-        <Setter Property="buttons:HoverGlow.Light" Value="{DynamicResource SkuaDangerBrush}" />
-        <Setter Property="buttons:HoverGlow.Amount" Value="0.3" />
-        <Setter Property="buttons:HoverGlow.EdgeBase" Value="{DynamicResource SkuaDangerSoftBorderBrush}" />
-        <Setter Property="buttons:HoverGlow.EdgeLight" Value="{DynamicResource SkuaDangerBrush}" />
-        <Setter Property="buttons:HoverGlow.EdgeAmount" Value="1" />
     </Style>
     <Style Selector="Button.skua-danger-soft:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.skua-button.skua-danger-soft:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-        <Setter Property="Background" Value="{CompiledBinding $parent[Button].(buttons:HoverGlow.Fill)}" />
-        <Setter Property="BorderBrush" Value="{CompiledBinding $parent[Button].(buttons:HoverGlow.Edge)}" />
+        <Setter Property="Background" Value="{DynamicResource SkuaDangerTintStrongBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource SkuaDangerBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource SkuaDangerBrush}" />
     </Style>
     <Style Selector="Button.skua-danger-soft:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.skua-button.skua-danger-soft:pressed /template/ ContentPresenter#PART_ContentPresenter">
@@ -357,16 +307,15 @@
 
     <!-- Ghost buttons: no box at rest (top bar actions and menu-bar style navigation) -->
     <Style Selector="Button.topbar-action">
-        <!-- Flat hover, no glow -->
         <Setter Property="buttons:HoverGlow.Enabled" Value="False" />
         <Setter Property="Height" Value="28" />
         <Setter Property="MinWidth" Value="34" />
         <Setter Property="Padding" Value="10,0" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="CornerRadius" Value="12" />
+        <Setter Property="CornerRadius" Value="6" />
         <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="Foreground" Value="{DynamicResource SkuaAccentBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource SkuaTextBrush}" />
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <Style Selector="Button.topbar-action:pointerover /template/ ContentPresenter#PART_ContentPresenter">
@@ -381,19 +330,18 @@
     </Style>
 
     <Style Selector="Button.top-nav-item, ToggleButton.top-nav-item">
-        <!-- Flat hover, no glow -->
         <Setter Property="buttons:HoverGlow.Enabled" Value="False" />
         <Setter Property="Foreground" Value="{DynamicResource SkuaTextBrush}" />
         <Setter Property="HorizontalContentAlignment" Value="Center" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
-        <Setter Property="Padding" Value="10,0" />
-        <Setter Property="MinHeight" Value="28" />
-        <Setter Property="Height" Value="28" />
-        <Setter Property="MaxHeight" Value="28" />
+        <Setter Property="Padding" Value="8,0" />
+        <Setter Property="MinHeight" Value="24" />
+        <Setter Property="Height" Value="24" />
+        <Setter Property="MaxHeight" Value="24" />
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="CornerRadius" Value="12" />
+        <Setter Property="CornerRadius" Value="6" />
         <Setter Property="FontSize" Value="12" />
     </Style>
     <Style Selector="Button.top-nav-item /template/ ContentPresenter, ToggleButton.top-nav-item /template/ ContentPresenter">
@@ -468,7 +416,7 @@
         <Setter Property="Background" Value="{DynamicResource SkuaSurfaceAltBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource SkuaBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="12" />
+        <Setter Property="CornerRadius" Value="6" />
         <Setter Property="Foreground" Value="{DynamicResource SkuaTextBrush}" />
         <Setter Property="HorizontalContentAlignment" Value="Center" />
         <Setter Property="VerticalContentAlignment" Value="Center" />

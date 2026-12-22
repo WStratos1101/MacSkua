@@ -10,17 +10,15 @@
              d:DesignWidth="800"
              d:DesignHeight="600"
              mc:Ignorable="d">
-    <Grid Margin="6" RowDefinitions="Auto,*,Auto,Auto">
+    <Grid RowDefinitions="Auto,*,Auto">
         <Border x:Name="AddAccountForm"
                 Grid.Row="0"
                 IsVisible="False"
                 Background="{DynamicResource SkuaSurfaceBrush}"
                 BorderBrush="{DynamicResource SkuaBorderBrush}"
-                BorderThickness="1"
-                CornerRadius="8"
-                Padding="8"
-                Margin="0,0,0,6">
-            <Grid ColumnDefinitions="*,*,*,Auto,Auto" ColumnSpacing="6">
+                BorderThickness="0,0,0,1"
+                Padding="12,8">
+            <Grid ColumnDefinitions="*,*,*,Auto,Auto" ColumnSpacing="8">
                 <TextBox Grid.Column="0"
                          PlaceholderText="Username"
                          Text="{Binding UsernameInput}" />
@@ -68,64 +66,56 @@
 
         <TabControl Grid.Row="1"
                     Classes="account-groups-switcher"
+                    Margin="12,10,12,8"
                     Padding="0">
             <TabItem Header="Accounts">
                 <Grid RowDefinitions="Auto,*" Margin="0,4,0,0">
-                    <Grid Grid.Row="0" Margin="0,4,0,6" ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,*,Auto,Auto,Auto,Auto,Auto">
+                    <Grid Grid.Row="0" Margin="0,0,0,8" ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,*,Auto,Auto,Auto,Auto,Auto">
                         <!-- Select All -->
                         <Button Grid.Column="0"
                                 Classes="skua-button"
                                 Height="28"
-                                Padding="6,4"
-                                Margin="0,0,8,0"
+                                Padding="8,0"
+                                Margin="0,0,6,0"
                                 VerticalAlignment="Center"
                                 Command="{Binding SelectAllCommand}"
                                 ToolTip.Tip="Select All Accounts">
-                            <StackPanel Orientation="Horizontal" Spacing="4">
-                                <materialIcons:MaterialIcon Kind="SelectAll" Width="14" Height="14" VerticalAlignment="Center" />
-                                <TextBlock Text="Select All" FontSize="11" VerticalAlignment="Center" />
-                            </StackPanel>
+                            <TextBlock Text="Select all" FontSize="11.5" VerticalAlignment="Center" />
                         </Button>
 
                         <!-- Selected count -->
                         <TextBlock Grid.Column="1"
-                                   Margin="0,0,8,0"
+                                   Margin="2,0,8,0"
                                    VerticalAlignment="Center"
-                                   FontSize="14"
-                                   FontWeight="SemiBold"
-                                   Text="{Binding SelectedAccountQuant, StringFormat='Selected: {0}'}"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource SkuaMutedTextBrush}"
+                                   Text="{Binding SelectedAccountQuant, StringFormat='{}{0} selected'}"
                                    IsVisible="{Binding SelectedAccountQuant, Converter={StaticResource IntGreaterThanZeroConverter}}" />
 
                         <!-- Unselect Selected -->
                         <Button Grid.Column="2"
                                 Classes="skua-button"
                                 Height="28"
-                                Padding="6,4"
-                                Margin="0,0,8,0"
+                                Padding="8,0"
+                                Margin="0,0,6,0"
                                 VerticalAlignment="Center"
                                 Command="{Binding DeselectAllCommand}"
                                 ToolTip.Tip="Unselect Selected"
                                 IsVisible="{Binding SelectedAccountQuant, Converter={StaticResource IntGreaterThanZeroConverter}}">
-                            <StackPanel Orientation="Horizontal" Spacing="4">
-                                <materialIcons:MaterialIcon Kind="SelectOff" Width="14" Height="14" VerticalAlignment="Center" />
-                                <TextBlock Text="Unselect Selected" FontSize="11" VerticalAlignment="Center" />
-                            </StackPanel>
+                            <TextBlock Text="Clear" FontSize="11.5" VerticalAlignment="Center" />
                         </Button>
 
                         <!-- Remove Selected -->
                         <Button Grid.Column="3"
-                                Classes="skua-button"
+                                Classes="skua-button skua-danger-soft"
                                 Height="28"
-                                Padding="6,4"
-                                Margin="0,0,8,0"
+                                Padding="8,0"
+                                Margin="0,0,6,0"
                                 VerticalAlignment="Center"
                                 Command="{Binding RemoveAccountsCommand}"
                                 ToolTip.Tip="Remove Selected"
                                 IsVisible="{Binding SelectedAccountQuant, Converter={StaticResource IntGreaterThanZeroConverter}}">
-                            <StackPanel Orientation="Horizontal" Spacing="4">
-                                <materialIcons:MaterialIcon Kind="DeleteOutline" Width="14" Height="14" VerticalAlignment="Center" />
-                                <TextBlock Text="Remove Selected" FontSize="11" VerticalAlignment="Center" />
-                            </StackPanel>
+                            <TextBlock Text="Remove" FontSize="11.5" VerticalAlignment="Center" />
                         </Button>
 
                         <!-- Move Selected Up -->
@@ -133,12 +123,12 @@
                                 Classes="icon"
                                 Width="28"
                                 Height="28"
-                                Margin="0,0,4,0"
+                                Margin="0,0,2,0"
                                 VerticalAlignment="Center"
                                 Command="{Binding MoveSelectedUpCommand}"
                                 ToolTip.Tip="Move Selected Up"
                                 IsVisible="{Binding SelectedAccountQuant, Converter={StaticResource IntGreaterThanZeroConverter}}">
-                            <materialIcons:MaterialIcon Kind="ArrowUp" Width="16" Height="16" />
+                            <materialIcons:MaterialIcon Kind="ArrowUp" Width="15" Height="15" />
                         </Button>
 
                         <!-- Move Selected Down -->
@@ -146,12 +136,12 @@
                                 Classes="icon"
                                 Width="28"
                                 Height="28"
-                                Margin="0,0,12,0"
+                                Margin="0,0,8,0"
                                 VerticalAlignment="Center"
                                 Command="{Binding MoveSelectedDownCommand}"
                                 ToolTip.Tip="Move Selected Down"
                                 IsVisible="{Binding SelectedAccountQuant, Converter={StaticResource IntGreaterThanZeroConverter}}">
-                            <materialIcons:MaterialIcon Kind="ArrowDown" Width="16" Height="16" />
+                            <materialIcons:MaterialIcon Kind="ArrowDown" Width="15" Height="15" />
                         </Button>
 
                         <!-- Refresh Accounts Button -->
@@ -159,7 +149,7 @@
                                 Classes="icon"
                                 Width="28"
                                 Height="28"
-                                Margin="0,0,8,0"
+                                Margin="0,0,6,0"
                                 HorizontalAlignment="Right"
                                 VerticalAlignment="Center"
                                 Command="{Binding ReloadAccountsCommand}"
@@ -171,23 +161,23 @@
                         <Button x:Name="ShowAddAccountButton"
                                 Grid.Column="7"
                                 Classes="skua-button"
-                                Height="30"
-                                Padding="8,4"
-                                Margin="0,0,8,0"
+                                Height="28"
+                                Padding="8,0"
+                                Margin="0,0,6,0"
                                 VerticalAlignment="Center"
                                 Click="ShowAddAccountButton_Click"
                                 ToolTip.Tip="Add Account">
                             <StackPanel Orientation="Horizontal" Spacing="4">
                                 <materialIcons:MaterialIcon Kind="Plus" Width="14" Height="14" VerticalAlignment="Center" />
-                                <TextBlock Text="Add Account" FontSize="11" VerticalAlignment="Center" />
+                                <TextBlock Text="Add account" FontSize="11.5" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
 
                         <!-- Grid Columns ComboBox -->
                         <ComboBox Grid.Column="8"
                                   Classes="columns-picker"
-                                  Height="30"
-                                  Margin="0,0,8,0"
+                                  Height="28"
+                                  Margin="0,0,6,0"
                                   VerticalAlignment="Center"
                                   IsVisible="{Binding ShowGridView}"
                                   ItemsSource="{Binding ColumnOptions}"
@@ -205,36 +195,39 @@
                         <ToggleButton x:Name="FilterPopupAnchor"
                                       Grid.Column="9"
                                       Classes="app-toggle"
-                                      Width="32"
-                                      Height="30"
-                                      Margin="0,0,8,0"
+                                      Width="28"
+                                      Height="28"
+                                      Padding="0"
+                                      Margin="0,0,4,0"
                                       VerticalAlignment="Center"
                                       IsChecked="{Binding IsFilterPopupOpen}"
                                       ToolTip.Tip="Filter by tags">
-                            <materialIcons:MaterialIcon Kind="FilterOutline" Width="16" Height="16" VerticalAlignment="Center" HorizontalAlignment="Center" />
+                            <materialIcons:MaterialIcon Kind="FilterOutline" Width="15" Height="15" VerticalAlignment="Center" HorizontalAlignment="Center" />
                         </ToggleButton>
 
                         <!-- Toggle Tags Visibility -->
                         <ToggleButton Grid.Column="10"
                                       Classes="app-toggle"
-                                      Width="32"
-                                      Height="30"
-                                      Margin="0,0,8,0"
+                                      Width="28"
+                                      Height="28"
+                                      Padding="0"
+                                      Margin="0,0,4,0"
                                       VerticalAlignment="Center"
                                       IsChecked="{Binding ShowTags}"
                                       ToolTip.Tip="Toggle Tag Visibility">
-                            <materialIcons:MaterialIcon Kind="Tag" Width="16" Height="16" VerticalAlignment="Center" HorizontalAlignment="Center" />
+                            <materialIcons:MaterialIcon Kind="TagOutline" Width="15" Height="15" VerticalAlignment="Center" HorizontalAlignment="Center" />
                         </ToggleButton>
 
                         <!-- Toggle Grid/List View -->
                         <ToggleButton Grid.Column="11"
                                       Classes="app-toggle"
-                                      Width="32"
-                                      Height="30"
+                                      Width="28"
+                                      Height="28"
+                                      Padding="0"
                                       VerticalAlignment="Center"
                                       IsChecked="{Binding ShowGridView}"
                                       ToolTip.Tip="Toggle Grid/List View">
-                            <materialIcons:MaterialIcon Kind="ViewGrid" Width="16" Height="16" VerticalAlignment="Center" HorizontalAlignment="Center" />
+                            <materialIcons:MaterialIcon Kind="ViewGridOutline" Width="15" Height="15" VerticalAlignment="Center" HorizontalAlignment="Center" />
                         </ToggleButton>
 
                         <uc:AccountTagFilterPopup IsOpen="{Binding IsFilterPopupOpen}"
@@ -342,136 +335,122 @@
             </TabItem>
         </TabControl>
 
-        <!-- Start Controls -->
+        <!-- Unified Flat Footer Bar: Launch & Script Controls -->
         <Border Grid.Row="2"
                 Background="{DynamicResource SkuaSurfaceBrush}"
                 BorderBrush="{DynamicResource SkuaBorderBrush}"
-                BorderThickness="1"
-                CornerRadius="8"
-                Padding="8,6"
-                Margin="0,4,0,4">
-            <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="6">
-                <ComboBox Grid.Column="0"
-                          Height="34"
-                          HorizontalAlignment="Stretch"
-                          ItemsSource="{Binding ServerList}"
-                          SelectedItem="{Binding SelectedServer}"
-                          VerticalAlignment="Center"
-                          ToolTip.Tip="Which server to login when launching accounts">
-                    <ComboBox.ItemTemplate>
-                        <DataTemplate>
-                            <sharedSettings:ServerStatusInline Server="{Binding .}" />
-                        </DataTemplate>
-                    </ComboBox.ItemTemplate>
-                </ComboBox>
-                <Button Grid.Column="1"
-                        Height="34"
-                        VerticalAlignment="Center"
-                        Classes="skua-button skua-primary"
-                        Command="{Binding StartAccountsCommand}"
-                        ToolTip.Tip="Launch and login all the accounts with the checkbox marked">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <materialIcons:MaterialIcon Kind="PlayCircleOutline" Width="16" Height="16" VerticalAlignment="Center" />
-                        <TextBlock Text="Start Selected" FontWeight="Bold" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button>
-                <Button Grid.Column="2" Height="34" VerticalAlignment="Center" Classes="icon" Command="{Binding StartAccountsInNewWindowCommand}" ToolTip.Tip="Start selected accounts in a separate window">
-                    <materialIcons:MaterialIcon Kind="OpenInNew" Width="16" Height="16" />
-                </Button>
-                <Button Grid.Column="3"
-                        Height="34"
-                        VerticalAlignment="Center"
-                        Classes="skua-button"
-                        Command="{Binding StartAllAccountsCommand}"
-                        ToolTip.Tip="Launch all saved accounts">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <materialIcons:MaterialIcon Kind="PlayCircle" Width="16" Height="16" VerticalAlignment="Center" />
-                        <TextBlock Text="Start All" FontWeight="SemiBold" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button>
-                <Button Grid.Column="4" Height="34" VerticalAlignment="Center" Classes="icon" Command="{Binding StartAllAccountsInNewWindowCommand}" ToolTip.Tip="Start all accounts in a separate window">
-                    <materialIcons:MaterialIcon Kind="OpenInNew" Width="16" Height="16" />
-                </Button>
-            </Grid>
-        </Border>
-
-        <!-- Script Section -->
-        <Border Grid.Row="3"
-                Background="{DynamicResource SkuaSurfaceBrush}"
-                BorderBrush="{DynamicResource SkuaBorderBrush}"
-                BorderThickness="1"
-                CornerRadius="8"
-                Padding="8,6"
-                Margin="0,0,0,2">
-            <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
-                <!-- Script Path Box & Action Buttons -->
-                <DockPanel Grid.Column="0" Height="34">
-                    <Button Height="34"
+                BorderThickness="0,1,0,0"
+                Padding="12,10">
+            <StackPanel Spacing="8">
+                <!-- Launch Row -->
+                <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="6">
+                    <ComboBox Grid.Column="0"
+                              Height="32"
+                              HorizontalAlignment="Stretch"
+                              ItemsSource="{Binding ServerList}"
+                              SelectedItem="{Binding SelectedServer}"
+                              VerticalAlignment="Center"
+                              ToolTip.Tip="Which server to login when launching accounts">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate>
+                                <sharedSettings:ServerStatusInline Server="{Binding .}" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <Button Grid.Column="1"
+                            Height="32"
+                            Padding="12,0"
                             VerticalAlignment="Center"
-                            Command="{Binding OpenGetScriptsCommand}"
-                            DockPanel.Dock="Right"
-                            Classes="skua-button"
-                            ToolTip.Tip="Browse and download scripts"
-                            Padding="8,0"
-                            Margin="4,0,0,0">
-                        <materialIcons:MaterialIcon Kind="Magnify" Width="16" Height="16" />
+                            Classes="skua-button skua-primary"
+                            Command="{Binding StartAccountsCommand}"
+                            ToolTip.Tip="Launch and login all the accounts with the checkbox marked">
+                        <TextBlock Text="Start selected" FontWeight="SemiBold" VerticalAlignment="Center" />
                     </Button>
-                    <Button Height="34"
+                    <Button Grid.Column="2" Width="32" Height="32" VerticalAlignment="Center" Classes="icon" Command="{Binding StartAccountsInNewWindowCommand}" ToolTip.Tip="Start selected accounts in a separate window">
+                        <materialIcons:MaterialIcon Kind="OpenInNew" Width="15" Height="15" />
+                    </Button>
+                    <Button Grid.Column="3"
+                            Height="32"
+                            Padding="12,0"
                             VerticalAlignment="Center"
-                            Command="{Binding ChangeScriptPathCommand}"
-                            DockPanel.Dock="Right"
                             Classes="skua-button"
-                            ToolTip.Tip="Select script file from folder"
-                            Padding="8,0"
-                            Margin="4,0,0,0">
-                        <materialIcons:MaterialIcon Kind="Folder" Width="16" Height="16" />
+                            Command="{Binding StartAllAccountsCommand}"
+                            ToolTip.Tip="Launch all saved accounts">
+                        <TextBlock Text="Start all" FontWeight="Medium" VerticalAlignment="Center" />
                     </Button>
-                    <Border Height="34"
-                            BorderBrush="{DynamicResource SkuaBorderBrush}"
-                            BorderThickness="1"
-                            CornerRadius="6"
-                            Background="{DynamicResource SkuaSurfaceAltBrush}"
-                            ToolTip.Tip="Path to a script which will be loaded and started after launching an account">
-                        <TextBlock Margin="10,0"
-                                   VerticalAlignment="Center"
-                                   Text="{Binding ScriptPath, FallbackValue='No script selected'}"
-                                   Foreground="{DynamicResource SkuaTextBrush}"
-                                   FontFamily="JetBrains Mono,Consolas,Courier New,monospace"
-                                   FontSize="12"
-                                   TextTrimming="CharacterEllipsis" />
-                    </Border>
-                </DockPanel>
+                    <Button Grid.Column="4" Width="32" Height="32" VerticalAlignment="Center" Classes="icon" Command="{Binding StartAllAccountsInNewWindowCommand}" ToolTip.Tip="Start all accounts in a separate window">
+                        <materialIcons:MaterialIcon Kind="OpenInNew" Width="15" Height="15" />
+                    </Button>
+                </Grid>
 
-                <!-- Auto-start Checkbox -->
-                <CheckBox Grid.Column="1"
-                          VerticalAlignment="Center"
-                          Content="Auto-start"
-                          IsChecked="{Binding StartWithScript}"
-                          ToolTip.Tip="After launching and logging in to the accounts, starts the specified script" />
+                <!-- Script Row -->
+                <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
+                    <DockPanel Grid.Column="0" Height="30">
+                        <Button Height="30"
+                                Width="30"
+                                VerticalAlignment="Center"
+                                Command="{Binding OpenGetScriptsCommand}"
+                                DockPanel.Dock="Right"
+                                Classes="skua-button"
+                                ToolTip.Tip="Browse and download scripts"
+                                Padding="0"
+                                Margin="4,0,0,0">
+                            <materialIcons:MaterialIcon Kind="Magnify" Width="15" Height="15" />
+                        </Button>
+                        <Button Height="30"
+                                Width="30"
+                                VerticalAlignment="Center"
+                                Command="{Binding ChangeScriptPathCommand}"
+                                DockPanel.Dock="Right"
+                                Classes="skua-button"
+                                ToolTip.Tip="Select script file from folder"
+                                Padding="0"
+                                Margin="4,0,0,0">
+                            <materialIcons:MaterialIcon Kind="FolderOutline" Width="15" Height="15" />
+                        </Button>
+                        <Border Height="30"
+                                BorderBrush="{DynamicResource SkuaBorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Background="{DynamicResource SkuaSurfaceAltBrush}"
+                                ToolTip.Tip="Path to a script which will be loaded and started after launching an account">
+                            <TextBlock Margin="10,0"
+                                       VerticalAlignment="Center"
+                                       Text="{Binding ScriptPath, FallbackValue='No script selected'}"
+                                       Foreground="{DynamicResource SkuaMutedTextBrush}"
+                                       FontFamily="SF Mono,JetBrains Mono,Menlo,monospace"
+                                       FontSize="11.5"
+                                       TextTrimming="CharacterEllipsis" />
+                        </Border>
+                    </DockPanel>
 
-                <!-- Edit Script Options Button -->
-                <Button Grid.Column="2"
-                        Height="34"
-                        VerticalAlignment="Center"
-                        Classes="skua-button"
-                        Command="{Binding EditScriptOptionsCommand}"
-                        IsVisible="{Binding HasScriptPath}"
-                        ToolTip.Tip="Edit the selected script's shared options">
-                    <StackPanel Orientation="Horizontal" Spacing="5">
-                        <materialIcons:MaterialIcon Kind="TuneVertical" Width="15" Height="15" />
-                        <TextBlock Text="Edit Options" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button>
+                    <CheckBox Grid.Column="1"
+                              VerticalAlignment="Center"
+                              Content="Auto-start"
+                              IsChecked="{Binding StartWithScript}"
+                              ToolTip.Tip="After launching and logging in to the accounts, starts the specified script" />
 
-                <!-- Save Setup Button -->
-                <Button Grid.Column="3"
-                        Height="34"
-                        VerticalAlignment="Center"
-                        Classes="skua-button"
-                        Command="{Binding SaveSetupCommand}"
-                        Content="Save Setup"
-                        ToolTip.Tip="Saves selected accounts, script path, and auto-start" />
-            </Grid>
+                    <Button Grid.Column="2"
+                            Height="30"
+                            Padding="10,0"
+                            VerticalAlignment="Center"
+                            Classes="skua-button"
+                            Command="{Binding EditScriptOptionsCommand}"
+                            IsVisible="{Binding HasScriptPath}"
+                            ToolTip.Tip="Edit the selected script's shared options">
+                        <TextBlock Text="Options" VerticalAlignment="Center" />
+                    </Button>
+
+                    <Button Grid.Column="3"
+                            Height="30"
+                            Padding="10,0"
+                            VerticalAlignment="Center"
+                            Classes="skua-button"
+                            Command="{Binding SaveSetupCommand}"
+                            Content="Save setup"
+                            ToolTip.Tip="Saves selected accounts, script path, and auto-start" />
+                </Grid>
+            </StackPanel>
         </Border>
     </Grid>
 </UserControl>

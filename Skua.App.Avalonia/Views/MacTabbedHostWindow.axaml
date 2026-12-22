@@ -55,27 +55,27 @@
             Background="{DynamicResource SkuaSurfaceBrush}"
             BorderBrush="{DynamicResource SkuaBorderBrush}"
             BorderThickness="0,0,0,1"
-            Height="38"
-            Padding="6,0">
+            Height="36"
+            Padding="8,0">
       <Grid ColumnDefinitions="*,Auto">
         <!-- Tabs + Add Tab -->
         <DockPanel Grid.Column="0" LastChildFill="True">
           <Button x:Name="AddTabButton"
                   DockPanel.Dock="Right"
                   Click="AddTabButton_Click"
-                  Width="28" Height="26"
+                  Width="24" Height="24"
                   Margin="4,0,8,0"
                   Padding="0"
                   VerticalAlignment="Center"
                   Classes="top-nav-item"
                   ToolTip.Tip="Open New Account Tab">
-            <materialIcons:MaterialIcon Kind="Plus" Width="15" Height="15" Foreground="{DynamicResource SkuaTextBrush}" />
+            <materialIcons:MaterialIcon Kind="Plus" Width="14" Height="14" Foreground="{DynamicResource SkuaMutedTextBrush}" />
           </Button>
           <ScrollViewer HorizontalScrollBarVisibility="Auto"
                         VerticalScrollBarVisibility="Disabled">
             <StackPanel x:Name="TabsPanel"
                         Orientation="Horizontal"
-                        Spacing="4"
+                        Spacing="2"
                         VerticalAlignment="Bottom" />
           </ScrollViewer>
         </DockPanel>
@@ -83,77 +83,78 @@
         <!-- Army Controls -->
         <StackPanel Grid.Column="1"
                     Orientation="Horizontal"
-                    Spacing="4"
+                    Spacing="2"
                     VerticalAlignment="Center">
-          <Border Width="1" Height="18" Background="{DynamicResource SkuaBorderBrush}" Margin="2,0" />
-          <Button Click="OpenManager_Click" Classes="top-nav-item" Height="26" Padding="8,0" ToolTip.Tip="Open MacSkua Manager (Accounts, Army Queue, Task Scheduler, Script Repo)">
-            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-              <materialIcons:MaterialIcon Kind="ViewDashboardOutline" Width="13" Height="13" Foreground="#60A5FA" />
-              <TextBlock Text="Manager" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <Border Width="1" Height="16" Background="{DynamicResource SkuaBorderBrush}" Margin="4,0" />
+          <Button Click="OpenManager_Click" Classes="top-nav-item" Height="24" Padding="8,0" ToolTip.Tip="Open MacSkua Manager (Accounts, Army Queue, Task Scheduler, Script Repo)">
+            <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+              <materialIcons:MaterialIcon Kind="ViewDashboardOutline" Width="13" Height="13" Foreground="{DynamicResource SkuaMutedTextBrush}" />
+              <TextBlock Text="Manager" FontSize="11.5" FontWeight="Medium" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
-          <Border Width="1" Height="18" Background="{DynamicResource SkuaBorderBrush}" Margin="2,0" />
-          <Button Click="ArmyStartAll_Click" Classes="top-nav-item" Height="26" Padding="8,0" ToolTip.Tip="Start Scripts on All Tabs">
+          <Border Width="1" Height="16" Background="{DynamicResource SkuaBorderBrush}" Margin="4,0" />
+          <Button Click="ArmyStartAll_Click" Classes="top-nav-item" Height="24" Padding="7,0" ToolTip.Tip="Start Scripts on All Tabs">
             <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-              <materialIcons:MaterialIcon Kind="Play" Width="13" Height="13" Foreground="#10B981" />
-              <TextBlock Text="Start All" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+              <materialIcons:MaterialIcon Kind="Play" Width="13" Height="13" Foreground="{DynamicResource SkuaSuccessBrush}" />
+              <TextBlock Text="Start All" FontSize="11.5" FontWeight="Medium" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
-          <Button Click="ArmyStopAll_Click" Classes="top-nav-item" Height="26" Padding="8,0" ToolTip.Tip="Stop Scripts on All Tabs">
+          <Button Click="ArmyStopAll_Click" Classes="top-nav-item" Height="24" Padding="7,0" ToolTip.Tip="Stop Scripts on All Tabs">
             <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-              <materialIcons:MaterialIcon Kind="Stop" Width="13" Height="13" Foreground="#EF4444" />
-              <TextBlock Text="Stop All" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+              <materialIcons:MaterialIcon Kind="Stop" Width="13" Height="13" Foreground="{DynamicResource SkuaDangerBrush}" />
+              <TextBlock Text="Stop All" FontSize="11.5" FontWeight="Medium" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
-          <Button Click="ArmyLoadAll_Click" Classes="top-nav-item" Height="26" Padding="8,0" ToolTip.Tip="Load Script into All Tabs">
+          <Button Click="ArmyLoadAll_Click" Classes="top-nav-item" Height="24" Padding="7,0" ToolTip.Tip="Load Script into All Tabs">
             <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-              <materialIcons:MaterialIcon Kind="FileCodeOutline" Width="13" Height="13" Foreground="{DynamicResource SkuaTextBrush}" />
-              <TextBlock Text="Load All" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+              <materialIcons:MaterialIcon Kind="FileCodeOutline" Width="13" Height="13" Foreground="{DynamicResource SkuaMutedTextBrush}" />
+              <TextBlock Text="Load All" FontSize="11.5" FontWeight="Medium" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
+          <Border Width="1" Height="16" Background="{DynamicResource SkuaBorderBrush}" Margin="4,0" />
           <ToggleButton x:Name="ArmyHeadlessAllToggle"
                         Click="ArmyHeadlessAll_Click"
                         Classes="top-nav-item"
-                        Height="26"
-                        Padding="8,0"
+                        Height="24"
+                        Padding="7,0"
                         ToolTip.Tip="Toggle Headless Mode on All Tabs (Minimizes CPU &amp; RAM)">
             <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-              <materialIcons:MaterialIcon Kind="MonitorOff" Width="13" Height="13" Foreground="{DynamicResource SkuaTextBrush}" />
-              <TextBlock Text="Headless All" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+              <materialIcons:MaterialIcon Kind="MonitorOff" Width="13" Height="13" Foreground="{DynamicResource SkuaMutedTextBrush}" />
+              <TextBlock Text="Headless" FontSize="11.5" FontWeight="Medium" VerticalAlignment="Center" />
             </StackPanel>
           </ToggleButton>
           <ToggleButton x:Name="ArmyLagKillerAllToggle"
                         Click="ArmyLagKillerAll_Click"
                         Classes="top-nav-item"
-                        Height="26"
-                        Padding="8,0"
+                        Height="24"
+                        Padding="7,0"
                         ToolTip.Tip="Toggle LagKiller on All Tabs">
             <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-              <materialIcons:MaterialIcon Kind="FlashOutline" Width="13" Height="13" Foreground="{DynamicResource SkuaTextBrush}" />
-              <TextBlock Text="LagKiller All" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+              <materialIcons:MaterialIcon Kind="FlashOutline" Width="13" Height="13" Foreground="{DynamicResource SkuaMutedTextBrush}" />
+              <TextBlock Text="LagKiller" FontSize="11.5" FontWeight="Medium" VerticalAlignment="Center" />
             </StackPanel>
           </ToggleButton>
           <ToggleButton x:Name="ArmyDisableFxAllToggle"
                         IsChecked="True"
                         Click="ArmyDisableFxAll_Click"
                         Classes="top-nav-item"
-                        Height="26"
-                        Padding="8,0"
-                        ToolTip.Tip="Toggle Disable FX on All Tabs (Saves Flash CPU/RAM)">
+                        Height="24"
+                        Padding="7,0"
+                        ToolTip.Tip="Toggle Disable FX on All Tabs (Saves CPU/RAM)">
             <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-              <materialIcons:MaterialIcon Kind="FlashOff" Width="13" Height="13" Foreground="{DynamicResource SkuaTextBrush}" />
-              <TextBlock Text="NoFX All" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+              <materialIcons:MaterialIcon Kind="FlashOff" Width="13" Height="13" Foreground="{DynamicResource SkuaMutedTextBrush}" />
+              <TextBlock Text="NoFX" FontSize="11.5" FontWeight="Medium" VerticalAlignment="Center" />
             </StackPanel>
           </ToggleButton>
           <ToggleButton x:Name="ArmyHidePlayersAllToggle"
                         Click="ArmyHidePlayersAll_Click"
                         Classes="top-nav-item"
-                        Height="26"
-                        Padding="8,0"
-                        ToolTip.Tip="Toggle Hide Players on All Tabs (Saves Flash CPU/RAM)">
+                        Height="24"
+                        Padding="7,0"
+                        ToolTip.Tip="Toggle Hide Players on All Tabs (Saves CPU/RAM)">
             <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-              <materialIcons:MaterialIcon Kind="AccountOffOutline" Width="13" Height="13" Foreground="{DynamicResource SkuaTextBrush}" />
-              <TextBlock Text="Hide All" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+              <materialIcons:MaterialIcon Kind="AccountOffOutline" Width="13" Height="13" Foreground="{DynamicResource SkuaMutedTextBrush}" />
+              <TextBlock Text="Hide" FontSize="11.5" FontWeight="Medium" VerticalAlignment="Center" />
             </StackPanel>
           </ToggleButton>
         </StackPanel>
@@ -162,42 +163,42 @@
 
     <!-- Row 1: Active Tab Toolbar -->
     <Border Grid.Row="1"
-            Background="{DynamicResource SkuaSurfaceBrush}"
+            Background="{DynamicResource SkuaPageBrush}"
             BorderBrush="{DynamicResource SkuaBorderBrush}"
             BorderThickness="0,0,0,1"
-            Height="34"
-            Padding="6,0">
+            Height="32"
+            Padding="8,0">
       <DockPanel LastChildFill="True">
         <!-- Right-side Quick Controls for Active Tab -->
         <StackPanel DockPanel.Dock="Right"
                     Orientation="Horizontal"
-                    Spacing="4"
+                    Spacing="2"
                     VerticalAlignment="Center">
           <ToggleButton x:Name="ActiveHeadlessToggle"
                         Click="ActiveHeadless_Click"
                         Classes="top-nav-item"
-                        Height="26"
-                        Padding="8,0"
+                        Height="24"
+                        Padding="7,0"
                         ToolTip.Tip="Toggle Headless Mode for Active Tab">
             <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-              <materialIcons:MaterialIcon Kind="MonitorOff" Width="13" Height="13" Foreground="{DynamicResource SkuaTextBrush}" />
-              <TextBlock Text="Headless" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+              <materialIcons:MaterialIcon Kind="MonitorOff" Width="13" Height="13" Foreground="{DynamicResource SkuaMutedTextBrush}" />
+              <TextBlock Text="Headless" FontSize="11.5" FontWeight="Medium" VerticalAlignment="Center" />
             </StackPanel>
           </ToggleButton>
-          <Button Click="ActiveAutoAttack_Click" Classes="top-nav-item" Height="26" Padding="8,0" ToolTip.Tip="Toggle Auto Attack">
+          <Button Click="ActiveAutoAttack_Click" Classes="top-nav-item" Height="24" Padding="7,0" ToolTip.Tip="Toggle Auto Attack">
             <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-              <materialIcons:MaterialIcon Kind="RobotOutline" Width="13" Height="13" Foreground="{DynamicResource SkuaTextBrush}" />
-              <TextBlock Text="Auto" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+              <materialIcons:MaterialIcon Kind="RobotOutline" Width="13" Height="13" Foreground="{DynamicResource SkuaMutedTextBrush}" />
+              <TextBlock Text="Auto" FontSize="11.5" FontWeight="Medium" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
-          <Button Click="ActiveOpenJump_Click" Classes="top-nav-item" Height="26" Padding="8,0" ToolTip.Tip="Map &amp; Cell Fast Jump">
+          <Button Click="ActiveOpenJump_Click" Classes="top-nav-item" Height="24" Padding="7,0" ToolTip.Tip="Map &amp; Cell Fast Jump">
             <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-              <materialIcons:MaterialIcon Kind="RunFast" Width="13" Height="13" Foreground="{DynamicResource SkuaTextBrush}" />
-              <TextBlock Text="Jump" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+              <materialIcons:MaterialIcon Kind="RunFast" Width="13" Height="13" Foreground="{DynamicResource SkuaMutedTextBrush}" />
+              <TextBlock Text="Jump" FontSize="11.5" FontWeight="Medium" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
-          <Button Click="ActiveOpenBotWindow_Click" Classes="top-nav-item" Width="26" Height="26" Padding="0" ToolTip.Tip="Show All Bot Windows &amp; Tools">
-            <materialIcons:MaterialIcon Kind="Plus" Width="14" Height="14" Foreground="{DynamicResource SkuaTextBrush}" />
+          <Button Click="ActiveOpenBotWindow_Click" Classes="top-nav-item" Width="24" Height="24" Padding="0" ToolTip.Tip="Show All Bot Windows &amp; Tools">
+            <materialIcons:MaterialIcon Kind="Plus" Width="14" Height="14" Foreground="{DynamicResource SkuaMutedTextBrush}" />
           </Button>
         </StackPanel>
 
@@ -272,12 +273,12 @@
       <StackPanel x:Name="LoadingOverlay"
                   HorizontalAlignment="Center"
                   VerticalAlignment="Center"
-                  Spacing="10"
+                  Spacing="8"
                   IsVisible="True">
-        <ProgressBar Width="180" Height="6" IsIndeterminate="True" />
+        <ProgressBar Width="160" Height="4" IsIndeterminate="True" />
         <TextBlock x:Name="LoadingText"
-                   Text="Starting Flash client..."
-                   Foreground="#A1A1AA"
+                   Text="Starting client..."
+                   Foreground="{DynamicResource SkuaMutedTextBrush}"
                    FontSize="12"
                    HorizontalAlignment="Center" />
       </StackPanel>
@@ -285,15 +286,16 @@
       <Grid x:Name="HeadlessOverlay"
             Background="{DynamicResource SkuaPageBrush}"
             IsVisible="False">
-        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10">
-          <materialIcons:MaterialIcon Kind="MonitorOff" Width="40" Height="40" Foreground="{DynamicResource SkuaMutedTextBrush}" HorizontalAlignment="Center" />
-          <TextBlock Foreground="{DynamicResource SkuaTextBrush}" HorizontalAlignment="Center" FontSize="18" FontWeight="SemiBold" Text="Headless Mode Active" />
-          <TextBlock Foreground="{DynamicResource SkuaMutedTextBrush}" HorizontalAlignment="Center" FontSize="12" Text="Off-screen rendering paused &amp; Flash throttled to 1 FPS to minimize CPU and RAM" />
-          <Button Content="Resume Viewport"
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
+          <materialIcons:MaterialIcon Kind="MonitorOff" Width="28" Height="28" Foreground="{DynamicResource SkuaMutedTextBrush}" HorizontalAlignment="Center" />
+          <TextBlock Foreground="{DynamicResource SkuaTextBrush}" HorizontalAlignment="Center" FontSize="15" FontWeight="SemiBold" Text="Headless mode" />
+          <TextBlock Foreground="{DynamicResource SkuaMutedTextBrush}" HorizontalAlignment="Center" FontSize="12" Text="Rendering paused at 1 FPS to reduce CPU and memory usage" />
+          <Button Content="Resume viewport"
+                  Classes="skua-button"
                   Click="ResumeFromHeadless_Click"
                   HorizontalAlignment="Center"
-                  Margin="0,6,0,0"
-                  Padding="14,6" />
+                  Margin="0,8,0,0"
+                  Padding="12,0" />
         </StackPanel>
       </Grid>
     </Grid>
@@ -304,7 +306,7 @@
             BorderBrush="{DynamicResource SkuaBorderBrush}"
             BorderThickness="0,1,0,0"
             Height="24"
-            Padding="10,0">
+            Padding="12,0">
       <DockPanel LastChildFill="True">
         <TextBlock x:Name="TabCountText"
                    DockPanel.Dock="Right"

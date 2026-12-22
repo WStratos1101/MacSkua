@@ -64,8 +64,8 @@
                             Background="{DynamicResource SkuaSurfaceAltBrush}"
                             BorderBrush="{DynamicResource SkuaBorderBrush}"
                             BorderThickness="1"
-                            CornerRadius="8"
-                            Padding="3"
+                            CornerRadius="6"
+                            Padding="2"
                             Margin="0,0,0,8">
                         <ItemsPresenter x:Name="PART_ItemsPresenter"
                                         ItemsPanel="{TemplateBinding ItemsPanel}" />
@@ -113,8 +113,8 @@
         <Setter Property="Foreground" Value="{DynamicResource SkuaTextBrush}" />
     </Style>
     <Style Selector="TabControl.section-tabs TabItem:selected /template/ Border#SectionTabRoot, TabControl.account-groups-switcher TabItem:selected /template/ Border#SectionTabRoot">
-        <Setter Property="Background" Value="{DynamicResource SkuaAccentTintStrongBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource SkuaAccentBrush}" />
+        <Setter Property="Background" Value="{DynamicResource SkuaSurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource SkuaBorderBrush}" />
     </Style>
     <Style Selector="TabControl.section-tabs TabItem:selected, TabControl.account-groups-switcher TabItem:selected">
         <Setter Property="Foreground" Value="{DynamicResource SkuaTextBrush}" />
