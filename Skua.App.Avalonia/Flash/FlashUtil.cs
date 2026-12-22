@@ -713,6 +713,7 @@ public class FlashUtil : IFlashUtil
 
         _ = Task.Run(() => AcceptLoopAsync(_listener, _cts.Token));
 
+        EnsureDefaultMacSmoothPerformance();
         ProcessStartInfo psi = new()
         {
             FileName = electronBin,
@@ -777,6 +778,7 @@ public class FlashUtil : IFlashUtil
         int port = ((IPEndPoint)_ruffleListener.LocalEndpoint).Port;
         _ = Task.Run(() => RuffleAcceptLoopAsync(_ruffleListener, _cts.Token));
 
+        EnsureDefaultMacSmoothPerformance();
         ProcessStartInfo psi = new()
         {
             FileName = playerPath,
@@ -810,6 +812,26 @@ public class FlashUtil : IFlashUtil
             _hostProcess.BeginOutputReadLine();
             _hostProcess.BeginErrorReadLine();
         }
+    }
+
+    private static void EnsureDefaultMacSmoothPerformance()
+    {
+        if (!OperatingSystem.IsMacOS())
+            return;
+        try
+        {
+            string playerCfgDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MacSkuaPlayer");
+            string initMarker = Path.Combine(playerCfgDir, ".smooth_default_init");
+            if (File.Exists(initMarker))
+                return;
+
+            Directory.CreateDirectory(playerCfgDir);
+            string perfFile = Path.Combine(playerCfgDir, "mugetsu-performance.txt");
+            if (!File.Exists(perfFile))
+                File.WriteAllText(perfFile, "balanced\n");
+            File.WriteAllText(initMarker, "1\n");
+        }
+        catch { }
     }
 
     private static string? ResolveRufflePlayerPath()

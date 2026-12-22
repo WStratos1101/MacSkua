@@ -43,7 +43,7 @@ public sealed class MacTabBackendHost : IDisposable
     private CancellationTokenSource? _cts;
     private volatile bool _isFlashLoaded;
     private bool? _lastSyncedVisible;
-    private int _preHeadlessFps = 24;
+    private int _preHeadlessFps = 30;
     private string _preHeadlessQuality = "MEDIUM";
     private string _cachedUsername = string.Empty;
 
@@ -170,6 +170,8 @@ public sealed class MacTabBackendHost : IDisposable
                 _flash.Call("setGameObject", "stage.scaleMode", "showAll");
                 if (_options.HeadlessMode)
                     ApplyHeadlessMode(true);
+                else
+                    _bot.Flash?.SetGameObject("stage.frameRate", _preHeadlessFps > 2 ? _preHeadlessFps : 30);
             }
             catch { }
         }
@@ -278,7 +280,7 @@ public sealed class MacTabBackendHost : IDisposable
                 }
                 else
                 {
-                    _bot.Flash?.SetGameObject("stage.frameRate", _preHeadlessFps > 2 ? _preHeadlessFps : 24);
+                    _bot.Flash?.SetGameObject("stage.frameRate", _preHeadlessFps > 2 ? _preHeadlessFps : 30);
                     _bot.Flash?.SetGameObject("stage.quality", string.IsNullOrWhiteSpace(_preHeadlessQuality) ? "MEDIUM" : _preHeadlessQuality);
                 }
             }
@@ -522,7 +524,7 @@ public sealed class MacTabBackendHost : IDisposable
                             else
                             {
                                 if (!_options.HeadlessMode)
-                                    _bot.Flash?.SetGameObject("stage.frameRate", _preHeadlessFps > 2 ? Math.Min(_preHeadlessFps, 24) : 20);
+                                    _bot.Flash?.SetGameObject("stage.frameRate", _preHeadlessFps > 2 ? _preHeadlessFps : 30);
                                 _bot.Flash?.SetGameObject("stage.quality", string.IsNullOrWhiteSpace(_preHeadlessQuality) ? "MEDIUM" : _preHeadlessQuality);
                             }
                         }

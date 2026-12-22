@@ -353,7 +353,7 @@ public partial class MacTabbedHostWindow : Window
         if (!skipInitialTab)
             SpawnTab(_initialClientArgs);
 
-        _statusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
+        _statusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
         _statusTimer.Tick += (_, _) => _ = PollTabsStatusAsync();
         _statusTimer.Start();
     }
