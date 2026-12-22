@@ -241,7 +241,7 @@ public partial class MacTabbedHostWindow : Window
         {
             string exePath = Environment.ProcessPath
                 ?? Process.GetCurrentProcess().MainModule?.FileName
-                ?? Path.Combine(AppContext.BaseDirectory, "VibeSkua");
+                ?? Path.Combine(AppContext.BaseDirectory, "MacSkua");
 
             ProcessStartInfo psi = new()
             {
@@ -250,7 +250,7 @@ public partial class MacTabbedHostWindow : Window
                 UseShellExecute = false
             };
             if (exePath.EndsWith("dotnet", StringComparison.OrdinalIgnoreCase))
-                psi.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "VibeSkua.dll"));
+                psi.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "MacSkua.dll"));
             psi.ArgumentList.Add("--no-initial-tab");
 
             Process.Start(psi);
@@ -458,7 +458,7 @@ public partial class MacTabbedHostWindow : Window
         int ctrlPort = GetFreeTcpPort();
         string exePath = Environment.ProcessPath
             ?? Process.GetCurrentProcess().MainModule?.FileName
-            ?? Path.Combine(AppContext.BaseDirectory, "VibeSkua");
+            ?? Path.Combine(AppContext.BaseDirectory, "MacSkua");
 
         ProcessStartInfo psi = new()
         {
@@ -469,7 +469,7 @@ public partial class MacTabbedHostWindow : Window
 
         if (exePath.EndsWith("dotnet", StringComparison.OrdinalIgnoreCase))
         {
-            string entryDll = Path.Combine(AppContext.BaseDirectory, "VibeSkua.dll");
+            string entryDll = Path.Combine(AppContext.BaseDirectory, "MacSkua.dll");
             psi.ArgumentList.Add(entryDll);
         }
 
@@ -958,14 +958,14 @@ public partial class MacTabbedHostWindow : Window
             }
 
             string baseDir = AppContext.BaseDirectory;
-            string managerExe = Path.Combine(baseDir, "VibeSkua.Manager");
+            string managerExe = Path.Combine(baseDir, "MacSkua.Manager");
             if (!File.Exists(managerExe))
             {
                 // Dev fallback
                 string? dir = baseDir;
                 for (int i = 0; i < 6 && !string.IsNullOrEmpty(dir); i++)
                 {
-                    string candidate = Path.Combine(dir, "Skua.Manager.Avalonia", "bin", "Release", "net10.0", "VibeSkua.Manager");
+                    string candidate = Path.Combine(dir, "Skua.Manager.Avalonia", "bin", "Release", "net10.0", "MacSkua.Manager");
                     if (File.Exists(candidate))
                     {
                         managerExe = candidate;

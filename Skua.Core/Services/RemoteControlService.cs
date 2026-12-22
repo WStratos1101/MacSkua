@@ -714,7 +714,7 @@ public class RemoteControlService : IRemoteControlService
                     await SendJsonResponseAsync(stream, 200, new
                     {
                         status = "ok",
-                        app = IsManagerMode ? "VibeSkua.Manager" : "VibeSkua",
+                        app = IsManagerMode ? "MacSkua.Manager" : "MacSkua",
                         version = ClientFileSources.AssemblyVersion,
                         port = _port,
                         is_host = true,
@@ -902,7 +902,7 @@ public class RemoteControlService : IRemoteControlService
                     {
                         is_running = false,
                         is_paused = false,
-                        status = "Army Queue available via VibeSkua Manager",
+                        status = "Army Queue available via MacSkua Manager",
                         steps = new object[0],
                         presets = new object[0]
                     }).ConfigureAwait(false);

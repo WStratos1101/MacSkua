@@ -70,7 +70,7 @@ cat > "${CONTENTS_DIR}/Info.plist" <<EOF
   <key>CFBundleDisplayName</key>
   <string>MacSkua</string>
   <key>CFBundleExecutable</key>
-  <string>VibeSkua</string>
+  <string>MacSkua</string>
   <key>CFBundleIconFile</key>
   <string>AppIcon</string>
   <key>CFBundleIdentifier</key>
@@ -112,16 +112,16 @@ rsync -a --delete \
     "${OUT_DIR}/_publish_app/" "${MACOS_DIR}/"
 
 # Copy Manager binary, managed DLLs, and self-contained runtimeconfig/deps
-cp -f "${OUT_DIR}/_publish_mgr/VibeSkua.Manager" "${MACOS_DIR}/"
-cp -f "${OUT_DIR}/_publish_mgr/VibeSkua.Manager.dll" "${MACOS_DIR}/"
-cp -f "${OUT_DIR}/_publish_mgr/VibeSkua.Manager.deps.json" "${MACOS_DIR}/"
-cp -f "${OUT_DIR}/_publish_mgr/VibeSkua.Manager.runtimeconfig.json" "${MACOS_DIR}/"
+cp -f "${OUT_DIR}/_publish_mgr/MacSkua.Manager" "${MACOS_DIR}/"
+cp -f "${OUT_DIR}/_publish_mgr/MacSkua.Manager.dll" "${MACOS_DIR}/"
+cp -f "${OUT_DIR}/_publish_mgr/MacSkua.Manager.deps.json" "${MACOS_DIR}/"
+cp -f "${OUT_DIR}/_publish_mgr/MacSkua.Manager.runtimeconfig.json" "${MACOS_DIR}/"
 
 # Bundle native arm64 Metal MacSkuaPlayer (with no-sharp-snapshots so AQW aura icons render cleanly)
 mkdir -p "${MACOS_DIR}/MacSkuaPlayer"
 cp -f "${PLAYER_SRC}" "${MACOS_DIR}/MacSkuaPlayer/MacSkuaPlayer"
 touch "${MACOS_DIR}/MacSkuaPlayer/no-sharp-snapshots"
-chmod +x "${MACOS_DIR}/MacSkuaPlayer/MacSkuaPlayer" "${MACOS_DIR}/VibeSkua" "${MACOS_DIR}/VibeSkua.Manager"
+chmod +x "${MACOS_DIR}/MacSkuaPlayer/MacSkuaPlayer" "${MACOS_DIR}/MacSkua" "${MACOS_DIR}/MacSkua.Manager"
 
 # Clean temporary staging folders
 rm -rf "${OUT_DIR}/_publish_app" "${OUT_DIR}/_publish_mgr"

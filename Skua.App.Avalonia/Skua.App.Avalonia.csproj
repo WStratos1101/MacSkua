@@ -11,13 +11,13 @@
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <ApplicationIcon>../Skua.Shared.Avalonia/Assets/SkuaClientIcon.ico</ApplicationIcon>
         <ApplicationManifest>app.manifest</ApplicationManifest>
-        <AssemblyName>VibeSkua</AssemblyName>
-        <AssemblyTitle>VibeSkua</AssemblyTitle>
+        <AssemblyName>MacSkua</AssemblyName>
+        <AssemblyTitle>MacSkua</AssemblyTitle>
         <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     </PropertyGroup>
 
     <ItemGroup>
-        <AssemblyMetadata Include="Skua.ClientId" Value="VibeSkuaAvalonia" />
+        <AssemblyMetadata Include="Skua.ClientId" Value="MacSkuaAvalonia" />
     </ItemGroup>
 
     <PropertyGroup Condition="$([MSBuild]::IsOSPlatform('Windows'))">
