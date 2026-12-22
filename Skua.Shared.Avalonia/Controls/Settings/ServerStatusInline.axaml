@@ -1,0 +1,38 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Skua.Shared.Avalonia.Controls.Settings.ServerStatusInline"
+             x:Name="Root">
+  <!-- The server name's colour shows its latency against the user's threshold (set in code-behind). -->
+  <UserControl.Styles>
+    <Style Selector="TextBlock#NameText.good">
+      <Setter Property="Foreground" Value="{DynamicResource SkuaSuccessBrush}" />
+    </Style>
+    <Style Selector="TextBlock#NameText.near">
+      <Setter Property="Foreground" Value="{DynamicResource SkuaWarningBrush}" />
+    </Style>
+    <Style Selector="TextBlock#NameText.high, TextBlock#NameText.unavailable">
+      <Setter Property="Foreground" Value="{DynamicResource SkuaDangerBrush}" />
+    </Style>
+  </UserControl.Styles>
+  <StackPanel Orientation="Horizontal" Spacing="4">
+    <TextBlock x:Name="NameText" Text="{Binding Server.Name, ElementName=Root}" FontWeight="SemiBold" />
+    <TextBlock Text="{Binding Server, ElementName=Root, Converter={StaticResource ServerMembershipTextConverter}}"
+               FontSize="11"
+               Foreground="{DynamicResource SkuaMutedTextBrush}" />
+    <TextBlock Text=" - " FontSize="11" Foreground="{DynamicResource SkuaMutedTextBrush}" />
+    <TextBlock Text="{Binding Server, ElementName=Root, Converter={StaticResource ServerPingTextConverter}}"
+               FontSize="11"
+               Foreground="{DynamicResource SkuaMutedTextBrush}" />
+    <StackPanel Orientation="Horizontal"
+                IsVisible="{Binding Server.Online, ElementName=Root}"
+                Spacing="4">
+      <TextBlock Text=" - " FontSize="11" Foreground="{DynamicResource SkuaMutedTextBrush}" />
+      <TextBlock Text="{Binding Server.PlayerCount, ElementName=Root}" FontSize="11" Foreground="{DynamicResource SkuaMutedTextBrush}" />
+      <TextBlock Text="/" FontSize="11" Foreground="{DynamicResource SkuaMutedTextBrush}" />
+      <TextBlock Text="{Binding Server.MaxPlayers, ElementName=Root}" FontSize="11" Foreground="{DynamicResource SkuaMutedTextBrush}" />
+    </StackPanel>
+  </StackPanel>
+</UserControl>
+
+
+
