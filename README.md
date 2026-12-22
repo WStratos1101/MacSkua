@@ -16,6 +16,8 @@ MacSkua gộp toàn bộ **client đa tab (Avalonia 12 / .NET 10)**, **trình ph
 >
 > **MacSkua KHÔNG chạy trên máy Mac chip Intel (`x86_64`).** Tác giả **không có ý định và không có kế hoạch** hỗ trợ Mac Intel (cũng không có máy Intel để build và kiểm thử). Vui lòng không mở issue yêu cầu bản Intel.
 
+**Lưu ý hệ Vibe Coding:** Dự án này được **Vibe Coded** đúng nghĩa — xây bằng AI hỗ trợ, quán tính thuần túy, cà phê, và triết lý kỹ thuật bất hủ *"build ra 0 error trên Apple Silicon mà chưa nướng chín thanh 8 GB RAM là ship"*. Nếu bạn lỡ đọc source và thấy vài đoạn code hơi... nghệ thuật trừu tượng, xin chúc mừng: đó không phải bug, đó là *mì Ý thủ công* được giữ thăng bằng bằng niềm tin và vibes. 😎
+
 ---
 
 ### Điểm nổi bật
@@ -133,6 +135,8 @@ MacSkua combines a **unified tabbed Avalonia 12 / .NET 10 desktop client**, a **
 > **APPLE SILICON ONLY (M1 / M2 / M3 / M4 — `arm64`)**
 >
 > **MacSkua does NOT run on Intel Macs (`x86_64`).** There is **no plan or intention** to support Intel Macs, and the maintainers do not own Intel hardware to build or test on. Please do not open issues requesting Intel (`x86_64`) support.
+
+**Note:** This project is proudly **Vibe Coded** — built through AI-assisted development, pure momentum, caffeine, and the sacred engineering doctrine of *"if it compiles with 0 errors on Apple Silicon and doesn't turn 8 GB of RAM into a toaster, ship it."* If you peek into the source and find anything mildly chaotic, it's not a bug — it's artisanal spaghetti held together by vibes and prayers. 😎
 
 ---
 
