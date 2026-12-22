@@ -17,8 +17,16 @@
                 CornerRadius="8"
                 Padding="12,10"
                 Margin="0,0,0,10">
-            <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
-                <StackPanel Grid.Column="0" Spacing="2">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" VerticalAlignment="Center">
+                <Border Grid.Column="0"
+                        Width="40" Height="40"
+                        CornerRadius="8"
+                        ClipToBounds="True"
+                        VerticalAlignment="Center">
+                    <Image Source="avares://Skua.Shared.Avalonia/Assets/SkuaClientShellImage.png"
+                           Stretch="UniformToFill" />
+                </Border>
+                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                     <TextBlock Text="ABOUT &amp; INFO"
                                FontSize="10"
                                FontWeight="Bold"
@@ -26,9 +34,9 @@
                     <TextBlock FontSize="16"
                                FontWeight="Bold"
                                Foreground="{DynamicResource SkuaTextBrush}"
-                               Text="About MacSkua" />
+                               Text="About MacSkua v2.0.0" />
                 </StackPanel>
-                <materialIcons:MaterialIcon Grid.Column="1"
+                <materialIcons:MaterialIcon Grid.Column="2"
                                             Kind="Information"
                                             Width="22" Height="22"
                                             Foreground="{DynamicResource SkuaAccentBrush}" />

@@ -52,25 +52,31 @@ public class AboutViewModel : BotControlViewModelBase
 
     private async Task GetAboutContent()
     {
-        MarkdownDoc = @"# MacSkua v2.0.0
+        MarkdownDoc = @"MacSkua v2.0.0
+Skua, but for Universal Mac User — A native macOS Apple Silicon (arm64 + Metal) multi-account AQW client and automation toolkit built on the Skua & VibeSkua framework.
 
-A native macOS Apple Silicon (arm64 + Metal) multi-account AQW client and automation toolkit built on the Skua & VibeSkua framework, combining a tabbed Avalonia desktop workspace, native Metal MacSkuaPlayer, integrated Manager, Army Queue, Task Scheduler, scripting tools, diagnostics, and plugins.
+APPLE SILICON ONLY (M1 / M2 / M3 / M4 — arm64)
+Intel Macs (x86_64) are not supported and there are no plans to support them.
 
-### Key Features
-* **Unified macOS App:** Multi-tab client and integrated Manager (Accounts, Army Queue, Task Scheduler, Script Repo) in a single application bundle.
-* **Headless & Background Optimization:** Apple Silicon QoS scheduling (P-cores for active tabs, E-cores for background/headless tabs) and automatic background frame-rate throttling.
-* **Community Script Compatibility:** Automatic macOS compile-time compatibility layer for community C# scripts.
-* **Discord Integration & Scheduling:** Automated alerts, playlist queues, and scheduled multi-account pipelines.
+What's Inside
+• Native Metal Player (MacSkuaPlayer): 100% Apple Silicon native (Ruffle + Metal) — no Rosetta 2, no Wine, no Flash plugin required.
+• Unified macOS App: Multi-tab client and integrated Manager (Accounts, Army Queue, Task Scheduler, Script Repo) in one app.
+• 8 GB RAM Friendly: Apple Silicon QoS scheduling (P-cores for active tab, E-cores for background/headless tabs) and default NoFX optimization.
+• Community Scripts: Direct sync with auqw/Scripts and automatic macOS compile-time compatibility for CoreBots.cs.
 
-### Acknowledgements & Credits
-MacSkua is built upon the open-source foundations of:
-* **[auqw/skua](https://github.com/auqw/skua)** — Original Skua framework and AS3 bridge.
-* **[ArrowDev123/Skua](https://github.com/ArrowDev123/Skua)** — Cross-platform Avalonia port foundation.
-* **VibeSkua** — Multi-client orchestration, Scheduler, Army Queue, and Omniscope extensions.
+Unofficial Fork & Vibe Coding Note
+• This port was built independently under the open-source MIT License without prior permission from the owner or authors of VibeSkua and Skua.
+• Proudly Vibe Coded — powered by AI-assisted development, pure momentum, caffeine, and ""if it compiles on Apple Silicon and doesn't melt 8 GB of RAM, ship it.""
 
-### License & Credits
-macOS Port Contributors: Wstratos & Nguyen Gia Bao (credits only; no separate copyright claimed over upstream projects).
-Provided ""as-is"" under the upstream MIT License. Educational & personal use only; use at your own risk.";
+Credits & Upstream Projects
+• auqw/skua — Original Skua framework, AS3 bridge, and community script ecosystem.
+• ArrowDev123/Skua — Cross-platform Avalonia UI foundation.
+• NinjaXz / VibeSkua — Multi-tab workspace, OMNISCOPE, Manager, and Army Scheduler.
+• Ruffle & skua-mugetsu — Native Rust/Metal Flash engine powering MacSkuaPlayer.
+• Wstratos & Nguyen Gia Bao — macOS Apple Silicon port contributors (credits only; no separate copyright claimed).
+
+License & Disclaimer
+Distributed ""as-is"" under the upstream MIT License (MacSkuaPlayer follows Ruffle MIT/Apache-2.0 & skua-mugetsu GPL-3.0). Educational and personal use only; use at your own risk.";
         await Task.CompletedTask;
     }
 }
