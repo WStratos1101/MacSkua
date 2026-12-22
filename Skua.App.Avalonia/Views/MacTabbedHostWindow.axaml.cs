@@ -105,6 +105,7 @@ public partial class MacTabbedHostWindow : Window
         Closed += OnWindowClosed;
         StrongReferenceMessenger.Default.Register<MacTabbedHostWindow, ScriptSchedulerViewModel.ArmySchedulerMessage>(this, (r, m) => r.OnArmySchedulerStart(m));
         StrongReferenceMessenger.Default.Register<MacTabbedHostWindow, ScriptSchedulerViewModel.ArmySchedulerStopMessage>(this, (r, m) => r.OnArmySchedulerStop(m));
+        Skua.App.Avalonia.Services.DialogService.ExternalEquipmentProvider = FetchActiveTabEquipmentAsync;
         PositionChanged += (_, _) => ScheduleSyncActiveTabBounds(raise: false);
         Activated += (_, _) => ScheduleRePinActiveTab();
         // Any click or menu interaction on the toolbar/tab bar causes macOS AppKit to orderFront
@@ -1337,6 +1338,42 @@ public partial class MacTabbedHostWindow : Window
         {
             _ = SendTabCommandAsync(tab, new { cmd = "setSameRoom", enabled = enable, roomNumber = _sameRoomNumber });
         }
+    }
+
+    private async Task<List<Skua.Core.Models.Items.InventoryItem>> FetchActiveTabEquipmentAsync()
+    {
+        List<Skua.Core.Models.Items.InventoryItem> result = new();
+        TabSession? tab = _activeTab ?? _tabs.FirstOrDefault();
+        if (tab is null || tab.IsClosing)
+            return result;
+
+        string? resp = await SendTabCommandAsync(tab, new { cmd = "getEquipment" }).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(resp))
+            return result;
+
+        try
+        {
+            using JsonDocument doc = JsonDocument.Parse(resp);
+            if (!doc.RootElement.TryGetProperty("items", out var itemsEl) || itemsEl.ValueKind != JsonValueKind.Array)
+                return result;
+
+            foreach (JsonElement el in itemsEl.EnumerateArray())
+            {
+                result.Add(new Skua.Core.Models.Items.InventoryItem
+                {
+                    Name = el.TryGetProperty("name", out var n) ? (n.GetString() ?? string.Empty) : string.Empty,
+                    ItemGroup = el.TryGetProperty("itemGroup", out var g) ? (g.GetString() ?? string.Empty) : string.Empty,
+                    CategoryString = el.TryGetProperty("category", out var c) ? (c.GetString() ?? string.Empty) : string.Empty,
+                    EnhancementPatternID = el.TryGetProperty("enhPatternId", out var ep) ? ep.GetInt32() : 0,
+                    ProcID = el.TryGetProperty("procId", out var pr) ? pr.GetInt32() : 0,
+                    EnhancementLevel = el.TryGetProperty("enhLevel", out var lv) ? lv.GetInt32() : 0,
+                    Equipped = el.TryGetProperty("equipped", out var eq) && eq.GetBoolean()
+                });
+            }
+        }
+        catch { }
+
+        return result;
     }
 
     private void OnWindowClosed(object? sender, EventArgs e)

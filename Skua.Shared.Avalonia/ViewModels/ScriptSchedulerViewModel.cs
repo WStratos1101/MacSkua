@@ -1,5 +1,6 @@
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.DependencyInjection;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using Skua.Core.Interfaces;
@@ -181,8 +182,13 @@ public partial class ScriptSchedulerViewModel : BotControlViewModelBase
             return;
         }
 
+        string? previousLoadedScript = _manager.LoadedScript;
         try
         {
+            if (IScriptInterface.Instance is null)
+                _ = Ioc.Default.GetService<IScriptInterface>();
+
+            _manager.SetLoadedScript(item.Path);
             object compiled = await Task.Run(() => _manager.Compile(File.ReadAllText(item.Path))!);
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
@@ -201,6 +207,8 @@ public partial class ScriptSchedulerViewModel : BotControlViewModelBase
         finally
         {
             _manager.OverrideStorage = null;
+            if (!string.IsNullOrWhiteSpace(previousLoadedScript))
+                _manager.SetLoadedScript(previousLoadedScript);
         }
     }
 

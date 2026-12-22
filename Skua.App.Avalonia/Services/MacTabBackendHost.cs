@@ -536,6 +536,43 @@ public sealed class MacTabBackendHost : IDisposable
                 return "{\"ok\":true}";
             }
 
+            case "getEquipment":
+            {
+                var items = new List<object>();
+                try
+                {
+                    if (_isFlashLoaded && _bot.Player.LoggedIn)
+                    {
+                        void AddItems(IEnumerable<Skua.Core.Models.Items.InventoryItem>? source)
+                        {
+                            if (source is null) return;
+                            foreach (var it in source)
+                            {
+                                if (string.IsNullOrWhiteSpace(it.Name)) continue;
+                                if (it.EnhancementPatternID <= 0 && it.ProcID <= 0) continue;
+                                items.Add(new
+                                {
+                                    name = it.Name,
+                                    itemGroup = it.ItemGroup ?? string.Empty,
+                                    category = it.CategoryString ?? string.Empty,
+                                    enhPatternId = it.EnhancementPatternID,
+                                    procId = it.ProcID,
+                                    enhLevel = it.EnhancementLevel,
+                                    equipped = it.Equipped
+                                });
+                            }
+                        }
+
+                        AddItems(_bot.Inventory.Items);
+                        if (_bot.Bank.Loaded)
+                            AddItems(_bot.Bank.Items);
+                    }
+                }
+                catch { }
+
+                return JsonSerializer.Serialize(new { ok = true, items });
+            }
+
             case "setHeadless":
             {
                 bool enabled = root.TryGetProperty("value", out var vEl) && vEl.GetBoolean();
