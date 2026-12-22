@@ -169,6 +169,7 @@
                                             </StackPanel>
                                         </Button>
                                         <Button Classes="skua-button w90" Height="30" MinHeight="30"
+                                                IsVisible="{Binding #Root.((scriptRepo:ScriptRepoViewModel)DataContext).ShowLoadButton}"
                                                 Command="{Binding LoadScriptCommand}" CommandParameter="{Binding .}"
                                                 IsEnabled="{Binding Downloaded}" ToolTip.Tip="Load into the Script Loader">
                                             <StackPanel Orientation="Horizontal" Spacing="5">

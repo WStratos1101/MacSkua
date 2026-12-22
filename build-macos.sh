@@ -117,9 +117,10 @@ cp -f "${OUT_DIR}/_publish_mgr/VibeSkua.Manager.dll" "${MACOS_DIR}/"
 cp -f "${OUT_DIR}/_publish_mgr/VibeSkua.Manager.deps.json" "${MACOS_DIR}/"
 cp -f "${OUT_DIR}/_publish_mgr/VibeSkua.Manager.runtimeconfig.json" "${MACOS_DIR}/"
 
-# Bundle native arm64 Metal MacSkuaPlayer
+# Bundle native arm64 Metal MacSkuaPlayer (with no-sharp-snapshots so AQW aura icons render cleanly)
 mkdir -p "${MACOS_DIR}/MacSkuaPlayer"
 cp -f "${PLAYER_SRC}" "${MACOS_DIR}/MacSkuaPlayer/MacSkuaPlayer"
+touch "${MACOS_DIR}/MacSkuaPlayer/no-sharp-snapshots"
 chmod +x "${MACOS_DIR}/MacSkuaPlayer/MacSkuaPlayer" "${MACOS_DIR}/VibeSkua" "${MACOS_DIR}/VibeSkua.Manager"
 
 # Clean temporary staging folders

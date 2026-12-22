@@ -168,6 +168,7 @@ public sealed class MacTabBackendHost : IDisposable
             try
             {
                 _flash.Call("setGameObject", "stage.scaleMode", "showAll");
+                _options.DisableFX = true;
                 if (_options.HeadlessMode)
                     ApplyHeadlessMode(true);
                 else

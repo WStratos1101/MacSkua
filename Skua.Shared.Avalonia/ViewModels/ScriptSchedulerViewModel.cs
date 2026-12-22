@@ -184,12 +184,15 @@ public partial class ScriptSchedulerViewModel : BotControlViewModelBase
         try
         {
             object compiled = await Task.Run(() => _manager.Compile(File.ReadAllText(item.Path))!);
-            _manager.OverrideStorage = item.Storage;
-            _manager.LoadScriptConfig(compiled);
-            if (_manager.Config!.Options.Count > 0 || _manager.Config.MultipleOptions.Count > 0)
-                _manager.Config.Configure();
-            else
-                _dialogService.ShowMessageBox("The loaded script has no options to configure.", "No Options");
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                _manager.OverrideStorage = item.Storage;
+                _manager.LoadScriptConfig(compiled);
+                if (_manager.Config!.Options.Count > 0 || _manager.Config.MultipleOptions.Count > 0)
+                    _manager.Config.Configure();
+                else
+                    _dialogService.ShowMessageBox("The loaded script has no options to configure.", "No Options");
+            });
         }
         catch (Exception ex)
         {

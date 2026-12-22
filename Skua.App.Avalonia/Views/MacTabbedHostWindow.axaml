@@ -134,6 +134,7 @@
             </StackPanel>
           </ToggleButton>
           <ToggleButton x:Name="ArmyDisableFxAllToggle"
+                        IsChecked="True"
                         Click="ArmyDisableFxAll_Click"
                         Classes="top-nav-item"
                         Height="26"

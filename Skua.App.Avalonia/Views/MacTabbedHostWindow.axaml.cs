@@ -980,8 +980,10 @@ public partial class MacTabbedHostWindow : Window
         try
         {
             var windowService = Ioc.Default.GetRequiredService<IWindowService>();
+            var repoVm = Ioc.Default.GetRequiredService<Skua.Shared.Avalonia.ViewModels.ScriptRepo.ScriptRepoViewModel>();
+            repoVm.IsSchedulerPickerMode = true;
             windowService.RegisterManagedWindow("Scheduler", Ioc.Default.GetRequiredService<ScriptSchedulerViewModel>());
-            windowService.RegisterManagedWindow("Script Repo", Ioc.Default.GetRequiredService<Skua.Shared.Avalonia.ViewModels.ScriptRepo.ScriptRepoViewModel>());
+            windowService.RegisterManagedWindow("Script Repo", repoVm);
             windowService.ShowManagedWindow("Scheduler");
         }
         catch (Exception ex)
