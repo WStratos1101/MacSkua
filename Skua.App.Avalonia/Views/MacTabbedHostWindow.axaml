@@ -1,0 +1,323 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:materialIcons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+        xmlns:controls="clr-namespace:Skua.App.Avalonia.Controls"
+        x:Class="Skua.App.Avalonia.Views.MacTabbedHostWindow"
+        Classes="skua"
+        Title="MacSkua"
+        Icon="avares://Skua.Shared.Avalonia/Assets/SkuaClientIcon.ico"
+        Width="1060" Height="680"
+        MinWidth="760" MinHeight="480"
+        WindowStartupLocation="CenterScreen"
+        Background="#141414">
+
+  <NativeMenu.Menu>
+    <NativeMenu>
+      <NativeMenuItem Header="Tabs">
+        <NativeMenu>
+          <NativeMenuItem Header="New Account Tab" Gesture="CMD+T" Click="NativeNewTab_Click" />
+          <NativeMenuItem Header="Open Manager (Accounts / Queue / Scheduler)" Gesture="CMD+SHIFT+M" Click="NativeOpenManager_Click" />
+          <NativeMenuItemSeparator />
+          <NativeMenuItem Header="Start All Scripts" Click="NativeArmyStartAll_Click" />
+          <NativeMenuItem Header="Stop All Scripts" Click="NativeArmyStopAll_Click" />
+          <NativeMenuItem Header="Load Script for All Tabs..." Click="NativeArmyLoadAll_Click" />
+        </NativeMenu>
+      </NativeMenuItem>
+      <NativeMenuItem Header="Scripts">
+        <NativeMenu>
+          <NativeMenuItem Header="Script Loader" Click="NativeOpenScriptLoader_Click" />
+          <NativeMenuItem Header="Script Repo (Get &amp; Sync)" Click="NativeOpenScriptRepo_Click" />
+          <NativeMenuItem Header="Army Scheduler" Click="NativeOpenScheduler_Click" />
+          <NativeMenuItemSeparator />
+          <NativeMenuItem Header="Load Script File..." Gesture="CMD+O" Click="NativeLoadScript_Click" />
+          <NativeMenuItem Header="Start Active Script" Click="NativeStartScript_Click" />
+          <NativeMenuItem Header="Stop Active Script" Click="NativeStopScript_Click" />
+        </NativeMenu>
+      </NativeMenuItem>
+      <NativeMenuItem Header="Options">
+        <NativeMenu>
+          <NativeMenuItem Header="Game Options" Click="NativeOpenGameOptions_Click" />
+          <NativeMenuItem Header="Application Options" Click="NativeOpenAppOptions_Click" />
+          <NativeMenuItem Header="CoreBots Options" Click="NativeOpenCoreBotsOptions_Click" />
+          <NativeMenuItemSeparator />
+          <NativeMenuItem Header="Toggle LagKiller (Active Tab)" Click="NativeToggleLagKiller_Click" />
+          <NativeMenuItem Header="Toggle Disable FX (Active Tab)" Click="NativeToggleDisableFx_Click" />
+          <NativeMenuItem Header="Toggle Hide Players (Active Tab)" Click="NativeToggleHidePlayers_Click" />
+        </NativeMenu>
+      </NativeMenuItem>
+    </NativeMenu>
+  </NativeMenu.Menu>
+
+  <Grid RowDefinitions="Auto,Auto,*,Auto">
+
+    <!-- Row 0: Tab Bar + Army Controls -->
+    <Border Grid.Row="0"
+            Background="{DynamicResource SkuaSurfaceBrush}"
+            BorderBrush="{DynamicResource SkuaBorderBrush}"
+            BorderThickness="0,0,0,1"
+            Height="38"
+            Padding="6,0">
+      <Grid ColumnDefinitions="*,Auto">
+        <!-- Tabs + Add Tab -->
+        <DockPanel Grid.Column="0" LastChildFill="True">
+          <Button x:Name="AddTabButton"
+                  DockPanel.Dock="Right"
+                  Click="AddTabButton_Click"
+                  Width="28" Height="26"
+                  Margin="4,0,8,0"
+                  Padding="0"
+                  VerticalAlignment="Center"
+                  Classes="top-nav-item"
+                  ToolTip.Tip="Open New Account Tab">
+            <materialIcons:MaterialIcon Kind="Plus" Width="15" Height="15" Foreground="{DynamicResource SkuaTextBrush}" />
+          </Button>
+          <ScrollViewer HorizontalScrollBarVisibility="Auto"
+                        VerticalScrollBarVisibility="Disabled">
+            <StackPanel x:Name="TabsPanel"
+                        Orientation="Horizontal"
+                        Spacing="4"
+                        VerticalAlignment="Bottom" />
+          </ScrollViewer>
+        </DockPanel>
+
+        <!-- Army Controls -->
+        <StackPanel Grid.Column="1"
+                    Orientation="Horizontal"
+                    Spacing="4"
+                    VerticalAlignment="Center">
+          <Border Width="1" Height="18" Background="{DynamicResource SkuaBorderBrush}" Margin="2,0" />
+          <Button Click="OpenManager_Click" Classes="top-nav-item" Height="26" Padding="8,0" ToolTip.Tip="Open MacSkua Manager (Accounts, Army Queue, Task Scheduler, Script Repo)">
+            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+              <materialIcons:MaterialIcon Kind="ViewDashboardOutline" Width="13" Height="13" Foreground="#60A5FA" />
+              <TextBlock Text="Manager" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Border Width="1" Height="18" Background="{DynamicResource SkuaBorderBrush}" Margin="2,0" />
+          <Button Click="ArmyStartAll_Click" Classes="top-nav-item" Height="26" Padding="8,0" ToolTip.Tip="Start Scripts on All Tabs">
+            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+              <materialIcons:MaterialIcon Kind="Play" Width="13" Height="13" Foreground="#10B981" />
+              <TextBlock Text="Start All" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Click="ArmyStopAll_Click" Classes="top-nav-item" Height="26" Padding="8,0" ToolTip.Tip="Stop Scripts on All Tabs">
+            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+              <materialIcons:MaterialIcon Kind="Stop" Width="13" Height="13" Foreground="#EF4444" />
+              <TextBlock Text="Stop All" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Click="ArmyLoadAll_Click" Classes="top-nav-item" Height="26" Padding="8,0" ToolTip.Tip="Load Script into All Tabs">
+            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+              <materialIcons:MaterialIcon Kind="FileCodeOutline" Width="13" Height="13" Foreground="{DynamicResource SkuaTextBrush}" />
+              <TextBlock Text="Load All" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <ToggleButton x:Name="ArmyHeadlessAllToggle"
+                        Click="ArmyHeadlessAll_Click"
+                        Classes="top-nav-item"
+                        Height="26"
+                        Padding="8,0"
+                        ToolTip.Tip="Toggle Headless Mode on All Tabs (Minimizes CPU &amp; RAM)">
+            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+              <materialIcons:MaterialIcon Kind="MonitorOff" Width="13" Height="13" Foreground="{DynamicResource SkuaTextBrush}" />
+              <TextBlock Text="Headless All" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </StackPanel>
+          </ToggleButton>
+          <ToggleButton x:Name="ArmyLagKillerAllToggle"
+                        Click="ArmyLagKillerAll_Click"
+                        Classes="top-nav-item"
+                        Height="26"
+                        Padding="8,0"
+                        ToolTip.Tip="Toggle LagKiller on All Tabs">
+            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+              <materialIcons:MaterialIcon Kind="FlashOutline" Width="13" Height="13" Foreground="{DynamicResource SkuaTextBrush}" />
+              <TextBlock Text="LagKiller All" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </StackPanel>
+          </ToggleButton>
+          <ToggleButton x:Name="ArmyDisableFxAllToggle"
+                        Click="ArmyDisableFxAll_Click"
+                        Classes="top-nav-item"
+                        Height="26"
+                        Padding="8,0"
+                        ToolTip.Tip="Toggle Disable FX on All Tabs (Saves Flash CPU/RAM)">
+            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+              <materialIcons:MaterialIcon Kind="FlashOff" Width="13" Height="13" Foreground="{DynamicResource SkuaTextBrush}" />
+              <TextBlock Text="NoFX All" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </StackPanel>
+          </ToggleButton>
+          <ToggleButton x:Name="ArmyHidePlayersAllToggle"
+                        Click="ArmyHidePlayersAll_Click"
+                        Classes="top-nav-item"
+                        Height="26"
+                        Padding="8,0"
+                        ToolTip.Tip="Toggle Hide Players on All Tabs (Saves Flash CPU/RAM)">
+            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+              <materialIcons:MaterialIcon Kind="AccountOffOutline" Width="13" Height="13" Foreground="{DynamicResource SkuaTextBrush}" />
+              <TextBlock Text="Hide All" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </StackPanel>
+          </ToggleButton>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- Row 1: Active Tab Toolbar -->
+    <Border Grid.Row="1"
+            Background="{DynamicResource SkuaSurfaceBrush}"
+            BorderBrush="{DynamicResource SkuaBorderBrush}"
+            BorderThickness="0,0,0,1"
+            Height="34"
+            Padding="6,0">
+      <DockPanel LastChildFill="True">
+        <!-- Right-side Quick Controls for Active Tab -->
+        <StackPanel DockPanel.Dock="Right"
+                    Orientation="Horizontal"
+                    Spacing="4"
+                    VerticalAlignment="Center">
+          <ToggleButton x:Name="ActiveHeadlessToggle"
+                        Click="ActiveHeadless_Click"
+                        Classes="top-nav-item"
+                        Height="26"
+                        Padding="8,0"
+                        ToolTip.Tip="Toggle Headless Mode for Active Tab">
+            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+              <materialIcons:MaterialIcon Kind="MonitorOff" Width="13" Height="13" Foreground="{DynamicResource SkuaTextBrush}" />
+              <TextBlock Text="Headless" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </StackPanel>
+          </ToggleButton>
+          <Button Click="ActiveAutoAttack_Click" Classes="top-nav-item" Height="26" Padding="8,0" ToolTip.Tip="Toggle Auto Attack">
+            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+              <materialIcons:MaterialIcon Kind="RobotOutline" Width="13" Height="13" Foreground="{DynamicResource SkuaTextBrush}" />
+              <TextBlock Text="Auto" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Click="ActiveOpenJump_Click" Classes="top-nav-item" Height="26" Padding="8,0" ToolTip.Tip="Map &amp; Cell Fast Jump">
+            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+              <materialIcons:MaterialIcon Kind="RunFast" Width="13" Height="13" Foreground="{DynamicResource SkuaTextBrush}" />
+              <TextBlock Text="Jump" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Click="ActiveOpenBotWindow_Click" Classes="top-nav-item" Width="26" Height="26" Padding="0" ToolTip.Tip="Show All Bot Windows &amp; Tools">
+            <materialIcons:MaterialIcon Kind="Plus" Width="14" Height="14" Foreground="{DynamicResource SkuaTextBrush}" />
+          </Button>
+        </StackPanel>
+
+        <!-- Main Menu Bar for Active Tab -->
+        <Menu Classes="top-toolbar" VerticalAlignment="Center">
+          <MenuItem Header="Scripts">
+            <MenuItem Header="Script Loader" Click="MenuOpenWindow_Click" Tag="Script Loader" />
+            <MenuItem Header="Script Repo (Get &amp; Sync Scripts)" Click="MenuOpenWindow_Click" Tag="Script Repo" />
+            <MenuItem Header="Army Scheduler" Click="MenuItem_ArmyScheduler_Click" />
+            <Separator />
+            <MenuItem Header="Load Script File..." Click="ActiveLoadScript_Click" />
+            <MenuItem Header="Start Script" Click="ActiveStartScript_Click" />
+            <MenuItem Header="Stop Script" Click="ActiveStopScript_Click" />
+          </MenuItem>
+
+          <MenuItem Header="Options">
+            <MenuItem Header="Game Options" Click="MenuOpenWindow_Click" Tag="Game" />
+            <MenuItem Header="Application Options" Click="MenuOpenWindow_Click" Tag="Application" />
+            <MenuItem Header="CoreBots Options" Click="MenuOpenWindow_Click" Tag="CoreBots" />
+            <MenuItem Header="Application Themes" Click="MenuOpenWindow_Click" Tag="Application Themes" />
+            <MenuItem Header="HotKeys" Click="MenuOpenWindow_Click" Tag="HotKeys" />
+            <Separator />
+            <MenuItem Header="Toggle Headless Mode" Click="ActiveHeadless_Click" />
+            <MenuItem Header="Toggle LagKiller" Click="ActiveLagKiller_Click" />
+            <MenuItem Header="Toggle Disable FX" Click="ActiveDisableFx_Click" />
+            <MenuItem Header="Toggle Hide Players" Click="ActiveHidePlayers_Click" />
+          </MenuItem>
+
+          <MenuItem Header="Tools &amp; Helpers">
+            <MenuItem Header="Loadouts Manager" Click="MenuOpenWindow_Click" Tag="Loadouts Manager" />
+            <MenuItem Header="Fast Travel" Click="MenuOpenWindow_Click" Tag="Fast Travel" />
+            <MenuItem Header="Loader" Click="MenuOpenWindow_Click" Tag="Loader" />
+            <MenuItem Header="Grabber" Click="MenuOpenWindow_Click" Tag="Grabber" />
+            <MenuItem Header="Current Drops" Click="MenuOpenWindow_Click" Tag="Current Drops" />
+            <MenuItem Header="Junk Items" Click="MenuOpenWindow_Click" Tag="Junk Items" />
+            <MenuItem Header="Calendar" Click="MenuOpenWindow_Click" Tag="Calendar" />
+          </MenuItem>
+
+          <MenuItem Header="Combat">
+            <MenuItem Header="Skills" Click="MenuOpenWindow_Click" Tag="Skills" />
+            <MenuItem Header="Stats" Click="MenuOpenWindow_Click" Tag="Stats" />
+            <MenuItem Header="Runtime Helpers" Click="MenuOpenWindow_Click" Tag="Runtime" />
+            <Separator />
+            <MenuItem Header="Toggle Auto Attack" Click="ActiveAutoAttack_Click" />
+            <MenuItem Header="Toggle Auto Hunt" Click="ActiveAutoHunt_Click" />
+          </MenuItem>
+
+          <MenuItem Header="Bank" Click="ActiveOpenBank_Click" />
+
+          <MenuItem Header="Diagnostics">
+            <MenuItem Header="Notification Center" Click="MenuOpenWindow_Click" Tag="Notification Center" />
+            <MenuItem Header="Logs" Click="MenuOpenWindow_Click" Tag="Logs" />
+            <MenuItem Header="Console" Click="MenuOpenWindow_Click" Tag="Console" />
+            <MenuItem Header="Diagnostics" Click="MenuOpenWindow_Click" Tag="Diagnostics" />
+            <Separator />
+            <MenuItem Header="Packet Spammer" Click="MenuOpenWindow_Click" Tag="Spammer" />
+            <MenuItem Header="Packet Logger" Click="MenuOpenWindow_Click" Tag="Logger" />
+            <MenuItem Header="Packet Interceptor" Click="MenuOpenWindow_Click" Tag="Interceptor" />
+          </MenuItem>
+
+          <MenuItem x:Name="PluginsMenu" Header="Plugins">
+            <MenuItem Header="View Plugins" Click="MenuOpenWindow_Click" Tag="Plugins" />
+          </MenuItem>
+        </Menu>
+      </DockPanel>
+    </Border>
+
+    <!-- Row 2: Unified Single-Window OSR Game Viewport -->
+    <Grid Grid.Row="2" Background="#141414">
+      <Border x:Name="ViewportContainer" Background="#141414" />
+
+      <StackPanel x:Name="LoadingOverlay"
+                  HorizontalAlignment="Center"
+                  VerticalAlignment="Center"
+                  Spacing="10"
+                  IsVisible="True">
+        <ProgressBar Width="180" Height="6" IsIndeterminate="True" />
+        <TextBlock x:Name="LoadingText"
+                   Text="Starting Flash client..."
+                   Foreground="#A1A1AA"
+                   FontSize="12"
+                   HorizontalAlignment="Center" />
+      </StackPanel>
+
+      <Grid x:Name="HeadlessOverlay"
+            Background="{DynamicResource SkuaPageBrush}"
+            IsVisible="False">
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10">
+          <materialIcons:MaterialIcon Kind="MonitorOff" Width="40" Height="40" Foreground="{DynamicResource SkuaMutedTextBrush}" HorizontalAlignment="Center" />
+          <TextBlock Foreground="{DynamicResource SkuaTextBrush}" HorizontalAlignment="Center" FontSize="18" FontWeight="SemiBold" Text="Headless Mode Active" />
+          <TextBlock Foreground="{DynamicResource SkuaMutedTextBrush}" HorizontalAlignment="Center" FontSize="12" Text="Off-screen rendering paused &amp; Flash throttled to 1 FPS to minimize CPU and RAM" />
+          <Button Content="Resume Viewport"
+                  Click="ResumeFromHeadless_Click"
+                  HorizontalAlignment="Center"
+                  Margin="0,6,0,0"
+                  Padding="14,6" />
+        </StackPanel>
+      </Grid>
+    </Grid>
+
+    <!-- Row 3: Status Bar -->
+    <Border Grid.Row="3"
+            Background="{DynamicResource SkuaSurfaceBrush}"
+            BorderBrush="{DynamicResource SkuaBorderBrush}"
+            BorderThickness="0,1,0,0"
+            Height="24"
+            Padding="10,0">
+      <DockPanel LastChildFill="True">
+        <TextBlock x:Name="TabCountText"
+                   DockPanel.Dock="Right"
+                   Text="1 tab"
+                   FontSize="11"
+                   Foreground="{DynamicResource SkuaMutedTextBrush}"
+                   VerticalAlignment="Center" />
+        <TextBlock x:Name="StatusText"
+                   Text="MacSkua Ready"
+                   FontSize="11"
+                   Foreground="{DynamicResource SkuaMutedTextBrush}"
+                   VerticalAlignment="Center" />
+      </DockPanel>
+    </Border>
+
+  </Grid>
+</Window>
