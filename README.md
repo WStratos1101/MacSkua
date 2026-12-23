@@ -53,19 +53,17 @@ Toàn bộ hệ sinh thái được gộp gọn trong **một ứng dụng macOS
 
 ---
 
-### Cài đặt (macOS Apple Silicon)
+### Hướng dẫn chi tiết
 
-Tải bản dựng sẵn tại trang **[Releases](https://github.com/WStratos1101/MacSkua/releases/latest)** — không cần cài thêm bất kỳ thành phần phụ thuộc nào:
-
-1. Tải đúng bản theo chip máy:
-   - **Apple Silicon (M1/M2/M3/M4):** **`MacSkua-2.0.0-macos-arm64.dmg`** (khuyên dùng) hoặc **`MacSkua-2.0.0-macos-arm64.zip`**.
-   - **Intel (`x86_64`, chưa kiểm thử):** **`MacSkua-2.0.0-macos-x64.dmg`**.
-2. Mở file `.dmg` (hoặc giải nén `.zip`) và kéo **`MacSkua.app`** vào thư mục **`/Applications`**.
-3. Lần đầu mở, nếu macOS Gatekeeper chặn app chưa ký Apple Developer, mở Terminal và chạy 1 lệnh:
-   ```bash
-   xattr -cr /Applications/MacSkua.app
-   ```
-4. Mở **MacSkua** từ Launchpad hoặc Spotlight.
+| Bước | Máy Apple Silicon (`M1 / M2 / M3 / M4` — `arm64`) | Máy Intel (`x86_64` — chưa kiểm thử) |
+| --- | --- | --- |
+| **1. Kiểm tra chip máy** | Bấm logo **Apple** góc trái trên → **About This Mac**. Dòng **Chip** ghi `Apple M1/M2/M3/M4`. | Bấm logo **Apple** góc trái trên → **About This Mac**. Dòng **Processor** ghi `Intel Core ...`. |
+| **2. Kiểm tra macOS** | Dòng **macOS** phải từ **13.0 (Ventura)** trở lên. Nếu thấp hơn, vào **System Settings → General → Software Update** để cập nhật. | Dòng **macOS** phải từ **13.0 (Ventura)** trở lên. Nếu thấp hơn, cập nhật macOS trước khi cài. |
+| **3. Tải đúng file** | Vào **[Releases](https://github.com/WStratos1101/MacSkua/releases/latest)** tải **`MacSkua-2.0.0-macos-arm64.dmg`** (khuyên dùng) hoặc **`MacSkua-2.0.0-macos-arm64.zip`**. | Vào **[Releases](https://github.com/WStratos1101/MacSkua/releases/latest)** tải **`MacSkua-2.0.0-macos-x64.dmg`**. |
+| **4. Cài đặt app** | Mở file `.dmg` (hoặc giải nén `.zip`), **kéo icon `MacSkua`** thả vào thư mục **`Applications`**. | Mở file `.dmg`, **kéo icon `MacSkua`** thả vào thư mục **`Applications`**. |
+| **5. Bỏ chặn lần đầu** | Mở ứng dụng **Terminal** (bấm `Cmd + Space`, gõ `Terminal` rồi Enter), dán lệnh này và bấm Enter (không hiện chữ gì là đã thành công):<br>`xattr -cr /Applications/MacSkua.app` | Mở ứng dụng **Terminal** (bấm `Cmd + Space`, gõ `Terminal` rồi Enter), dán lệnh này và bấm Enter (không hiện chữ gì là đã thành công):<br>`xattr -cr /Applications/MacSkua.app` |
+| **6. Mở ứng dụng** | Mở **MacSkua** từ Launchpad / Spotlight, hoặc gõ `open /Applications/MacSkua.app` trong Terminal. | Mở **MacSkua** từ Launchpad / Spotlight, hoặc gõ `open /Applications/MacSkua.app` trong Terminal. |
+| **7. Nếu vẫn bị chặn** | Vào **System Settings → Privacy & Security** → kéo xuống cuối bấm **Open Anyway**. Nếu vẫn báo lỗi hỏng file, chạy:<br>`codesign --force --deep --sign - /Applications/MacSkua.app` | Vào **System Settings → Privacy & Security** → kéo xuống cuối bấm **Open Anyway**. Nếu vẫn báo lỗi hỏng file, chạy:<br>`codesign --force --deep --sign - /Applications/MacSkua.app` |
 
 > Dữ liệu người dùng (tài khoản, cấu hình, script, crash logs) được lưu tại `~/Library/Application Support/MacSkua`.
 
@@ -177,19 +175,17 @@ Everything ships inside a **single self-contained macOS application (`MacSkua.ap
 
 ---
 
-### Installation (macOS Apple Silicon)
+### Hướng dẫn chi tiết
 
-Download the pre-built release from **[Releases](https://github.com/WStratos1101/MacSkua/releases/latest)** — no runtime or Flash installation required:
-
-1. Download the build matching your Mac architecture:
-   - **Apple Silicon (M1/M2/M3/M4):** **`MacSkua-2.0.0-macos-arm64.dmg`** (recommended) or **`MacSkua-2.0.0-macos-arm64.zip`**.
-   - **Intel (`x86_64`, untested):** **`MacSkua-2.0.0-macos-x64.dmg`**.
-2. Open the `.dmg` (or extract the `.zip`) and drag **`MacSkua.app`** into **`/Applications`**.
-3. On first launch, if macOS Gatekeeper blocks the unsigned app, run once in Terminal:
-   ```bash
-   xattr -cr /Applications/MacSkua.app
-   ```
-4. Open **MacSkua** from Launchpad or Spotlight.
+| Step | Apple Silicon (`M1 / M2 / M3 / M4` — `arm64`) | Intel (`x86_64` — untested) |
+| --- | --- | --- |
+| **1. Check your chip** | Click the **Apple** menu → **About This Mac**. Look for **Chip**: `Apple M1/M2/M3/M4`. | Click the **Apple** menu → **About This Mac**. Look for **Processor**: `Intel Core ...`. |
+| **2. Check macOS version** | Must be **macOS 13.0 (Ventura)** or newer. If older, update via **System Settings → General → Software Update**. | Must be **macOS 13.0 (Ventura)** or newer. If older, update macOS before installing. |
+| **3. Download the right file** | Open **[Releases](https://github.com/WStratos1101/MacSkua/releases/latest)** and download **`MacSkua-2.0.0-macos-arm64.dmg`** (recommended) or **`MacSkua-2.0.0-macos-arm64.zip`**. | Open **[Releases](https://github.com/WStratos1101/MacSkua/releases/latest)** and download **`MacSkua-2.0.0-macos-x64.dmg`**. |
+| **4. Install the app** | Open the `.dmg` (or unzip `.zip`) and **drag `MacSkua`** into **`Applications`**. | Open the `.dmg` and **drag `MacSkua`** into **`Applications`**. |
+| **5. Allow first launch** | Open **Terminal** (`Cmd + Space`, type `Terminal`, press Enter), paste this command and press Enter (no output means success):<br>`xattr -cr /Applications/MacSkua.app` | Open **Terminal** (`Cmd + Space`, type `Terminal`, press Enter), paste this command and press Enter (no output means success):<br>`xattr -cr /Applications/MacSkua.app` |
+| **6. Open the app** | Launch **MacSkua** from Launchpad / Spotlight, or run `open /Applications/MacSkua.app` in Terminal. | Launch **MacSkua** from Launchpad / Spotlight, or run `open /Applications/MacSkua.app` in Terminal. |
+| **7. If still blocked** | Open **System Settings → Privacy & Security** → scroll down and click **Open Anyway**. If it says "damaged", run:<br>`codesign --force --deep --sign - /Applications/MacSkua.app` | Open **System Settings → Privacy & Security** → scroll down and click **Open Anyway**. If it says "damaged", run:<br>`codesign --force --deep --sign - /Applications/MacSkua.app` |
 
 > User data (accounts, settings, scripts, crash logs) is stored in `~/Library/Application Support/MacSkua`.
 

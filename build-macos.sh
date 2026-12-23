@@ -137,7 +137,6 @@ if [[ "${BUILD_ZIP}" -eq 1 ]]; then
     echo "==> Packaging ZIP: ${ZIP_PATH}..."
     (cd "${OUT_DIR}" && ditto -c -k --sequesterRsrc --keepParent "MacSkua.app" "${ZIP_PATH}")
     ls -lh "${ZIP_PATH}"
-    shasum -a 256 "${ZIP_PATH}"
 fi
 
 if [[ "${BUILD_DMG}" -eq 1 ]]; then
@@ -157,7 +156,6 @@ if [[ "${BUILD_DMG}" -eq 1 ]]; then
         "${DMG_PATH}"
     rm -rf "${DMG_STAGE}"
     ls -lh "${DMG_PATH}"
-    shasum -a 256 "${DMG_PATH}"
 fi
 
 echo "==> All done!"
