@@ -109,10 +109,7 @@ public partial class MacTabbedHostWindow : Window
         PositionChanged += (_, _) => ScheduleSyncActiveTabBounds(raise: false);
         Activated += (_, _) => OnHostActivated();
         Deactivated += (_, _) => OnHostDeactivated();
-        // Any click or menu interaction on the toolbar/tab bar causes macOS AppKit to orderFront
-        // MacTabbedHostWindow above the docked MacSkuaPlayer window. Re-pin the active Flash viewport
-        // immediately after mouse down/up so the game never goes black behind the host window.
-        AddHandler(InputElement.PointerPressedEvent, (_, _) => ScheduleRePinActiveTab(), RoutingStrategies.Tunnel, handledEventsToo: true);
+        // Re-pin z-order cleanly after toolbar click release or menu open (no setFrame flicker on unchanged geometry).
         AddHandler(InputElement.PointerReleasedEvent, (_, _) => ScheduleRePinActiveTab(), RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(MenuItem.SubmenuOpenedEvent, (_, _) => ScheduleRePinActiveTab(), RoutingStrategies.Bubble, handledEventsToo: true);
         ViewportContainer.SizeChanged += (_, _) => ScheduleSyncActiveTabBounds(raise: false);
@@ -656,13 +653,7 @@ public partial class MacTabbedHostWindow : Window
         {
             try
             {
-                await Task.Delay(35, ct).ConfigureAwait(false);
-                Dispatcher.UIThread.Post(() =>
-                {
-                    if (!_closing && !ct.IsCancellationRequested && !_hideForUnfocusedApp)
-                        SyncActiveTabBounds(raise: true);
-                });
-                await Task.Delay(120, ct).ConfigureAwait(false);
+                await Task.Delay(60, ct).ConfigureAwait(false);
                 Dispatcher.UIThread.Post(() =>
                 {
                     if (!_closing && !ct.IsCancellationRequested && !_hideForUnfocusedApp)
@@ -1057,7 +1048,7 @@ public partial class MacTabbedHostWindow : Window
 
             if (File.Exists(managerExe))
             {
-                _managerProcess = Process.Start(new ProcessStartInfo(managerExe)
+                _managerProcess = Process.Start(new ProcessStartInfo(managerExe, $"--host-pid {Environment.ProcessId}")
                 {
                     WorkingDirectory = Path.GetDirectoryName(managerExe) ?? baseDir,
                     UseShellExecute = false
@@ -1331,7 +1322,29 @@ public partial class MacTabbedHostWindow : Window
             if (res is null)
                 _ = SendTabCommandAsync(tab, new { cmd = "startScript" });
             if (i < tabs.Length - 1)
-                await Task.Delay(300);
+                await Task.Delay(600);
+        }
+
+        // Verification sweep: ensure every tab actually entered Running state (catches transient compile races).
+        await Task.Delay(2500);
+        foreach (TabSession tab in tabs)
+        {
+            if (_closing || tab.IsClosing)
+                continue;
+            try
+            {
+                string? statusJson = await SendTabCommandAsync(tab, new { cmd = "getStatus" });
+                bool running = false;
+                if (!string.IsNullOrWhiteSpace(statusJson))
+                {
+                    using JsonDocument doc = JsonDocument.Parse(statusJson);
+                    if (doc.RootElement.TryGetProperty("scriptRunning", out var rEl))
+                        running = rEl.GetBoolean();
+                }
+                if (!running)
+                    _ = SendTabCommandAsync(tab, new { cmd = "startScript" });
+            }
+            catch { }
         }
     }
 
@@ -1487,6 +1500,18 @@ public partial class MacTabbedHostWindow : Window
         {
             tab.IsClosing = true;
             try { if (!IsProcessExited(tab.Process)) tab.Process.Kill(entireProcessTree: true); } catch { }
+        }
+
+        // Close owned Manager helper so macOS never leaves an orphaned process blocking app relaunch.
+        if (_managerProcess is not null)
+        {
+            try
+            {
+                if (!IsProcessExited(_managerProcess))
+                    _managerProcess.Kill(entireProcessTree: true);
+            }
+            catch { }
+            _managerProcess = null;
         }
     }
 #else

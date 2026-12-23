@@ -607,17 +607,23 @@ public sealed class MacTabBackendHost : IDisposable
                 {
                     try
                     {
-                        if (!_scriptManager.ScriptRunning && !string.IsNullOrWhiteSpace(_scriptManager.LoadedScript))
+                        for (int attempt = 0; attempt < 3; attempt++)
                         {
+                            if (_scriptManager.ScriptRunning || string.IsNullOrWhiteSpace(_scriptManager.LoadedScript))
+                                break;
+
                             Exception? ex = await _scriptManager.StartScript();
-                            if (ex is not null && !_scriptManager.ScriptRunning)
+                            if (ex is null || _scriptManager.ScriptRunning)
+                                break;
+
+                            if (attempt < 2)
                             {
                                 // Transient race when multiple tabs compile the same script into Cached-Scripts simultaneously.
-                                await Task.Delay(500);
-                                if (!_scriptManager.ScriptRunning && !string.IsNullOrWhiteSpace(_scriptManager.LoadedScript))
-                                    ex = await _scriptManager.StartScript();
-                                if (ex is not null)
-                                    _bot.Log($"[StartScript] Failed to start: {ex.Message}");
+                                await Task.Delay(1200);
+                            }
+                            else
+                            {
+                                _bot.Log($"[StartScript] Failed to start after retries: {ex.Message}");
                             }
                         }
                         if (_isFlashLoaded && _lastSyncedVisible == false)

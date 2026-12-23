@@ -140,6 +140,58 @@ public partial class App : Application
         base.OnFrameworkInitializationCompleted();
     }
 
+    [System.Runtime.InteropServices.DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_getClass")]
+    private static extern IntPtr ObjC_GetClass(string name);
+
+    [System.Runtime.InteropServices.DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "sel_registerName")]
+    private static extern IntPtr ObjC_RegisterName(string name);
+
+    [System.Runtime.InteropServices.DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
+    private static extern IntPtr ObjC_MsgSend(IntPtr receiver, IntPtr selector);
+
+    [System.Runtime.InteropServices.DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
+    private static extern bool ObjC_MsgSend_Bool_Long(IntPtr receiver, IntPtr selector, long arg);
+
+    private static int ParseHostPid(string[] args)
+    {
+        for (int i = 0; i < args.Length - 1; i++)
+        {
+            if (string.Equals(args[i], "--host-pid", StringComparison.OrdinalIgnoreCase)
+                && int.TryParse(args[i + 1], out int pid) && pid > 0)
+                return pid;
+        }
+        return 0;
+    }
+
+    private static void SetMacAccessoryActivationPolicy()
+    {
+        try
+        {
+            IntPtr clsApp = ObjC_GetClass("NSApplication");
+            if (clsApp == IntPtr.Zero) return;
+            IntPtr app = ObjC_MsgSend(clsApp, ObjC_RegisterName("sharedApplication"));
+            if (app == IntPtr.Zero) return;
+            // NSApplicationActivationPolicyAccessory = 1 (hide from Dock / Force Quit when owned by MacSkua)
+            ObjC_MsgSend_Bool_Long(app, ObjC_RegisterName("setActivationPolicy:"), 1);
+        }
+        catch { }
+    }
+
+    private static void StartHostPidWatchdog(int hostPid)
+    {
+        _ = System.Threading.Tasks.Task.Run(async () =>
+        {
+            try
+            {
+                using System.Diagnostics.Process parent = System.Diagnostics.Process.GetProcessById(hostPid);
+                while (!parent.HasExited)
+                    await System.Threading.Tasks.Task.Delay(1000).ConfigureAwait(false);
+            }
+            catch { }
+            Environment.Exit(0);
+        });
+    }
+
     private void OnStartup(object? sender, ControlledApplicationLifetimeStartupEventArgs e)
     {
         var mainWindow = new Views.MainWindow();
@@ -147,6 +199,12 @@ public partial class App : Application
             desktop.MainWindow = mainWindow;
 
         bool startMinimized = e.Args.Any(a => string.Equals(a, "--minimized", StringComparison.OrdinalIgnoreCase));
+        int hostPid = ParseHostPid(e.Args);
+        if (hostPid > 0 && OperatingSystem.IsMacOS())
+        {
+            SetMacAccessoryActivationPolicy();
+            StartHostPidWatchdog(hostPid);
+        }
         if (!startMinimized)
         {
             mainWindow.Show();
