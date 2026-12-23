@@ -126,8 +126,9 @@ chmod +x "${MACOS_DIR}/MacSkuaPlayer/MacSkuaPlayer" "${MACOS_DIR}/MacSkua" "${MA
 # Clean temporary staging folders
 rm -rf "${OUT_DIR}/_publish_app" "${OUT_DIR}/_publish_mgr"
 
-# Strip quarantine attributes
+# Strip quarantine attributes and apply clean ad-hoc signature
 xattr -cr "${APP_DIR}" 2>/dev/null || true
+codesign --force --deep --sign - "${APP_DIR}"
 
 echo "==> App bundle ready: ${APP_DIR} ($(du -sh "${APP_DIR}" | awk '{print $1}'))"
 
