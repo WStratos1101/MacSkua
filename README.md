@@ -9,41 +9,43 @@
 <a id="tiếng-việt"></a>
 ## Tiếng Việt
 
-**MacSkua (v2.0.0)** là bản port macOS thuần (**100% native Apple Silicon `arm64` + Metal**) của bộ công cụ client đa tài khoản và tự động hóa AdventureQuest Worlds dựa trên nền tảng **Skua** và **VibeSkua**.
+**MacSkua (v2.1.0)** là bản port macOS thuần (**100% native Apple Silicon `arm64` + Metal**, kèm bản dựng Intel `x86_64` chưa kiểm thử) của bộ công cụ client đa tài khoản và tự động hóa AdventureQuest Worlds dựa trên nền tảng **Skua** và **VibeSkua**.
 
 Toàn bộ hệ sinh thái được gộp gọn trong **một ứng dụng macOS duy nhất (`MacSkua.app`)**: client đa tab giao diện phẳng chuẩn macOS (Avalonia 12 / .NET 10 self-contained), trình phát game thuần Metal (`MacSkuaPlayer` xây trên Ruffle), trình quản lý **Manager** tích hợp (Accounts, Army Queue, Task Scheduler, Script Repo), công cụ chẩn đoán và plugin. **Không cần cài thêm `.NET`, CleanFlash, Wine, Rosetta 2 hay Artix Game Launcher.**
 
 > [!NOTE]
 > **Hỗ trợ Apple Silicon (`arm64`) — Đã có bản Intel (`x86_64`, CHƯA KIỂM THỬ)**
 >
-> - **Apple Silicon (M1 / M2 / M3 / M4 — `arm64`):** Được kiểm thử đầy đủ và khuyên dùng (`MacSkua-2.0.0-macos-arm64.dmg`).
-> - **Intel (`x86_64`):** Hiện đã đóng gói thêm bản riêng (`MacSkua-2.0.0-macos-x64.dmg`). Tuy nhiên, bản Intel **CHƯA ĐƯỢC TEST thực tế** do tác giả không có máy Mac Intel. Vui lòng tự trải nghiệm và phản hồi lỗi nếu gặp sự cố.
+> - **Apple Silicon (M1 / M2 / M3 / M4 — `arm64`):** Được kiểm thử đầy đủ và khuyên dùng (`MacSkua-2.1.0-macos-arm64.dmg`).
+> - **Intel (`x86_64`):** Hiện đã đóng gói thêm bản riêng (`MacSkua-2.1.0-macos-x64.dmg`). Tuy nhiên, bản Intel **CHƯA ĐƯỢC TEST thực tế** do tác giả không có máy Mac Intel. Vui lòng tự trải nghiệm và phản hồi lỗi nếu gặp sự cố.
 
 **Lưu ý về nguồn gốc (Unofficial Fork):** Bản port macOS này được thực hiện tự phát từ mã nguồn mở (MIT) và **chưa xin phép trước chủ dự án VibeSkua cũng như các tác giả của VibeSkua và Skua**. Nếu tác giả gốc của Skua hoặc VibeSkua có bất kỳ yêu cầu chỉnh sửa hoặc muốn gỡ bỏ, vui lòng mở Issue hoặc liên hệ trực tiếp — mình sẽ tôn trọng và xử lý ngay.
 
-**Lưu ý hệ Vibe Coding:** Dự án này được **Vibe Coded** đúng nghĩa — xây bằng AI hỗ trợ, quán tính thuần túy, cà phê, và triết lý kỹ thuật bất hủ *"build ra 0 error trên Apple Silicon mà chưa nướng chín thanh 8 GB RAM là ship"*. Nếu bạn lỡ mở source và thấy vài đoạn code hơi... nghệ thuật trừu tượng, xin chúc mừng: đó không phải bug, đó là *mì Ý thủ công* được giữ thăng bằng bằng niềm tin và vibes. 😎
+**Lưu ý hệ Vibe Coding:** Dự án này theo trường phái *AI-assisted workflows alongside manual engineering and testing* — nói nôm na cho dễ hiểu là **AI chỉ phụ một tay, chứ phần engineering, sửa bug, tối ưu và test sấp mặt trên con Mac 8 GB RAM vẫn là Wstratos còng lưng ra làm** (kèm cà phê và niềm tin *"build ra 0 error mà chưa nướng chín thanh RAM là ship"*). Nếu bạn mở source thấy đoạn nào hơi nghệ thuật trừu tượng, chúc mừng: đó là *mì Ý thủ công* chính hiệu. 😎
 
 ---
 
-### Tính năng chính (v2.0.0)
+### Tính năng chính (v2.1.0)
 
 #### 1. Trình phát game thuần Metal (`MacSkuaPlayer`)
 - **100% Native Apple Silicon (`arm64` + Metal):** Chạy trực tiếp bằng `MacSkuaPlayer` (Ruffle + Metal), nhẹ gọn, không cần Rosetta 2, Wine hay PepperFlash.
 - **Mượt mặc định (Smooth Mode):** Cân bằng độ phân giải Retina (`balanced`), tắt `sharp-snapshots` để hiển thị đầy đủ icon Aura/Skill trong game, bật sẵn **NoFX** để giảm tải GPU/CPU khi đánh boss đông người.
 - **Gắn cửa sổ chuẩn Cocoa (`NSWindow`):** Khung game bám đúng vị trí bên trong cửa sổ chính và giữ đúng lớp hiển thị khi thao tác thanh công cụ hay chuyển ứng dụng.
 
-#### 2. Tối ưu thực tế cho máy Mac 8 GB RAM
+#### 2. Hệ thống **Abyssal** (thay thế hoàn toàn Headless) & Tối ưu 8 GB RAM
+- **Abyssal Mode — True Zero-Render (`#1`):** Bỏ qua hẳn bước vẽ đồ họa `wgpu`/Metal và `present` bên trong `MacSkuaPlayer` khi bật **Abyssal** (hoặc khi tab ẩn), đẩy tải GPU về **~0%** trong khi AS3 VM, socket và toàn bộ script Skua vẫn chạy mượt không gián đoạn.
+- **Siết bộ nhớ `.NET` chủ động (`#2`):** Bật `System.GC.ConserveMemory=9` cho cả host lẫn các tab con và chủ động gọi `GC.Collect` khi vào **Abyssal**, ép runtime trả RAM thừa về macOS sớm hơn khi treo nhiều acc xuyên đêm.
+- **Dọn cache đồ họa chủ động:** Tự động xả `cacheAsBitmap` không dùng sau **30 giây** khi hiển thị; khi ở chế độ **Abyssal** hoặc tab ẩn, rút xuống **10 giây** và xả thêm `tessellation_cache` + `layer_cache` mỗi **60 giây**.
 - **Mở nhiều tab chống nghẽn:** Tự động giãn cách **1.8 giây** giữa mỗi tab khi mở cả đội từ Manager, tránh bật đồng loạt 4 tab gây đứng máy.
 - **FPS & Apple Silicon QoS thích ứng:**
   - Tab đang hiển thị: **30 FPS** (nhân hiệu năng **P-cores**).
   - Tab ẩn đang chạy script: giữ **24 FPS** (P-cores, chất lượng `LOW`) để không hụt nhịp taunt/heal/WalkTo ở các boss Ultra.
   - Tab ẩn đang idle / login: tự hạ xuống **10 FPS** (nhân tiết kiệm điện **E-cores**).
-  - Chế độ **Headless**: hạ về **1 FPS** (E-cores).
-- Tự động giải phóng bộ nhớ đồ họa (`cacheAsBitmap`) không còn dùng sau 30 giây khi hiển thị; khi tab **ẩn hoặc bật Headless**, chủ động rút xuống **10 giây** và xả thêm `tessellation_cache` + `layer_cache` mỗi 60 giây mà không ảnh hưởng script đang chạy.
+  - Chế độ **Abyssal**: **0% GPU render**, 1 FPS tick nền trên **E-cores**.
 
 #### 3. Điều khiển đa tài khoản & Army đồng bộ
 - **Một ứng dụng duy nhất (`MacSkua.app`):** Mở **Manager** ngay từ thanh công cụ (hoặc `Cmd+Shift+M`) để quản lý tài khoản, nhóm, Army Queue, Task Scheduler và Script Repo.
-- **Thanh điều khiển Army:** Start All, Stop All, Load All, Headless, LagKiller, NoFX, Hide Players và **Same Room** (khóa cứng số phòng chung ở `ScriptMap.JoinPacket`, đảm bảo cả đội luôn vào đúng cùng một phòng dù script gọi `-1e9` hay số phòng khác).
+- **Thanh điều khiển Army:** Start All, Stop All, Load All, **Abyssal**, LagKiller, NoFX, Hide Players và **Same Room** (khóa cứng số phòng chung ở `ScriptMap.JoinPacket`, đảm bảo cả đội luôn vào đúng cùng một phòng dù script gọi `-1e9` hay số phòng khác).
 - **Scheduler nâng cấp:** Hỗ trợ chỉnh riêng từng **Script Options** ngay trên hàng đợi Scheduler trước khi chạy, đồng bộ lệnh chạy/dừng cho toàn bộ tab.
 
 #### 4. Giao diện phẳng gọn chuẩn macOS & Hệ sinh thái Skua
@@ -59,7 +61,7 @@ Toàn bộ hệ sinh thái được gộp gọn trong **một ứng dụng macOS
 | --- | --- | --- |
 | **1. Kiểm tra chip máy** | Bấm logo **Apple** góc trái trên → **About This Mac**. Dòng **Chip** ghi `Apple M1/M2/M3/M4`. | Bấm logo **Apple** góc trái trên → **About This Mac**. Dòng **Processor** ghi `Intel Core ...`. |
 | **2. Kiểm tra macOS** | Dòng **macOS** phải từ **13.0 (Ventura)** trở lên. Nếu thấp hơn, vào **System Settings → General → Software Update** để cập nhật. | Dòng **macOS** phải từ **13.0 (Ventura)** trở lên. Nếu thấp hơn, cập nhật macOS trước khi cài. |
-| **3. Tải đúng file** | Vào **[Releases](https://github.com/WStratos1101/MacSkua/releases/latest)** tải **`MacSkua-2.0.0-macos-arm64.dmg`** (khuyên dùng) hoặc **`MacSkua-2.0.0-macos-arm64.zip`**. | Vào **[Releases](https://github.com/WStratos1101/MacSkua/releases/latest)** tải **`MacSkua-2.0.0-macos-x64.dmg`**. |
+| **3. Tải đúng file** | Vào **[Releases](https://github.com/WStratos1101/MacSkua/releases/latest)** tải **`MacSkua-2.1.0-macos-arm64.dmg`** (khuyên dùng) hoặc **`MacSkua-2.1.0-macos-arm64.zip`**. | Vào **[Releases](https://github.com/WStratos1101/MacSkua/releases/latest)** tải **`MacSkua-2.1.0-macos-x64.dmg`**. |
 | **4. Cài đặt app** | Mở file `.dmg` (hoặc giải nén `.zip`), **kéo icon `MacSkua`** thả vào thư mục **`Applications`**. | Mở file `.dmg`, **kéo icon `MacSkua`** thả vào thư mục **`Applications`**. |
 | **5. Bỏ chặn lần đầu** | Mở ứng dụng **Terminal** (bấm `Cmd + Space`, gõ `Terminal` rồi Enter), dán lệnh này và bấm Enter (không hiện chữ gì là đã thành công):<br>`xattr -cr /Applications/MacSkua.app` | Mở ứng dụng **Terminal** (bấm `Cmd + Space`, gõ `Terminal` rồi Enter), dán lệnh này và bấm Enter (không hiện chữ gì là đã thành công):<br>`xattr -cr /Applications/MacSkua.app` |
 | **6. Mở ứng dụng** | Mở **MacSkua** từ Launchpad / Spotlight, hoặc gõ `open /Applications/MacSkua.app` trong Terminal. | Mở **MacSkua** từ Launchpad / Spotlight, hoặc gõ `open /Applications/MacSkua.app` trong Terminal. |
@@ -131,41 +133,43 @@ Dự án này được xây dựng dựa trên công sức mã nguồn mở củ
 <a id="english"></a>
 ## English
 
-**MacSkua (v2.0.0)** is a **100% native macOS Apple Silicon (`arm64` + Metal)** multi-account AdventureQuest Worlds client and automation toolkit built on the **Skua** and **VibeSkua** foundations.
+**MacSkua (v2.1.0)** is a **100% native macOS Apple Silicon (`arm64` + Metal)** multi-account AdventureQuest Worlds client and automation toolkit (with an untested Intel `x86_64` build) built on the **Skua** and **VibeSkua** foundations.
 
 Everything ships inside a **single self-contained macOS application (`MacSkua.app`)**: a flat macOS-native tabbed desktop client (Avalonia 12 / .NET 10), a native Metal Flash runtime (`MacSkuaPlayer`, built on Ruffle), an integrated **Manager** (Accounts, Army Queue, Task Scheduler, Script Repo), diagnostics, and plugins. **Zero external dependencies — no `.NET`, CleanFlash, Wine, Rosetta 2, or Artix Game Launcher required.**
 
 > [!NOTE]
 > **Apple Silicon (`arm64`) Primary — Intel (`x86_64`) Build Available (UNTESTED)**
 >
-> - **Apple Silicon (M1 / M2 / M3 / M4 — `arm64`):** Fully tested and recommended (`MacSkua-2.0.0-macos-arm64.dmg`).
-> - **Intel (`x86_64`):** A separate Intel build (`MacSkua-2.0.0-macos-x64.dmg`) is now provided. However, it is **UNTESTED on real hardware** because the maintainers do not own an Intel Mac. Please report any issues if you test it.
+> - **Apple Silicon (M1 / M2 / M3 / M4 — `arm64`):** Fully tested and recommended (`MacSkua-2.1.0-macos-arm64.dmg`).
+> - **Intel (`x86_64`):** A separate Intel build (`MacSkua-2.1.0-macos-x64.dmg`) is now provided. However, it is **UNTESTED on real hardware** because the maintainers do not own an Intel Mac. Please report any issues if you test it.
 
 **Unofficial Fork Disclaimer:** This macOS port was created independently from the open-source (MIT) codebase and **has NOT asked for prior permission from the owner of VibeSkua or the original authors of VibeSkua and Skua**. If any upstream maintainer of Skua or VibeSkua has concerns or requests changes/takedown, please open an issue or reach out and it will be addressed promptly.
 
-**Note:** This project is proudly **Vibe Coded** — built through AI-assisted development, pure momentum, caffeine, and the sacred engineering doctrine of *"if it compiles with 0 errors on Apple Silicon and doesn't turn 8 GB of RAM into a toaster, ship it."* If you peek into the source and find anything mildly chaotic, it's not a bug — it's artisanal spaghetti held together by vibes and prayers. 😎
+**Note:** This project runs on *AI-assisted workflows alongside manual engineering and testing* — meaning AI only lends a hand while **Wstratos** is still the one breaking their back doing the real engineering, debugging, optimization, and testing on 8 GB of RAM (powered by caffeine and the sacred doctrine of *"if it compiles with 0 errors and doesn't turn 8 GB of RAM into a toaster, ship it"*). If you peek into the source and find anything mildly chaotic, it's not a bug — it's artisanal spaghetti. 😎
 
 ---
 
-### Features (v2.0.0)
+### Features (v2.1.0)
 
 #### 1. Native Metal Player (`MacSkuaPlayer`)
 - **100% Native Apple Silicon (`arm64` + Metal):** Powered by `MacSkuaPlayer` (Ruffle + Metal) — no Rosetta 2, no Wine, no Flash plugin, and no Artix Game Launcher.
 - **Smooth Defaults:** Balanced Retina scaling (`balanced`), `no-sharp-snapshots` enabled so in-game Aura/Skill icons render properly on Metal, and **NoFX** enabled by default to reduce GPU/CPU load.
 - **Native Cocoa Docking (`NSWindow`):** Keeps the game viewport docked inside the host window with proper z-order when interacting with toolbars, menus, or switching apps.
 
-#### 2. Tuned for 8 GB Unified Memory Macs
+#### 2. **Abyssal** System (Replaces Headless) & 8 GB RAM Tuning
+- **Abyssal Mode — True Zero-Render (`#1`):** Completely skips `wgpu`/Metal rendering and swapchain presentation inside `MacSkuaPlayer` whenever **Abyssal** mode is enabled (or a tab is hidden), dropping GPU usage to **~0%** while the AS3 VM, sockets, and Skua scripts keep running uninterrupted.
+- **Aggressive `.NET` Memory Conservation (`#2`):** Enables `System.GC.ConserveMemory=9` across host and tab processes and triggers an optimized Gen2 GC when entering **Abyssal** mode to return unused RAM to macOS faster during overnight multi-account runs.
+- **Proactive Graphics Cache Eviction:** Evicts unseen `cacheAsBitmap` surfaces after **30 seconds** while visible; in **Abyssal** mode or hidden tabs, lowers the threshold to **10 seconds** and trims `tessellation_cache` + `layer_cache` every **60 seconds**.
 - **Staggered Multi-Tab Launches:** Automatically spaces batch account launches by **1.8 seconds** so opening a 4-account army never spikes RAM/CPU all at once.
 - **Adaptive FPS & Apple Silicon QoS:**
   - Active visible tab: **30 FPS** on **P-cores**.
   - Hidden tab running a script: **24 FPS** on **P-cores** (`LOW` quality) so Ultra boss taunt/heal/WalkTo timing stays responsive.
   - Hidden idle / login tab: steps down to **10 FPS** on **E-cores**.
-  - **Headless** mode: **1 FPS** on **E-cores**.
-- Automatic eviction of unseen `cacheAsBitmap` graphics surfaces after 30 seconds while visible; when a tab is **hidden or in Headless mode**, proactively lowers the threshold to **10 seconds** and trims `tessellation_cache` + `layer_cache` every 60 seconds without interrupting running scripts.
+  - **Abyssal** mode: **0% GPU render**, 1 FPS background tick on **E-cores**.
 
 #### 3. Unified Multi-Account & Army Controls
 - **Single macOS App (`MacSkua.app`):** Launch the integrated **Manager** directly from the toolbar or `Cmd+Shift+M` (Accounts, Groups, Army Queue, Task Scheduler, Script Repo).
-- **Army Toolbar:** Start All, Stop All, Load All, Headless, LagKiller, NoFX, Hide Players, and **Same Room** (locks every `ScriptMap.JoinPacket` call across all tabs to one shared room number, even when scripts request `-1e9` or different room numbers).
+- **Army Toolbar:** Start All, Stop All, Load All, **Abyssal**, LagKiller, NoFX, Hide Players, and **Same Room** (locks every `ScriptMap.JoinPacket` call across all tabs to one shared room number, even when scripts request `-1e9` or different room numbers).
 - **Enhanced Scheduler:** Configure per-script **Options** directly in the Scheduler queue and broadcast start/stop across all open tabs.
 
 #### 4. Clean macOS UI & Skua Script Ecosystem
@@ -181,7 +185,7 @@ Everything ships inside a **single self-contained macOS application (`MacSkua.ap
 | --- | --- | --- |
 | **1. Check your chip** | Click the **Apple** menu → **About This Mac**. Look for **Chip**: `Apple M1/M2/M3/M4`. | Click the **Apple** menu → **About This Mac**. Look for **Processor**: `Intel Core ...`. |
 | **2. Check macOS version** | Must be **macOS 13.0 (Ventura)** or newer. If older, update via **System Settings → General → Software Update**. | Must be **macOS 13.0 (Ventura)** or newer. If older, update macOS before installing. |
-| **3. Download the right file** | Open **[Releases](https://github.com/WStratos1101/MacSkua/releases/latest)** and download **`MacSkua-2.0.0-macos-arm64.dmg`** (recommended) or **`MacSkua-2.0.0-macos-arm64.zip`**. | Open **[Releases](https://github.com/WStratos1101/MacSkua/releases/latest)** and download **`MacSkua-2.0.0-macos-x64.dmg`**. |
+| **3. Download the right file** | Open **[Releases](https://github.com/WStratos1101/MacSkua/releases/latest)** and download **`MacSkua-2.1.0-macos-arm64.dmg`** (recommended) or **`MacSkua-2.1.0-macos-arm64.zip`**. | Open **[Releases](https://github.com/WStratos1101/MacSkua/releases/latest)** and download **`MacSkua-2.1.0-macos-x64.dmg`**. |
 | **4. Install the app** | Open the `.dmg` (or unzip `.zip`) and **drag `MacSkua`** into **`Applications`**. | Open the `.dmg` and **drag `MacSkua`** into **`Applications`**. |
 | **5. Allow first launch** | Open **Terminal** (`Cmd + Space`, type `Terminal`, press Enter), paste this command and press Enter (no output means success):<br>`xattr -cr /Applications/MacSkua.app` | Open **Terminal** (`Cmd + Space`, type `Terminal`, press Enter), paste this command and press Enter (no output means success):<br>`xattr -cr /Applications/MacSkua.app` |
 | **6. Open the app** | Launch **MacSkua** from Launchpad / Spotlight, or run `open /Applications/MacSkua.app` in Terminal. | Launch **MacSkua** from Launchpad / Spotlight, or run `open /Applications/MacSkua.app` in Terminal. |

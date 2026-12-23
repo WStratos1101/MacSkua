@@ -50,16 +50,13 @@ public class AboutViewModel : BotControlViewModelBase
 
     private static string BuildAboutContent()
     {
-        return @"MacSkua v2.0.0
-Skua, but for Universal Mac User — A native macOS Apple Silicon (arm64 + Metal) multi-account AQW client and automation toolkit built on the Skua & VibeSkua framework.
+        return @"MacSkua v2.1.0
+Skua, but for Universal Mac User — A native macOS (arm64 + Metal primary, untested x86_64 Intel build available) multi-account AQW client and automation toolkit built on the Skua & VibeSkua framework.
 
-APPLE SILICON ONLY (M1 / M2 / M3 / M4 — arm64)
-Intel Macs (x86_64) are not supported and there are no plans to support them.
-
-What's Inside
-• Native Metal Player (MacSkuaPlayer): 100% Apple Silicon native (Ruffle + Metal) — no Rosetta 2, no Wine, no Flash plugin required.
+What's New in v2.1.0
+• Abyssal Mode (replaces Headless): True zero-render GPU skip inside MacSkuaPlayer (AS3 VM, sockets & scripts keep running at ~0% GPU), proactive cache eviction (10s unseen pictures, 60s shapes & layer_cache), and aggressive .NET RAM reclamation (System.GC.ConserveMemory=9).
+• Native Metal Player (MacSkuaPlayer): Built on Ruffle + Metal — no Wine, no Flash plugin required.
 • Unified macOS App: Multi-tab client and integrated Manager (Accounts, Army Queue, Task Scheduler, Script Repo) in one app.
-• 8 GB RAM Friendly: Apple Silicon QoS scheduling (P-cores for active tab, E-cores for background/headless tabs) and default NoFX optimization.
 • Community Scripts: Direct sync with auqw/Scripts and automatic macOS compile-time compatibility for CoreBots.cs.
 
 Unofficial Fork & Vibe Coding Note

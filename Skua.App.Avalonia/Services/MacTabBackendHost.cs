@@ -138,7 +138,7 @@ public sealed class MacTabBackendHost : IDisposable
             {
                 if (e.PropertyName == nameof(IScriptOption.HeadlessMode))
                 {
-                    ApplyHeadlessMode(_options.HeadlessMode);
+                    ApplyAbyssalMode(_options.HeadlessMode);
                 }
             };
         }
@@ -171,7 +171,7 @@ public sealed class MacTabBackendHost : IDisposable
                 _flash.Call("setGameObject", "stage.scaleMode", "showAll");
                 _options.DisableFX = true;
                 if (_options.HeadlessMode)
-                    ApplyHeadlessMode(true);
+                    ApplyAbyssalMode(true);
                 else
                     _bot.Flash?.SetGameObject("stage.frameRate", _preHeadlessFps > 2 ? _preHeadlessFps : 30);
             }
@@ -257,7 +257,7 @@ public sealed class MacTabBackendHost : IDisposable
         };
     }
 
-    private void ApplyHeadlessMode(bool enabled)
+    private void ApplyAbyssalMode(bool enabled)
     {
         ApplyMacQoS(highPriority: !enabled && _lastSyncedVisible != false);
         if (_flash is FlashUtil macFlash)
@@ -279,6 +279,8 @@ public sealed class MacTabBackendHost : IDisposable
                     }
                     _bot.Flash?.SetGameObject("stage.frameRate", 1);
                     _bot.Flash?.SetGameObject("stage.quality", "LOW");
+                    // Abyssal (#2): aggressively reclaim unused managed heap on entering Abyssal mode.
+                    GC.Collect(2, GCCollectionMode.Optimized, blocking: false);
                 }
                 else
                 {
@@ -418,6 +420,7 @@ public sealed class MacTabBackendHost : IDisposable
                     maxMp,
                     scriptRunning = _scriptManager.ScriptRunning,
                     scriptName = Path.GetFileName(_scriptManager.LoadedScript ?? string.Empty),
+                    abyssal = _options.HeadlessMode,
                     headless = _options.HeadlessMode,
                     lagKiller = _options.LagKiller,
                     disableFx = _options.DisableFX,
@@ -573,11 +576,12 @@ public sealed class MacTabBackendHost : IDisposable
                 return JsonSerializer.Serialize(new { ok = true, items });
             }
 
+            case "setAbyssal":
             case "setHeadless":
             {
                 bool enabled = root.TryGetProperty("value", out var vEl) && vEl.GetBoolean();
                 _options.HeadlessMode = enabled;
-                ApplyHeadlessMode(enabled);
+                ApplyAbyssalMode(enabled);
                 return "{\"ok\":true}";
             }
 

@@ -52,7 +52,7 @@ public partial class App : Application
                 vm.IsActive = true;
                 var win = new global::Avalonia.Controls.Window
                 {
-                    Title = "About MacSkua v2.0.0",
+                    Title = "About MacSkua v2.1.0",
                     Width = 560,
                     Height = 560,
                     Topmost = true,

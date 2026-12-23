@@ -53,7 +53,7 @@ public partial class MacTabbedHostWindow : Window
         public int MaxHp { get; set; }
         public int Mp { get; set; }
         public int MaxMp { get; set; }
-        public bool Headless { get; set; }
+        public bool Abyssal { get; set; }
         public bool LagKiller { get; set; }
         public bool DisableFx { get; set; }
         public bool HidePlayers { get; set; }
@@ -471,6 +471,7 @@ public partial class MacTabbedHostWindow : Window
             WorkingDirectory = AppContext.BaseDirectory,
             UseShellExecute = false
         };
+        psi.Environment["DOTNET_GCConserveMemory"] = "9";
 
         if (exePath.EndsWith("dotnet", StringComparison.OrdinalIgnoreCase))
         {
@@ -558,7 +559,7 @@ public partial class MacTabbedHostWindow : Window
         if (previous is not null)
             _ = SendTabCommandAsync(previous, new { cmd = "syncBounds", x = 0, y = 0, width = 960, height = 540, visible = false, raise = false });
 
-        ActiveHeadlessToggle.IsChecked = session.Headless;
+        ActiveAbyssalToggle.IsChecked = session.Abyssal;
         UpdateOverlaysForActiveTab();
         RebuildTabBar();
         RebuildPluginsMenu();
@@ -697,7 +698,7 @@ public partial class MacTabbedHostWindow : Window
 
         try
         {
-            bool visible = IsVisible && WindowState != WindowState.Minimized && !_activeTab.Headless
+            bool visible = IsVisible && WindowState != WindowState.Minimized && !_activeTab.Abyssal
                 && !_hideForUnfocusedApp
                 && (_activeTab.Loaded || _activeTab.LoadTimeoutElapsed);
             if (!visible)
@@ -756,20 +757,20 @@ public partial class MacTabbedHostWindow : Window
     {
         if (_activeTab is null)
         {
-            HeadlessOverlay.IsVisible = false;
+            AbyssalOverlay.IsVisible = false;
             LoadingOverlay.IsVisible = true;
             LoadingText.Text = "Click + to open an account tab";
             return;
         }
 
-        if (_activeTab.Headless)
+        if (_activeTab.Abyssal)
         {
-            HeadlessOverlay.IsVisible = true;
+            AbyssalOverlay.IsVisible = true;
             LoadingOverlay.IsVisible = false;
             return;
         }
 
-        HeadlessOverlay.IsVisible = false;
+        AbyssalOverlay.IsVisible = false;
         LoadingOverlay.IsVisible = !_activeTab.Loaded;
         if (!_activeTab.Loaded)
             LoadingText.Text = $"Starting Flash client for {_activeTab.DisplayName}...";
@@ -789,7 +790,7 @@ public partial class MacTabbedHostWindow : Window
                 VerticalAlignment = VerticalAlignment.Center
             };
 
-            if (tab.Headless)
+            if (tab.Abyssal)
             {
                 content.Children.Add(new MaterialIcon
                 {
@@ -870,7 +871,7 @@ public partial class MacTabbedHostWindow : Window
             return;
         }
 
-        string mode = _activeTab.Headless ? " (Headless)" : "";
+        string mode = _activeTab.Abyssal ? " (Abyssal)" : "";
         string script = _activeTab.ScriptRunning ? $" · {_activeTab.ScriptName}" : "";
         string map = !string.IsNullOrWhiteSpace(_activeTab.Map) ? $" · {_activeTab.Map}" : "";
         string hp = _activeTab.MaxHp > 0 ? $" · HP {_activeTab.Hp}/{_activeTab.MaxHp}" : "";
@@ -893,7 +894,7 @@ public partial class MacTabbedHostWindow : Window
             if (tab.IsClosing || IsProcessExited(tab.Process)) continue;
             string oldName = tab.DisplayName;
             bool oldRunning = tab.ScriptRunning;
-            bool oldHeadless = tab.Headless;
+            bool oldAbyssal = tab.Abyssal;
             bool oldLoggedIn = tab.LoggedIn;
             bool oldLoaded = tab.Loaded;
             int oldOsrPort = tab.OsrPort;
@@ -907,7 +908,7 @@ public partial class MacTabbedHostWindow : Window
                     newlyLoaded.Add(tab);
                 }
                 if (oldName != tab.DisplayName || oldRunning != tab.ScriptRunning ||
-                    oldHeadless != tab.Headless || oldLoggedIn != tab.LoggedIn ||
+                    oldAbyssal != tab.Abyssal || oldLoggedIn != tab.LoggedIn ||
                     oldLoaded != tab.Loaded || oldOsrPort != tab.OsrPort)
                 {
                     changed = true;
@@ -933,7 +934,7 @@ public partial class MacTabbedHostWindow : Window
             }
             if (_activeTab is not null)
             {
-                ActiveHeadlessToggle.IsChecked = _activeTab.Headless;
+                ActiveAbyssalToggle.IsChecked = _activeTab.Abyssal;
                 UpdateOverlaysForActiveTab();
                 RebuildPluginsMenu();
                 UpdateStatusBar();
@@ -971,7 +972,8 @@ public partial class MacTabbedHostWindow : Window
             if (root.TryGetProperty("maxMp", out var mmpEl)) tab.MaxMp = mmpEl.GetInt32();
             if (root.TryGetProperty("scriptRunning", out var srEl)) tab.ScriptRunning = srEl.GetBoolean();
             if (root.TryGetProperty("scriptName", out var snEl)) tab.ScriptName = snEl.GetString() ?? string.Empty;
-            if (root.TryGetProperty("headless", out var hEl)) tab.Headless = hEl.GetBoolean();
+            if (root.TryGetProperty("abyssal", out var aEl)) tab.Abyssal = aEl.GetBoolean();
+            else if (root.TryGetProperty("headless", out var hEl)) tab.Abyssal = hEl.GetBoolean();
             if (root.TryGetProperty("lagKiller", out var lkEl)) tab.LagKiller = lkEl.GetBoolean();
             if (root.TryGetProperty("disableFx", out var fxEl)) tab.DisableFx = fxEl.GetBoolean();
             if (root.TryGetProperty("hidePlayers", out var hpvEl)) tab.HidePlayers = hpvEl.GetBoolean();
@@ -1242,31 +1244,31 @@ public partial class MacTabbedHostWindow : Window
             _ = SendTabCommandAsync(_activeTab, new { cmd = "stopScript" });
     }
 
-    private async void ActiveHeadless_Click(object? sender, RoutedEventArgs e)
+    private async void ActiveAbyssal_Click(object? sender, RoutedEventArgs e)
     {
         if (_activeTab is null) return;
         TabSession tab = _activeTab;
-        bool next = !tab.Headless;
-        tab.Headless = next;
-        ActiveHeadlessToggle.IsChecked = next;
+        bool next = !tab.Abyssal;
+        tab.Abyssal = next;
+        ActiveAbyssalToggle.IsChecked = next;
         UpdateOverlaysForActiveTab();
         RebuildTabBar();
         UpdateStatusBar();
-        await SendTabCommandAsync(tab, new { cmd = "setHeadless", value = next });
+        await SendTabCommandAsync(tab, new { cmd = "setAbyssal", value = next });
         if (_activeTab == tab)
             SyncActiveTabBounds(raise: !next);
     }
 
-    private async void ResumeFromHeadless_Click(object? sender, RoutedEventArgs e)
+    private async void ResumeFromAbyssal_Click(object? sender, RoutedEventArgs e)
     {
         if (_activeTab is null) return;
         TabSession tab = _activeTab;
-        tab.Headless = false;
-        ActiveHeadlessToggle.IsChecked = false;
+        tab.Abyssal = false;
+        ActiveAbyssalToggle.IsChecked = false;
         UpdateOverlaysForActiveTab();
         RebuildTabBar();
         UpdateStatusBar();
-        await SendTabCommandAsync(tab, new { cmd = "setHeadless", value = false });
+        await SendTabCommandAsync(tab, new { cmd = "setAbyssal", value = false });
         if (_activeTab == tab)
             SyncActiveTabBounds(raise: true);
     }
@@ -1365,18 +1367,18 @@ public partial class MacTabbedHostWindow : Window
             _ = SendTabCommandAsync(tab, new { cmd = "loadScript", path });
     }
 
-    private async void ArmyHeadlessAll_Click(object? sender, RoutedEventArgs e)
+    private async void ArmyAbyssalAll_Click(object? sender, RoutedEventArgs e)
     {
-        bool enable = ArmyHeadlessAllToggle.IsChecked == true;
+        bool enable = ArmyAbyssalAllToggle.IsChecked == true;
         List<Task> tasks = new();
         foreach (TabSession tab in _tabs.ToArray())
         {
-            tab.Headless = enable;
-            tasks.Add(SendTabCommandAsync(tab, new { cmd = "setHeadless", value = enable }));
+            tab.Abyssal = enable;
+            tasks.Add(SendTabCommandAsync(tab, new { cmd = "setAbyssal", value = enable }));
         }
         if (_activeTab is not null)
         {
-            ActiveHeadlessToggle.IsChecked = enable;
+            ActiveAbyssalToggle.IsChecked = enable;
             UpdateOverlaysForActiveTab();
             UpdateStatusBar();
         }

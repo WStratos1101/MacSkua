@@ -18,6 +18,7 @@
 
     <ItemGroup>
         <AssemblyMetadata Include="Skua.ClientId" Value="MacSkuaAvalonia" />
+        <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="9" />
     </ItemGroup>
 
     <PropertyGroup Condition="$([MSBuild]::IsOSPlatform('Windows'))">

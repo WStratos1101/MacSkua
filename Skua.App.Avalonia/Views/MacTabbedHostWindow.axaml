@@ -114,15 +114,15 @@
             </StackPanel>
           </Button>
           <Border Width="1" Height="16" Background="{DynamicResource SkuaBorderBrush}" Margin="4,0" />
-          <ToggleButton x:Name="ArmyHeadlessAllToggle"
-                        Click="ArmyHeadlessAll_Click"
+          <ToggleButton x:Name="ArmyAbyssalAllToggle"
+                        Click="ArmyAbyssalAll_Click"
                         Classes="top-nav-item"
                         Height="24"
                         Padding="7,0"
-                        ToolTip.Tip="Toggle Headless Mode on All Tabs (Minimizes CPU &amp; RAM)">
+                        ToolTip.Tip="Toggle Abyssal Mode on All Tabs (True Zero-Render GPU + Low RAM)">
             <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
               <materialIcons:MaterialIcon Kind="MonitorOff" Width="13" Height="13" Foreground="{DynamicResource SkuaMutedTextBrush}" />
-              <TextBlock Text="Headless" FontSize="11.5" FontWeight="Medium" VerticalAlignment="Center" />
+              <TextBlock Text="Abyssal" FontSize="11.5" FontWeight="Medium" VerticalAlignment="Center" />
             </StackPanel>
           </ToggleButton>
           <ToggleButton x:Name="ArmyLagKillerAllToggle"
@@ -187,15 +187,15 @@
                     Orientation="Horizontal"
                     Spacing="2"
                     VerticalAlignment="Center">
-          <ToggleButton x:Name="ActiveHeadlessToggle"
-                        Click="ActiveHeadless_Click"
+          <ToggleButton x:Name="ActiveAbyssalToggle"
+                        Click="ActiveAbyssal_Click"
                         Classes="top-nav-item"
                         Height="24"
                         Padding="7,0"
-                        ToolTip.Tip="Toggle Headless Mode for Active Tab">
+                        ToolTip.Tip="Toggle Abyssal Mode for Active Tab (Zero-Render GPU)">
             <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
               <materialIcons:MaterialIcon Kind="MonitorOff" Width="13" Height="13" Foreground="{DynamicResource SkuaMutedTextBrush}" />
-              <TextBlock Text="Headless" FontSize="11.5" FontWeight="Medium" VerticalAlignment="Center" />
+              <TextBlock Text="Abyssal" FontSize="11.5" FontWeight="Medium" VerticalAlignment="Center" />
             </StackPanel>
           </ToggleButton>
           <Button Click="ActiveAutoAttack_Click" Classes="top-nav-item" Height="24" Padding="7,0" ToolTip.Tip="Toggle Auto Attack">
@@ -234,7 +234,7 @@
             <MenuItem Header="Application Themes" Click="MenuOpenWindow_Click" Tag="Application Themes" />
             <MenuItem Header="HotKeys" Click="MenuOpenWindow_Click" Tag="HotKeys" />
             <Separator />
-            <MenuItem Header="Toggle Headless Mode" Click="ActiveHeadless_Click" />
+            <MenuItem Header="Toggle Abyssal Mode" Click="ActiveAbyssal_Click" />
             <MenuItem Header="Toggle LagKiller" Click="ActiveLagKiller_Click" />
             <MenuItem Header="Toggle Disable FX" Click="ActiveDisableFx_Click" />
             <MenuItem Header="Toggle Hide Players" Click="ActiveHidePlayers_Click" />
@@ -296,16 +296,16 @@
                    HorizontalAlignment="Center" />
       </StackPanel>
 
-      <Grid x:Name="HeadlessOverlay"
+      <Grid x:Name="AbyssalOverlay"
             Background="{DynamicResource SkuaPageBrush}"
             IsVisible="False">
         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
           <materialIcons:MaterialIcon Kind="MonitorOff" Width="28" Height="28" Foreground="{DynamicResource SkuaMutedTextBrush}" HorizontalAlignment="Center" />
-          <TextBlock Foreground="{DynamicResource SkuaTextBrush}" HorizontalAlignment="Center" FontSize="15" FontWeight="SemiBold" Text="Headless mode" />
-          <TextBlock Foreground="{DynamicResource SkuaMutedTextBrush}" HorizontalAlignment="Center" FontSize="12" Text="Rendering paused at 1 FPS to reduce CPU and memory usage" />
+          <TextBlock Foreground="{DynamicResource SkuaTextBrush}" HorizontalAlignment="Center" FontSize="15" FontWeight="SemiBold" Text="Abyssal mode" />
+          <TextBlock Foreground="{DynamicResource SkuaMutedTextBrush}" HorizontalAlignment="Center" FontSize="12" Text="Zero-render mode active — GPU paused, AS3 &amp; scripts running at low memory" />
           <Button Content="Resume viewport"
                   Classes="skua-button"
-                  Click="ResumeFromHeadless_Click"
+                  Click="ResumeFromAbyssal_Click"
                   HorizontalAlignment="Center"
                   Margin="0,8,0,0"
                   Padding="12,0" />

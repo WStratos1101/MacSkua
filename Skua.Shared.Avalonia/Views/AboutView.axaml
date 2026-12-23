@@ -30,7 +30,7 @@
                                Text="MacSkua" />
                     <TextBlock FontSize="12"
                                Foreground="{DynamicResource SkuaMutedTextBrush}"
-                               Text="Version 2.0.0 · Apple Silicon (Metal)" />
+                               Text="Version 2.1.0 · Abyssal Mode (Metal)" />
                 </StackPanel>
             </StackPanel>
         </Border>
