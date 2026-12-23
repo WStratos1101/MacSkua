@@ -1226,7 +1226,7 @@ public partial class ScriptManager : ObservableObject, IScriptManager, IDisposab
                     {
                         try
                         {
-                            using FileStream stream = File.OpenRead(compiledPath);
+                            using FileStream stream = new(compiledPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
                             Assembly loadedAssembly = loadContext.LoadFromStream(stream);
                             Compiler.RegisterLoaded(compiledPath, loadedAssembly);
                         }

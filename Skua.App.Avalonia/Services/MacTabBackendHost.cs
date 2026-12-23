@@ -608,11 +608,25 @@ public sealed class MacTabBackendHost : IDisposable
                     try
                     {
                         if (!_scriptManager.ScriptRunning && !string.IsNullOrWhiteSpace(_scriptManager.LoadedScript))
-                            await _scriptManager.StartScript();
+                        {
+                            Exception? ex = await _scriptManager.StartScript();
+                            if (ex is not null && !_scriptManager.ScriptRunning)
+                            {
+                                // Transient race when multiple tabs compile the same script into Cached-Scripts simultaneously.
+                                await Task.Delay(500);
+                                if (!_scriptManager.ScriptRunning && !string.IsNullOrWhiteSpace(_scriptManager.LoadedScript))
+                                    ex = await _scriptManager.StartScript();
+                                if (ex is not null)
+                                    _bot.Log($"[StartScript] Failed to start: {ex.Message}");
+                            }
+                        }
                         if (_isFlashLoaded && _lastSyncedVisible == false)
                             ApplyAdaptiveFps(visible: false);
                     }
-                    catch { }
+                    catch (Exception ex)
+                    {
+                        try { _bot.Log($"[StartScript] Error: {ex.Message}"); } catch { }
+                    }
                 });
                 return "{\"ok\":true}";
 
@@ -632,6 +646,8 @@ public sealed class MacTabBackendHost : IDisposable
             case "loadScript":
             {
                 string? path = root.TryGetProperty("path", out var pEl) ? pEl.GetString() : null;
+                if (!string.IsNullOrWhiteSpace(path))
+                    _scriptManager.SetLoadedScript(path);
                 await Dispatcher.UIThread.InvokeAsync(() =>
                 {
                     try

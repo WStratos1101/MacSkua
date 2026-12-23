@@ -1242,10 +1242,18 @@ public partial class MacTabbedHostWindow : Window
 
     // --- Army Controls ---
 
-    private void ArmyStartAll_Click(object? sender, RoutedEventArgs e)
+    private async void ArmyStartAll_Click(object? sender, RoutedEventArgs e)
     {
-        foreach (TabSession tab in _tabs.ToArray())
-            _ = SendTabCommandAsync(tab, new { cmd = "startScript" });
+        TabSession[] tabs = _tabs.ToArray();
+        for (int i = 0; i < tabs.Length; i++)
+        {
+            TabSession tab = tabs[i];
+            string? res = await SendTabCommandAsync(tab, new { cmd = "startScript" });
+            if (res is null)
+                _ = SendTabCommandAsync(tab, new { cmd = "startScript" });
+            if (i < tabs.Length - 1)
+                await Task.Delay(300);
+        }
     }
 
     private void ArmyStopAll_Click(object? sender, RoutedEventArgs e)

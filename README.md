@@ -13,10 +13,11 @@
 
 Toàn bộ hệ sinh thái được gộp gọn trong **một ứng dụng macOS duy nhất (`MacSkua.app`)**: client đa tab giao diện phẳng chuẩn macOS (Avalonia 12 / .NET 10 self-contained), trình phát game thuần Metal (`MacSkuaPlayer` xây trên Ruffle), trình quản lý **Manager** tích hợp (Accounts, Army Queue, Task Scheduler, Script Repo), công cụ chẩn đoán và plugin. **Không cần cài thêm `.NET`, CleanFlash, Wine, Rosetta 2 hay Artix Game Launcher.**
 
-> [!IMPORTANT]
-> **CHỈ HỖ TRỢ APPLE SILICON (M1 / M2 / M3 / M4 — `arm64`)**
+> [!NOTE]
+> **Hỗ trợ Apple Silicon (`arm64`) — Đã có bản Intel (`x86_64`, CHƯA KIỂM THỬ)**
 >
-> **MacSkua KHÔNG chạy trên máy Mac chip Intel (`x86_64`).** Tác giả **không muốn, không có ý định và không có kế hoạch** hỗ trợ Mac Intel (cũng không có máy Intel để build và kiểm thử). Vui lòng không mở issue yêu cầu bản Intel.
+> - **Apple Silicon (M1 / M2 / M3 / M4 — `arm64`):** Được kiểm thử đầy đủ và khuyên dùng (`MacSkua-2.0.0-macos-arm64.dmg`).
+> - **Intel (`x86_64`):** Hiện đã đóng gói thêm bản riêng (`MacSkua-2.0.0-macos-x64.dmg`). Tuy nhiên, bản Intel **CHƯA ĐƯỢC TEST thực tế** do tác giả không có máy Mac Intel. Vui lòng tự trải nghiệm và phản hồi lỗi nếu gặp sự cố.
 
 **Lưu ý về nguồn gốc (Unofficial Fork):** Bản port macOS này được thực hiện tự phát từ mã nguồn mở (MIT) và **chưa xin phép trước chủ dự án VibeSkua cũng như các tác giả của VibeSkua và Skua**. Nếu tác giả gốc của Skua hoặc VibeSkua có bất kỳ yêu cầu chỉnh sửa hoặc muốn gỡ bỏ, vui lòng mở Issue hoặc liên hệ trực tiếp — mình sẽ tôn trọng và xử lý ngay.
 
@@ -38,7 +39,7 @@ Toàn bộ hệ sinh thái được gộp gọn trong **một ứng dụng macOS
   - Tab ẩn đang chạy script: giữ **24 FPS** (P-cores, chất lượng `LOW`) để không hụt nhịp taunt/heal/WalkTo ở các boss Ultra.
   - Tab ẩn đang idle / login: tự hạ xuống **10 FPS** (nhân tiết kiệm điện **E-cores**).
   - Chế độ **Headless**: hạ về **1 FPS** (E-cores).
-- Tự động giải phóng bộ nhớ đồ họa (`cacheAsBitmap`) không còn dùng sau 30 giây.
+- Tự động giải phóng bộ nhớ đồ họa (`cacheAsBitmap`) không còn dùng sau 30 giây khi hiển thị; khi tab **ẩn hoặc bật Headless**, chủ động rút xuống **10 giây** và xả thêm `tessellation_cache` + `layer_cache` mỗi 60 giây mà không ảnh hưởng script đang chạy.
 
 #### 3. Điều khiển đa tài khoản & Army đồng bộ
 - **Một ứng dụng duy nhất (`MacSkua.app`):** Mở **Manager** ngay từ thanh công cụ (hoặc `Cmd+Shift+M`) để quản lý tài khoản, nhóm, Army Queue, Task Scheduler và Script Repo.
@@ -56,7 +57,9 @@ Toàn bộ hệ sinh thái được gộp gọn trong **một ứng dụng macOS
 
 Tải bản dựng sẵn tại trang **[Releases](https://github.com/WStratos1101/MacSkua/releases/latest)** — không cần cài thêm bất kỳ thành phần phụ thuộc nào:
 
-1. Tải **`MacSkua-2.0.0-macos-arm64.dmg`** (khuyên dùng) hoặc **`MacSkua-2.0.0-macos-arm64.zip`**.
+1. Tải đúng bản theo chip máy:
+   - **Apple Silicon (M1/M2/M3/M4):** **`MacSkua-2.0.0-macos-arm64.dmg`** (khuyên dùng) hoặc **`MacSkua-2.0.0-macos-arm64.zip`**.
+   - **Intel (`x86_64`, chưa kiểm thử):** **`MacSkua-2.0.0-macos-x64.dmg`**.
 2. Mở file `.dmg` (hoặc giải nén `.zip`) và kéo **`MacSkua.app`** vào thư mục **`/Applications`**.
 3. Lần đầu mở, nếu macOS Gatekeeper chặn app chưa ký Apple Developer, mở Terminal và chạy 1 lệnh:
    ```bash
@@ -134,10 +137,11 @@ Dự án này được xây dựng dựa trên công sức mã nguồn mở củ
 
 Everything ships inside a **single self-contained macOS application (`MacSkua.app`)**: a flat macOS-native tabbed desktop client (Avalonia 12 / .NET 10), a native Metal Flash runtime (`MacSkuaPlayer`, built on Ruffle), an integrated **Manager** (Accounts, Army Queue, Task Scheduler, Script Repo), diagnostics, and plugins. **Zero external dependencies — no `.NET`, CleanFlash, Wine, Rosetta 2, or Artix Game Launcher required.**
 
-> [!IMPORTANT]
-> **APPLE SILICON ONLY (M1 / M2 / M3 / M4 — `arm64`)**
+> [!NOTE]
+> **Apple Silicon (`arm64`) Primary — Intel (`x86_64`) Build Available (UNTESTED)**
 >
-> **MacSkua does NOT run on Intel Macs (`x86_64`).** There is **no plan or intention** to support Intel Macs, and the maintainers do not own Intel hardware to build or test on. Please do not open issues requesting Intel (`x86_64`) support.
+> - **Apple Silicon (M1 / M2 / M3 / M4 — `arm64`):** Fully tested and recommended (`MacSkua-2.0.0-macos-arm64.dmg`).
+> - **Intel (`x86_64`):** A separate Intel build (`MacSkua-2.0.0-macos-x64.dmg`) is now provided. However, it is **UNTESTED on real hardware** because the maintainers do not own an Intel Mac. Please report any issues if you test it.
 
 **Unofficial Fork Disclaimer:** This macOS port was created independently from the open-source (MIT) codebase and **has NOT asked for prior permission from the owner of VibeSkua or the original authors of VibeSkua and Skua**. If any upstream maintainer of Skua or VibeSkua has concerns or requests changes/takedown, please open an issue or reach out and it will be addressed promptly.
 
@@ -159,7 +163,7 @@ Everything ships inside a **single self-contained macOS application (`MacSkua.ap
   - Hidden tab running a script: **24 FPS** on **P-cores** (`LOW` quality) so Ultra boss taunt/heal/WalkTo timing stays responsive.
   - Hidden idle / login tab: steps down to **10 FPS** on **E-cores**.
   - **Headless** mode: **1 FPS** on **E-cores**.
-- Automatic eviction of unseen `cacheAsBitmap` graphics surfaces after 30 seconds.
+- Automatic eviction of unseen `cacheAsBitmap` graphics surfaces after 30 seconds while visible; when a tab is **hidden or in Headless mode**, proactively lowers the threshold to **10 seconds** and trims `tessellation_cache` + `layer_cache` every 60 seconds without interrupting running scripts.
 
 #### 3. Unified Multi-Account & Army Controls
 - **Single macOS App (`MacSkua.app`):** Launch the integrated **Manager** directly from the toolbar or `Cmd+Shift+M` (Accounts, Groups, Army Queue, Task Scheduler, Script Repo).
@@ -177,7 +181,9 @@ Everything ships inside a **single self-contained macOS application (`MacSkua.ap
 
 Download the pre-built release from **[Releases](https://github.com/WStratos1101/MacSkua/releases/latest)** — no runtime or Flash installation required:
 
-1. Download **`MacSkua-2.0.0-macos-arm64.dmg`** (recommended) or **`MacSkua-2.0.0-macos-arm64.zip`**.
+1. Download the build matching your Mac architecture:
+   - **Apple Silicon (M1/M2/M3/M4):** **`MacSkua-2.0.0-macos-arm64.dmg`** (recommended) or **`MacSkua-2.0.0-macos-arm64.zip`**.
+   - **Intel (`x86_64`, untested):** **`MacSkua-2.0.0-macos-x64.dmg`**.
 2. Open the `.dmg` (or extract the `.zip`) and drag **`MacSkua.app`** into **`/Applications`**.
 3. On first launch, if macOS Gatekeeper blocks the unsigned app, run once in Terminal:
    ```bash
