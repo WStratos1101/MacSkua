@@ -144,6 +144,10 @@ public partial class MacTabbedHostWindow : Window
     private static extern int ObjC_MsgSend_Int(IntPtr receiver, IntPtr selector);
 
     [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
+    [return: MarshalAs(UnmanagedType.I1)]
+    private static extern bool ObjC_MsgSend_Bool(IntPtr receiver, IntPtr selector);
+
+    [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
     private static extern bool ObjC_MsgSend_Bool_Ptr(IntPtr receiver, IntPtr selector, IntPtr arg);
 
     [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
@@ -576,6 +580,16 @@ public partial class MacTabbedHostWindow : Window
             return true;
         try
         {
+            // Keep viewport visible while MacSkua itself is still the active app
+            // (e.g., NSOpenPanel file picker, sheets, popovers, or child dialogs).
+            IntPtr clsApp = ObjC_GetClass("NSApplication");
+            if (clsApp != IntPtr.Zero)
+            {
+                IntPtr sharedApp = ObjC_MsgSend(clsApp, ObjC_RegisterName("sharedApplication"));
+                if (sharedApp != IntPtr.Zero && ObjC_MsgSend_Bool(sharedApp, ObjC_RegisterName("isActive")))
+                    return true;
+            }
+
             IntPtr clsWorkspace = ObjC_GetClass("NSWorkspace");
             if (clsWorkspace == IntPtr.Zero) return true;
             IntPtr workspace = ObjC_MsgSend(clsWorkspace, ObjC_RegisterName("sharedWorkspace"));
@@ -586,10 +600,35 @@ public partial class MacTabbedHostWindow : Window
             if (frontPid <= 0 || frontPid == Environment.ProcessId)
                 return true;
 
+            IntPtr nsBundleId = ObjC_MsgSend(frontApp, ObjC_RegisterName("bundleIdentifier"));
+            if (nsBundleId != IntPtr.Zero)
+            {
+                IntPtr utf8Ptr = ObjC_MsgSend(nsBundleId, ObjC_RegisterName("UTF8String"));
+                string? bundleId = utf8Ptr != IntPtr.Zero ? Marshal.PtrToStringUTF8(utf8Ptr) : null;
+                if (!string.IsNullOrEmpty(bundleId))
+                {
+                    if (bundleId.Equals("com.apple.dock", StringComparison.OrdinalIgnoreCase)
+                        || bundleId.Equals("com.apple.windowmanager", StringComparison.OrdinalIgnoreCase)
+                        || bundleId.Equals("com.apple.controlcenter", StringComparison.OrdinalIgnoreCase)
+                        || bundleId.Equals("com.apple.systemuiserver", StringComparison.OrdinalIgnoreCase)
+                        || bundleId.Equals("com.apple.notificationcenterui", StringComparison.OrdinalIgnoreCase)
+                        || bundleId.StartsWith("com.apple.appkit.xpc.openAndSavePanelService", StringComparison.OrdinalIgnoreCase)
+                        || bundleId.Equals("com.apple.finder.OpenAndSavePanelService", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return true;
+                    }
+                }
+            }
+
             using Process proc = Process.GetProcessById(frontPid);
             string name = proc.ProcessName;
             return name.Equals("MacSkua", StringComparison.OrdinalIgnoreCase)
-                || name.Equals("MacSkuaPlayer", StringComparison.OrdinalIgnoreCase);
+                || name.Equals("MacSkuaPlayer", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("MacSkua.Manager", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("MacSkua Manager", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("Dock", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("WindowManager", StringComparison.OrdinalIgnoreCase)
+                || name.Contains("openAndSavePanelService", StringComparison.OrdinalIgnoreCase);
         }
         catch
         {
