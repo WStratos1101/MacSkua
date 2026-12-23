@@ -107,7 +107,8 @@ public partial class MacTabbedHostWindow : Window
         StrongReferenceMessenger.Default.Register<MacTabbedHostWindow, ScriptSchedulerViewModel.ArmySchedulerStopMessage>(this, (r, m) => r.OnArmySchedulerStop(m));
         Skua.App.Avalonia.Services.DialogService.ExternalEquipmentProvider = FetchActiveTabEquipmentAsync;
         PositionChanged += (_, _) => ScheduleSyncActiveTabBounds(raise: false);
-        Activated += (_, _) => ScheduleRePinActiveTab();
+        Activated += (_, _) => OnHostActivated();
+        Deactivated += (_, _) => OnHostDeactivated();
         // Any click or menu interaction on the toolbar/tab bar causes macOS AppKit to orderFront
         // MacTabbedHostWindow above the docked MacSkuaPlayer window. Re-pin the active Flash viewport
         // immediately after mouse down/up so the game never goes black behind the host window.
@@ -133,11 +134,17 @@ public partial class MacTabbedHostWindow : Window
         };
     }
 
+    [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_getClass")]
+    private static extern IntPtr ObjC_GetClass(string name);
+
     [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "sel_registerName")]
     private static extern IntPtr ObjC_RegisterName(string name);
 
     [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
     private static extern IntPtr ObjC_MsgSend(IntPtr receiver, IntPtr selector);
+
+    [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
+    private static extern int ObjC_MsgSend_Int(IntPtr receiver, IntPtr selector);
 
     [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
     private static extern bool ObjC_MsgSend_Bool_Ptr(IntPtr receiver, IntPtr selector, IntPtr arg);
@@ -562,11 +569,80 @@ public partial class MacTabbedHostWindow : Window
         SyncActiveTabBounds(raise: true);
     }
 
+    private bool _hideForUnfocusedApp;
+    private CancellationTokenSource? _deactivateCheckCts;
+
+    private static bool IsMacSkuaFamilyFrontmost()
+    {
+        if (!OperatingSystem.IsMacOS())
+            return true;
+        try
+        {
+            IntPtr clsWorkspace = ObjC_GetClass("NSWorkspace");
+            if (clsWorkspace == IntPtr.Zero) return true;
+            IntPtr workspace = ObjC_MsgSend(clsWorkspace, ObjC_RegisterName("sharedWorkspace"));
+            if (workspace == IntPtr.Zero) return true;
+            IntPtr frontApp = ObjC_MsgSend(workspace, ObjC_RegisterName("frontmostApplication"));
+            if (frontApp == IntPtr.Zero) return true;
+            int frontPid = ObjC_MsgSend_Int(frontApp, ObjC_RegisterName("processIdentifier"));
+            if (frontPid <= 0 || frontPid == Environment.ProcessId)
+                return true;
+
+            using Process proc = Process.GetProcessById(frontPid);
+            string name = proc.ProcessName;
+            return name.Equals("MacSkua", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("MacSkuaPlayer", StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return true;
+        }
+    }
+
+    private void OnHostActivated()
+    {
+        try { _deactivateCheckCts?.Cancel(); } catch { }
+        _hideForUnfocusedApp = false;
+        ScheduleRePinActiveTab();
+    }
+
+    private void OnHostDeactivated()
+    {
+        try { _repinCts?.Cancel(); } catch { }
+        try { _deactivateCheckCts?.Cancel(); } catch { }
+        var cts = new CancellationTokenSource();
+        _deactivateCheckCts = cts;
+        CancellationToken ct = cts.Token;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(80, ct).ConfigureAwait(false);
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (_closing || ct.IsCancellationRequested || IsActive)
+                        return;
+
+                    // Keep the docked viewport visible when clicking inside the MacSkuaPlayer game window itself,
+                    // but hide it immediately when switching to another app (e.g. Antigravity, Chrome, Finder).
+                    if (!IsMacSkuaFamilyFrontmost())
+                    {
+                        _hideForUnfocusedApp = true;
+                        SyncActiveTabBounds(raise: false);
+                    }
+                });
+            }
+            catch (OperationCanceledException) { }
+            catch { }
+        }, ct);
+    }
+
     private CancellationTokenSource? _repinCts;
 
     private void ScheduleRePinActiveTab()
     {
-        if (_closing || _activeTab is null)
+        if (_closing || _activeTab is null || _hideForUnfocusedApp)
             return;
 
         SyncActiveTabBounds(raise: true);
@@ -583,13 +659,13 @@ public partial class MacTabbedHostWindow : Window
                 await Task.Delay(35, ct).ConfigureAwait(false);
                 Dispatcher.UIThread.Post(() =>
                 {
-                    if (!_closing && !ct.IsCancellationRequested)
+                    if (!_closing && !ct.IsCancellationRequested && !_hideForUnfocusedApp)
                         SyncActiveTabBounds(raise: true);
                 });
                 await Task.Delay(120, ct).ConfigureAwait(false);
                 Dispatcher.UIThread.Post(() =>
                 {
-                    if (!_closing && !ct.IsCancellationRequested)
+                    if (!_closing && !ct.IsCancellationRequested && !_hideForUnfocusedApp)
                         SyncActiveTabBounds(raise: true);
                 });
             }
@@ -631,7 +707,10 @@ public partial class MacTabbedHostWindow : Window
         try
         {
             bool visible = IsVisible && WindowState != WindowState.Minimized && !_activeTab.Headless
+                && !_hideForUnfocusedApp
                 && (_activeTab.Loaded || _activeTab.LoadTimeoutElapsed);
+            if (!visible)
+                raise = false;
             Point offset = VisualExtensions.TranslatePoint(ViewportContainer, new Point(0, 0), this)
                 ?? new Point(0, 72);
             // On macOS Avalonia.Native, PointToScreen already returns logical macOS screen points (1x),
