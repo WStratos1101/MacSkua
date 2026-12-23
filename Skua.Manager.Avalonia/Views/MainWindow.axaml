@@ -8,30 +8,26 @@
         d:DesignWidth="850"
         d:DesignHeight="500"
         Title="{Binding Title}"
-        Width="850"
-        Height="500"
+        Width="860"
+        Height="560"
+        MinWidth="740"
+        MinHeight="460"
         WindowStartupLocation="CenterScreen"
-        Icon="avares://Skua.Shared.Avalonia/Assets/SkuaIcon.ico"
-        WindowDecorations="BorderOnly"
-        ExtendClientAreaToDecorationsHint="True"
-        ExtendClientAreaTitleBarHeightHint="32">
+        Icon="avares://Skua.Shared.Avalonia/Assets/SkuaIcon.ico">
 
     <!-- This root class enables shared shell selectors from Theme.axaml (Window.skua ...). -->
-    <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
-
+    <Grid RowDefinitions="Auto,Auto,*">
         <sharedShell:WindowTitleBar Grid.Row="0"
                                     x:Name="TitleBar"
+                                    IsVisible="False"
                                     TitleText="{Binding Title}" />
 
         <!-- Top Nav -->
-        <DockPanel Grid.Row="1"
-                   Height="44"
-                   Margin="8,4,8,4">
+        <Border Grid.Row="1"
+                Background="{DynamicResource SkuaSurfaceBrush}"
+                BorderBrush="{DynamicResource SkuaBorderBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="12,6">
             <ListBox Classes="top-tabs-client"
                      ItemsSource="{Binding Tabs}"
                      SelectedItem="{Binding SelectedTab}"
@@ -40,7 +36,7 @@
                      HorizontalAlignment="Stretch">
                 <ListBox.ItemsPanel>
                     <ItemsPanelTemplate>
-                        <StackPanel Orientation="Horizontal" Spacing="4" />
+                        <StackPanel Orientation="Horizontal" Spacing="2" />
                     </ItemsPanelTemplate>
                 </ListBox.ItemsPanel>
                 <ListBox.ItemTemplate>
@@ -48,16 +44,15 @@
                         <TextBlock Text="{Binding Header}"
                                    VerticalAlignment="Center"
                                    TextAlignment="Center"
-                                   Margin="14,0"
+                                   Margin="12,0"
                                    Padding="0" />
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>
-        </DockPanel>
+        </Border>
 
         <!-- Content Area -->
         <ContentControl Grid.Row="2"
-                        Margin="4,2,4,4"
                         Content="{Binding SelectedTab.Content}"
                         HorizontalAlignment="Stretch"
                         VerticalAlignment="Stretch" />

@@ -8,98 +8,65 @@
              d:DesignWidth="800"
              d:DesignHeight="600"
              mc:Ignorable="d">
-    <Grid Margin="12" RowDefinitions="Auto,Auto,*" RowSpacing="12">
-        
-        <!-- Header & Quick Launch Card -->
-        <Border Grid.Row="0"
-                Background="{DynamicResource SkuaSurfaceBrush}"
-                BorderBrush="{DynamicResource SkuaBorderBrush}"
-                BorderThickness="1"
-                CornerRadius="8"
-                Padding="16,14">
-            <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
-                <StackPanel Grid.Column="0" Spacing="2">
-                    <TextBlock Text="INSTANCE MANAGEMENT"
-                               FontSize="10"
-                               FontWeight="Bold"
-                               Foreground="{DynamicResource SkuaMutedTextBrush}" />
-                    <TextBlock FontSize="18"
-                               FontWeight="Bold"
-                               Foreground="{DynamicResource SkuaTextBrush}"
-                               Text="MacSkua Process Launcher" />
-                    <TextBlock Text="Spin up new game client instances and manage active processes."
-                               FontSize="12"
-                               Foreground="{DynamicResource SkuaMutedTextBrush}" />
-                </StackPanel>
+    <Grid Margin="16,12" RowDefinitions="Auto,Auto,*" RowSpacing="12">
+        <!-- Header & Launch Action -->
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" VerticalAlignment="Center">
+            <StackPanel Grid.Column="0" Spacing="2">
+                <TextBlock FontSize="15"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource SkuaTextBrush}"
+                           Text="Process launcher" />
+                <TextBlock Text="Start new client instances and manage running processes"
+                           FontSize="12"
+                           Foreground="{DynamicResource SkuaMutedTextBrush}" />
+            </StackPanel>
 
-                <Button Grid.Column="1"
-                        Classes="skua-button skua-primary"
-                        Height="38"
-                        Padding="16,0"
-                        Command="{Binding LaunchSkuaCommand}">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <materialIcons:MaterialIcon Kind="PlayCircleOutline" Width="18" Height="18" />
-                        <TextBlock Text="Launch Instance" VerticalAlignment="Center" FontWeight="Bold" FontSize="13" />
-                    </StackPanel>
-                </Button>
-            </Grid>
-        </Border>
+            <Button Grid.Column="1"
+                    Classes="skua-button skua-primary"
+                    Height="32"
+                    Padding="12,0"
+                    Command="{Binding LaunchSkuaCommand}">
+                <TextBlock Text="Launch instance" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="12" />
+            </Button>
+        </Grid>
 
-        <!-- Process Monitor Bar Card -->
+        <!-- Process Monitor Strip -->
         <Border Grid.Row="1"
-                Background="{DynamicResource SkuaSurfaceBrush}"
                 BorderBrush="{DynamicResource SkuaBorderBrush}"
-                BorderThickness="1"
-                CornerRadius="8"
-                Padding="12,10">
+                BorderThickness="0,1,0,1"
+                Padding="0,8">
             <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
-                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                    <TextBlock Text="ACTIVE PROCESSES"
-                               FontSize="10"
-                               FontWeight="Bold"
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <TextBlock Text="Active processes"
+                               FontSize="12"
+                               FontWeight="Medium"
+                               Foreground="{DynamicResource SkuaTextBrush}"
+                               VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding SkuaProcesses.Count, StringFormat='· {0} running'}"
+                               FontSize="12"
                                Foreground="{DynamicResource SkuaMutedTextBrush}"
                                VerticalAlignment="Center" />
-                    <Border Background="{DynamicResource SkuaSurfaceAltBrush}"
-                            BorderBrush="{DynamicResource SkuaBorderBrush}"
-                            BorderThickness="1"
-                            CornerRadius="12"
-                            Padding="8,2"
-                            VerticalAlignment="Center">
-                        <TextBlock Text="{Binding SkuaProcesses.Count, StringFormat='Running: {0}'}"
-                                   FontSize="11"
-                                   FontWeight="Bold"
-                                   Foreground="{DynamicResource SkuaTextBrush}" />
-                    </Border>
                 </StackPanel>
 
                 <Button Grid.Column="1"
-                        Classes="skua-button skua-danger"
-                        Height="30"
+                        Classes="skua-button skua-danger-soft"
+                        Height="28"
+                        Padding="10,0"
                         Click="KillAll_Click">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <materialIcons:MaterialIcon Kind="CloseCircleOutline" Width="14" Height="14" />
-                        <TextBlock Text="Kill All Instances" VerticalAlignment="Center" />
-                    </StackPanel>
+                    <TextBlock Text="Kill all" VerticalAlignment="Center" FontSize="11.5" />
                 </Button>
             </Grid>
         </Border>
 
-        <!-- Process List Card -->
-        <Border Grid.Row="2"
-                Background="{DynamicResource SkuaPageBrush}"
-                BorderBrush="{DynamicResource SkuaBorderBrush}"
-                BorderThickness="1"
-                CornerRadius="8"
-                Padding="6">
-            <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                <ItemsControl ItemsSource="{Binding SkuaProcesses}">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <uc:LauncherProcessRow StopCommand="{Binding DataContext.StopProcessCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </ScrollViewer>
-        </Border>
+        <!-- Process List -->
+        <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <ItemsControl ItemsSource="{Binding SkuaProcesses}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <uc:LauncherProcessRow StopCommand="{Binding DataContext.StopProcessCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
     </Grid>
 </UserControl>

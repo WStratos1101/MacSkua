@@ -264,7 +264,7 @@ public sealed partial class AccountManagerViewModel : BotControlViewModelBase
             foreach (IAccountItemViewModel account in accounts)
             {
                 _LaunchAcc(account.Username, account.Password, account.DisplayName, runScript, hostInstanceId);
-                await Task.Delay(1000);
+                await Task.Delay(1800);
             }
         }
         catch (Exception ex)

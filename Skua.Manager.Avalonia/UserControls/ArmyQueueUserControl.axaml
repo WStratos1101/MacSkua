@@ -10,123 +10,90 @@
              d:DesignHeight="500"
              mc:Ignorable="d">
 
-    <Grid Margin="10" RowDefinitions="Auto,*" RowSpacing="8">
+    <Grid Margin="16,12" RowDefinitions="Auto,*" RowSpacing="12">
 
-        <!-- 1. Pinned Header Bar (Always accessible: Title, How to Use toggle, Start/Stop Queue) -->
+        <!-- 1. Pinned Header Bar -->
         <Grid Grid.Row="0" ColumnDefinitions="*,Auto" VerticalAlignment="Center">
-            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <materialIcons:MaterialIcon Kind="AccountGroupOutline" Width="22" Height="22" Foreground="{DynamicResource SkuaAccentBrush}" />
-                <TextBlock Text="Army Queue" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource SkuaTextBrush}" VerticalAlignment="Center" />
+            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                <TextBlock Text="Army queue" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource SkuaTextBrush}" VerticalAlignment="Center" />
                 
-                <!-- Help button -->
                 <Button Classes="skua-button"
-                        Padding="8,4"
+                        Padding="8,0"
                         Height="26"
                         VerticalAlignment="Center"
-                        ToolTip.Tip="Toggle Quick Guide"
+                        ToolTip.Tip="Toggle quick guide"
                         Command="{Binding ToggleHelpGuideCommand}">
-                    <StackPanel Orientation="Horizontal" Spacing="4">
-                        <materialIcons:MaterialIcon Kind="HelpCircleOutline" Width="14" Height="14" />
-                        <TextBlock Text="How to Use" FontSize="11" />
-                    </StackPanel>
+                    <TextBlock Text="Guide" FontSize="11.5" VerticalAlignment="Center" />
                 </Button>
             </StackPanel>
 
             <!-- Start / Pause / Resume / Stop Buttons -->
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                <!-- Start Queue -->
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
                 <Button Classes="skua-button skua-primary"
-                        Height="34"
-                        Padding="16,0"
+                        Height="30"
+                        Padding="12,0"
                         IsVisible="{Binding !IsRunning}"
                         Command="{Binding StartQueueCommand}">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <materialIcons:MaterialIcon Kind="PlayCircleOutline" Width="16" Height="16" />
-                        <TextBlock Text="Start Queue" FontWeight="Bold" FontSize="12" VerticalAlignment="Center" />
-                    </StackPanel>
+                    <TextBlock Text="Start queue" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" />
                 </Button>
 
-                <!-- Pause Queue -->
                 <Button Classes="skua-button"
-                        Height="34"
-                        Padding="14,0"
+                        Height="30"
+                        Padding="10,0"
                         IsVisible="{Binding CanPause}"
-                        ToolTip.Tip="Pause after current squad finishes - will NOT start next squad"
+                        ToolTip.Tip="Pause after current squad finishes"
                         Command="{Binding PauseQueueCommand}">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <materialIcons:MaterialIcon Kind="PauseCircleOutline" Width="16" Height="16" Foreground="{DynamicResource SkuaAccentBrush}" />
-                        <TextBlock Text="Pause Queue" FontWeight="Bold" FontSize="12" VerticalAlignment="Center" />
-                    </StackPanel>
+                    <TextBlock Text="Pause" FontWeight="Medium" FontSize="12" VerticalAlignment="Center" />
                 </Button>
 
-                <!-- Resume Queue -->
                 <Button Classes="skua-button skua-primary"
-                        Height="34"
-                        Padding="14,0"
+                        Height="30"
+                        Padding="12,0"
                         IsVisible="{Binding CanResume}"
                         ToolTip.Tip="Resume queue and proceed to next squad"
                         Command="{Binding ResumeQueueCommand}">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <materialIcons:MaterialIcon Kind="PlayCircleOutline" Width="16" Height="16" />
-                        <TextBlock Text="Resume Queue" FontWeight="Bold" FontSize="12" VerticalAlignment="Center" />
-                    </StackPanel>
+                    <TextBlock Text="Resume" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" />
                 </Button>
 
-                <!-- Stop Queue -->
-                <Button Classes="skua-button"
-                        Height="34"
-                        Padding="14,0"
+                <Button Classes="skua-button skua-danger-soft"
+                        Height="30"
+                        Padding="10,0"
                         IsVisible="{Binding IsRunning}"
                         ToolTip.Tip="Stop queue completely"
                         Command="{Binding StopQueueCommand}">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <materialIcons:MaterialIcon Kind="StopCircleOutline" Width="16" Height="16" Foreground="{DynamicResource SkuaDangerBrush}" />
-                        <TextBlock Text="Stop Queue" FontWeight="Bold" FontSize="12" VerticalAlignment="Center" />
-                    </StackPanel>
+                    <TextBlock Text="Stop" FontWeight="Medium" FontSize="12" VerticalAlignment="Center" />
                 </Button>
             </StackPanel>
         </Grid>
 
-        <!-- 2. Scrollable Content Area: Scrolls when guide is open or content overflows, snaps to fit when guide is closed -->
+        <!-- 2. Scrollable Content Area -->
         <ScrollViewer Grid.Row="1"
                       x:Name="ContentScrollViewer"
                       HorizontalScrollBarVisibility="Disabled"
                       VerticalScrollBarVisibility="Auto">
-            <StackPanel Spacing="8" Margin="0,0,4,0">
+            <StackPanel Spacing="12" Margin="0,0,4,0">
 
                 <!-- 2a. Quick Guide Banner (Collapsible) -->
                 <Border IsVisible="{Binding ShowHelpGuide}"
-                        Background="{DynamicResource SkuaSurfaceSubtleBrush}"
-                        BorderBrush="{DynamicResource SkuaAccentBrush}"
+                        Background="{DynamicResource SkuaSurfaceBrush}"
+                        BorderBrush="{DynamicResource SkuaBorderBrush}"
                         BorderThickness="1"
                         CornerRadius="6"
                         Padding="12,10">
-                    <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="6">
+                    <Grid RowDefinitions="Auto,Auto" RowSpacing="6">
                         <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                <materialIcons:MaterialIcon Kind="InformationOutline" Width="16" Height="16" Foreground="{DynamicResource SkuaAccentBrush}" />
-                                <TextBlock Text="Quick Guide: How Army Queue Works" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource SkuaTextBrush}" />
-                            </StackPanel>
-                            <Button Grid.Column="1" Classes="skua-button" Padding="4" Height="22" Width="22" Command="{Binding DismissHelpGuideCommand}">
+                            <TextBlock Text="How army queue works" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource SkuaTextBrush}" VerticalAlignment="Center" />
+                            <Button Grid.Column="1" Classes="icon" Width="22" Height="22" Command="{Binding DismissHelpGuideCommand}">
                                 <materialIcons:MaterialIcon Kind="Close" Width="12" Height="12" />
                             </Button>
                         </Grid>
 
-                        <StackPanel Grid.Row="1" Spacing="4" Margin="22,0,0,0">
-                            <TextBlock Text="1. Create Squads: Keep Squad 1 or click '+ Squad' to add more squads (runs one after another)." FontSize="11" Foreground="{DynamicResource SkuaTextBrush}" />
-                            <TextBlock Text="2. Pick Players: Click '+ Pick Accounts' to check off accounts directly from your list." FontSize="11" Foreground="{DynamicResource SkuaTextBrush}" />
-                            <TextBlock Text="3. Assign Scripts: Set a squad script, or choose an account's own Script to override it (e.g. LoO, AP, SC, DPS)." FontSize="11" Foreground="{DynamicResource SkuaTextBrush}" />
-                            <TextBlock Text="4. Hit 'Start Queue': Squad 1 runs -> auto-exits on completion -> Squad 2 starts automatically!" FontSize="11" Foreground="{DynamicResource SkuaTextBrush}" />
-                            <TextBlock Text="Tip: You can reuse the same account in multiple squads (e.g., your main buffer as carry in Squad 1 and Squad 2)." FontSize="10" FontStyle="Italic" Foreground="{DynamicResource SkuaMutedTextBrush}" />
+                        <StackPanel Grid.Row="1" Spacing="4">
+                            <TextBlock Text="1. Create squads with '+' to run groups one after another." FontSize="11.5" Foreground="{DynamicResource SkuaMutedTextBrush}" />
+                            <TextBlock Text="2. Click 'Pick accounts' to assign players to the selected squad." FontSize="11.5" Foreground="{DynamicResource SkuaMutedTextBrush}" />
+                            <TextBlock Text="3. Set a default squad script, or override scripts per account." FontSize="11.5" Foreground="{DynamicResource SkuaMutedTextBrush}" />
+                            <TextBlock Text="4. Start queue: each squad runs, exits on completion, and starts the next." FontSize="11.5" Foreground="{DynamicResource SkuaMutedTextBrush}" />
                         </StackPanel>
-
-                        <Button Grid.Row="2"
-                                Classes="skua-button"
-                                HorizontalAlignment="Right"
-                                Padding="10,3"
-                                Command="{Binding DismissHelpGuideCommand}">
-                            <TextBlock Text="Got it, hide guide" FontSize="10" />
-                        </Button>
                     </Grid>
                 </Border>
 
@@ -144,28 +111,27 @@
                     </Grid>
                 </Border>
 
-                <!-- 2c. Squads & Member List (Full Width, Crisp Card) -->
-                <Border Background="{DynamicResource SkuaSurfaceBrush}"
-                        BorderBrush="{DynamicResource SkuaBorderBrush}"
-                        BorderThickness="1"
-                        CornerRadius="8"
-                        Padding="10">
-                    <StackPanel Spacing="8">
+                <!-- 2c. Squads & Member List (Flat Section, no nested card-in-card) -->
+                <StackPanel Spacing="10">
 
-                        <!-- Squad Tabs Header -->
+                    <!-- Squad Tabs Header -->
+                    <Border BorderBrush="{DynamicResource SkuaBorderBrush}"
+                            BorderThickness="0,1,0,1"
+                            Padding="0,6">
                         <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
                             <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                    <ListBox ItemsSource="{Binding Steps}"
+                                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                    <ListBox Classes="top-tabs"
+                                             ItemsSource="{Binding Steps}"
                                              SelectedItem="{Binding SelectedStep, Mode=TwoWay}">
                                         <ListBox.ItemsPanel>
                                             <ItemsPanelTemplate>
-                                                <StackPanel Orientation="Horizontal" Spacing="4" />
+                                                <StackPanel Orientation="Horizontal" Spacing="2" />
                                             </ItemsPanelTemplate>
                                         </ListBox.ItemsPanel>
                                         <ListBox.ItemTemplate>
                                             <DataTemplate x:DataType="vm:ArmyQueueStepViewModel">
-                                                <Border Padding="4,2"
+                                                <Border Padding="8,2"
                                                         Background="Transparent"
                                                         DragDrop.AllowDrop="True"
                                                         PointerPressed="OnSquadTabPointerPressed"
@@ -174,19 +140,14 @@
                                                         DragDrop.DragOver="OnSquadTabDragOver"
                                                         DragDrop.Drop="OnSquadTabDrop">
                                                     <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                                        <materialIcons:MaterialIcon Kind="DragHorizontalVariant" Width="12" Height="12" Foreground="{DynamicResource SkuaMutedTextBrush}" />
-                                                        <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="12" VerticalAlignment="Center" />
-                                                        <Border CornerRadius="8" Background="{DynamicResource SkuaSurfaceSubtleBrush}" Padding="6,1" VerticalAlignment="Center">
-                                                            <TextBlock Text="{Binding Members.Count}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource SkuaMutedTextBrush}" />
-                                                        </Border>
-                                                        <!-- Tab Close X Button -->
-                                                        <Button Classes="skua-button"
-                                                                Height="18"
-                                                                Width="18"
+                                                        <TextBlock Text="{Binding Name}" FontWeight="Medium" FontSize="12" VerticalAlignment="Center" />
+                                                        <TextBlock Text="{Binding Members.Count}" FontSize="11" Foreground="{DynamicResource SkuaMutedTextBrush}" VerticalAlignment="Center" />
+                                                        <Button Classes="icon"
+                                                                Height="16"
+                                                                Width="16"
                                                                 Padding="0"
-                                                                CornerRadius="9"
                                                                 VerticalAlignment="Center"
-                                                                ToolTip.Tip="Close Squad"
+                                                                ToolTip.Tip="Close squad"
                                                                 Command="{Binding $parent[UserControl].((vm:ArmyQueueViewModel)DataContext).RemoveStepSpecificCommand}"
                                                                 CommandParameter="{Binding}">
                                                             <materialIcons:MaterialIcon Kind="Close" Width="10" Height="10" HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -197,293 +158,228 @@
                                         </ListBox.ItemTemplate>
                                     </ListBox>
 
-                                    <!-- + Add Squad Button (Icon only) -->
-                                    <Button Classes="skua-button"
-                                            Height="28"
-                                            Width="28"
+                                    <Button Classes="icon"
+                                            Height="26"
+                                            Width="26"
                                             Padding="0"
-                                            CornerRadius="14"
                                             VerticalAlignment="Center"
-                                            ToolTip.Tip="Add Squad"
+                                            ToolTip.Tip="Add squad"
                                             Command="{Binding AddStepCommand}">
-                                        <materialIcons:MaterialIcon Kind="Plus" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        <materialIcons:MaterialIcon Kind="Plus" Width="15" Height="15" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     </Button>
                                 </StackPanel>
                             </ScrollViewer>
 
-                            <!-- Squad Actions -->
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                <Button Classes="skua-button" Padding="8,4" ToolTip.Tip="Import an existing Manager Group as a Squad" Command="{Binding ImportGroupAsStepCommand}">
-                                    <StackPanel Orientation="Horizontal" Spacing="4">
-                                        <materialIcons:MaterialIcon Kind="FolderAccountOutline" Width="14" Height="14" />
-                                        <TextBlock Text="Import Group" FontSize="11" />
-                                    </StackPanel>
-                                </Button>
-                            </StackPanel>
+                            <Button Grid.Column="1" Classes="skua-button" Height="26" Padding="8,0" ToolTip.Tip="Import an existing Manager Group as a Squad" Command="{Binding ImportGroupAsStepCommand}">
+                                <TextBlock Text="Import group" FontSize="11.5" VerticalAlignment="Center" />
+                            </Button>
                         </Grid>
+                    </Border>
 
-                        <Separator Height="1" Background="{DynamicResource SkuaBorderBrush}" Margin="0,2" />
+                    <!-- Active Squad Details & Players -->
+                    <StackPanel Spacing="8"
+                                IsVisible="{Binding SelectedStep, Converter={x:Static ObjectConverters.IsNotNull}}">
 
-                        <!-- Active Squad Details & Players -->
-                        <StackPanel Spacing="6"
-                                    IsVisible="{Binding SelectedStep, Converter={x:Static ObjectConverters.IsNotNull}}">
+                        <!-- Squad Settings Row -->
+                        <Grid ColumnDefinitions="148,*,Auto" ColumnSpacing="8" VerticalAlignment="Center">
+                            <TextBox Text="{Binding SelectedStep.Name}"
+                                     Height="30"
+                                     FontSize="12"
+                                     CornerRadius="6"
+                                     PlaceholderText="Squad name" />
 
-                            <!-- Squad Settings Row: Name, Default Script Box, + Pick Accounts Button -->
-                            <Grid ColumnDefinitions="150,*,Auto" ColumnSpacing="10" VerticalAlignment="Center">
-                                <!-- Squad Name input -->
-                                <TextBox Text="{Binding SelectedStep.Name}"
-                                         Height="32"
-                                         FontSize="12"
-                                         FontWeight="SemiBold"
-                                         CornerRadius="6"
-                                         PlaceholderText="Squad Name" />
+                            <Border Grid.Column="1"
+                                    Height="30"
+                                    Background="{DynamicResource SkuaSurfaceAltBrush}"
+                                    BorderBrush="{DynamicResource SkuaBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
+                                    Padding="8,0">
+                                <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="4" VerticalAlignment="Center">
+                                    <Panel Grid.Column="0" VerticalAlignment="Center">
+                                        <TextBlock Text="Default squad script (optional)"
+                                                   FontSize="11.5"
+                                                   Foreground="{DynamicResource SkuaMutedTextBrush}"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   IsVisible="{Binding !SelectedStep.HasStepScript}" />
+                                        <TextBlock Text="{Binding SelectedStep.DisplayStepScriptName}"
+                                                   FontSize="11.5"
+                                                   FontWeight="Medium"
+                                                   Foreground="{DynamicResource SkuaTextBrush}"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   ToolTip.Tip="{Binding SelectedStep.StepScriptPath}"
+                                                   IsVisible="{Binding SelectedStep.HasStepScript}" />
+                                    </Panel>
 
-                                <!-- Default Squad Script Box -->
-                                <Border Grid.Column="1"
-                                        Height="32"
-                                        Background="{DynamicResource SkuaSurfaceSubtleBrush}"
-                                        BorderBrush="{DynamicResource SkuaBorderBrush}"
-                                        BorderThickness="1"
-                                        CornerRadius="6"
-                                        Padding="10,0">
-                                    <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="6" VerticalAlignment="Center">
-                                        <materialIcons:MaterialIcon Grid.Column="0"
-                                                                    Kind="FileCodeOutline"
-                                                                    Width="16"
-                                                                    Height="16"
-                                                                    Foreground="{DynamicResource SkuaAccentBrush}"
-                                                                    VerticalAlignment="Center" />
+                                    <Button Grid.Column="1"
+                                            Classes="icon"
+                                            Height="22"
+                                            Width="22"
+                                            ToolTip.Tip="Browse repository scripts"
+                                            Command="{Binding OpenScriptRepoForStepCommand}"
+                                            CommandParameter="{Binding SelectedStep}">
+                                        <materialIcons:MaterialIcon Kind="Magnify" Width="13" Height="13" />
+                                    </Button>
 
-                                        <!-- Script Name or Placeholder -->
-                                        <Panel Grid.Column="1" VerticalAlignment="Center">
-                                            <TextBlock Text="Default Script (Optional - applies to all squad members)"
-                                                       FontSize="11"
-                                                       Foreground="{DynamicResource SkuaMutedTextBrush}"
-                                                       TextTrimming="CharacterEllipsis"
-                                                       IsVisible="{Binding !SelectedStep.HasStepScript}" />
-                                            <TextBlock Text="{Binding SelectedStep.DisplayStepScriptName}"
-                                                       FontSize="11"
-                                                       FontWeight="SemiBold"
-                                                       Foreground="{DynamicResource SkuaTextBrush}"
-                                                       TextTrimming="CharacterEllipsis"
-                                                       ToolTip.Tip="{Binding SelectedStep.StepScriptPath}"
-                                                       IsVisible="{Binding SelectedStep.HasStepScript}" />
-                                        </Panel>
+                                    <Button Grid.Column="2"
+                                            Classes="icon"
+                                            Height="22"
+                                            Width="22"
+                                            ToolTip.Tip="Select script file from folder"
+                                            Command="{Binding SelectedStep.BrowseStepScriptCommand}">
+                                        <materialIcons:MaterialIcon Kind="FolderOpenOutline" Width="13" Height="13" />
+                                    </Button>
 
-                                        <!-- Browse Repo Button -->
-                                        <Button Grid.Column="2"
-                                                Classes="skua-button"
-                                                Height="24"
-                                                Padding="8,0"
-                                                VerticalAlignment="Center"
-                                                ToolTip.Tip="Browse and download scripts from repository"
-                                                Command="{Binding OpenScriptRepoForStepCommand}"
-                                                CommandParameter="{Binding SelectedStep}">
-                                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                                <materialIcons:MaterialIcon Kind="Magnify" Width="13" Height="13" />
-                                                <TextBlock Text="Browse" FontSize="10" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                            </StackPanel>
-                                        </Button>
+                                    <Button Grid.Column="3"
+                                            Classes="icon"
+                                            Height="22"
+                                            Width="22"
+                                            ToolTip.Tip="Configure squad script options"
+                                            IsVisible="{Binding SelectedStep.HasStepScript}"
+                                            Command="{Binding EditStepScriptConfigCommand}"
+                                            CommandParameter="{Binding SelectedStep}">
+                                        <materialIcons:MaterialIcon Kind="TuneVertical" Width="13" Height="13" />
+                                    </Button>
 
-                                        <!-- Select from disk (Folder) Button -->
-                                        <Button Grid.Column="3"
-                                                Classes="skua-button"
-                                                Height="24"
-                                                Width="24"
-                                                Padding="0"
-                                                VerticalAlignment="Center"
-                                                ToolTip.Tip="Select script file from folder"
-                                                Command="{Binding SelectedStep.BrowseStepScriptCommand}">
-                                            <materialIcons:MaterialIcon Kind="FolderOpenOutline" Width="13" Height="13" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                        </Button>
-
-                                        <!-- Configure Options Button (Only visible when script is set!) -->
-                                        <Button Grid.Column="4"
-                                                Classes="skua-button"
-                                                Height="24"
-                                                Padding="8,0"
-                                                VerticalAlignment="Center"
-                                                ToolTip.Tip="Configure options for this squad's script"
-                                                IsVisible="{Binding SelectedStep.HasStepScript}"
-                                                Command="{Binding EditStepScriptConfigCommand}"
-                                                CommandParameter="{Binding SelectedStep}">
-                                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                                <materialIcons:MaterialIcon Kind="TuneVertical" Width="13" Height="13" />
-                                                <TextBlock Text="Options" FontSize="10" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                            </StackPanel>
-                                        </Button>
-
-                                        <!-- Clear Button (Only visible when script is set!) -->
-                                        <Button Grid.Column="5"
-                                                Classes="skua-button"
-                                                Height="20"
-                                                Width="20"
-                                                Padding="0"
-                                                CornerRadius="10"
-                                                VerticalAlignment="Center"
-                                                ToolTip.Tip="Clear default script"
-                                                IsVisible="{Binding SelectedStep.HasStepScript}"
-                                                Command="{Binding SelectedStep.ClearStepScriptCommand}">
-                                            <materialIcons:MaterialIcon Kind="Close" Width="11" Height="11" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                        </Button>
-                                    </Grid>
-                                </Border>
-
-                                <!-- + Pick Accounts Button -->
-                                <Button Grid.Column="2"
-                                        Classes="skua-button skua-primary"
-                                        Height="32"
-                                        Padding="14,0"
-                                        ToolTip.Tip="Pick individual accounts to add to this squad"
-                                        Command="{Binding OpenAccountPickerCommand}">
-                                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                        <materialIcons:MaterialIcon Kind="AccountPlusOutline" Width="15" Height="15" />
-                                        <TextBlock Text="+ Pick Accounts" FontSize="12" FontWeight="Bold" VerticalAlignment="Center" />
-                                    </StackPanel>
-                                </Button>
-                            </Grid>
-
-                            <!-- Empty squad notice -->
-                            <Border IsVisible="{Binding !SelectedStep.Members.Count}"
-                                    Padding="16"
-                                    HorizontalAlignment="Center">
-                                <TextBlock Text="No players in this squad yet. Click '+ Pick Accounts' above to pick players."
-                                           FontStyle="Italic"
-                                           FontSize="11"
-                                           Foreground="{DynamicResource SkuaMutedTextBrush}" />
+                                    <Button Grid.Column="4"
+                                            Classes="icon"
+                                            Height="22"
+                                            Width="22"
+                                            ToolTip.Tip="Clear default script"
+                                            IsVisible="{Binding SelectedStep.HasStepScript}"
+                                            Command="{Binding SelectedStep.ClearStepScriptCommand}">
+                                        <materialIcons:MaterialIcon Kind="Close" Width="12" Height="12" />
+                                    </Button>
+                                </Grid>
                             </Border>
 
-                            <!-- Players List (Clean Rows via ItemsControl for non-interfering scrolling) -->
-                            <ItemsControl ItemsSource="{Binding SelectedStep.Members}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate x:DataType="vm:ArmyQueueMemberViewModel">
-                                        <Border Background="{DynamicResource SkuaSurfaceSubtleBrush}"
-                                                BorderBrush="{DynamicResource SkuaBorderBrush}"
-                                                BorderThickness="1"
-                                                CornerRadius="5"
-                                                Padding="8,5"
-                                                Margin="0,2">
-                                            <Grid ColumnDefinitions="150,*,Auto,Auto,Auto" ColumnSpacing="8" VerticalAlignment="Center">
-                                                <!-- Player Name & Status -->
-                                                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                                    <materialIcons:MaterialIcon Kind="Account" Width="16" Height="16" Foreground="{DynamicResource SkuaMutedTextBrush}" />
-                                                    <TextBlock Text="{Binding DisplayOrUsername}" FontWeight="Bold" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                                </StackPanel>
+                            <Button Grid.Column="2"
+                                    Classes="skua-button"
+                                    Height="30"
+                                    Padding="10,0"
+                                    ToolTip.Tip="Pick accounts to add to this squad"
+                                    Command="{Binding OpenAccountPickerCommand}">
+                                <TextBlock Text="Pick accounts" FontSize="12" VerticalAlignment="Center" />
+                            </Button>
+                        </Grid>
 
-                                                <!-- Script Info -->
-                                                <TextBlock Grid.Column="1"
-                                                           Text="{Binding DisplayScriptName}"
-                                                           FontSize="11"
-                                                           VerticalAlignment="Center"
-                                                           Foreground="{DynamicResource SkuaTextBrush}"
-                                                           TextTrimming="CharacterEllipsis" />
+                        <!-- Empty squad notice -->
+                        <TextBlock IsVisible="{Binding !SelectedStep.Members.Count}"
+                                   Text="No players in this squad yet. Click Pick accounts to add players."
+                                   Margin="0,16"
+                                   HorizontalAlignment="Center"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource SkuaMutedTextBrush}" />
 
-                                                <!-- Status Badge -->
-                                                <Border Grid.Column="2"
-                                                        CornerRadius="4"
-                                                        Background="{DynamicResource SkuaSurfaceBrush}"
-                                                        Padding="6,2"
-                                                        VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding RuntimeStatus}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource SkuaMutedTextBrush}" />
-                                                </Border>
+                        <!-- Players List (Flat hairline rows) -->
+                        <ItemsControl ItemsSource="{Binding SelectedStep.Members}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ArmyQueueMemberViewModel">
+                                    <Border Background="Transparent"
+                                            BorderBrush="{DynamicResource SkuaBorderBrush}"
+                                            BorderThickness="0,0,0,1"
+                                            Padding="4,6">
+                                        <Grid ColumnDefinitions="150,*,Auto,Auto,Auto" ColumnSpacing="8" VerticalAlignment="Center">
+                                            <TextBlock Grid.Column="0"
+                                                       Text="{Binding DisplayOrUsername}"
+                                                       FontWeight="Medium"
+                                                       FontSize="12.5"
+                                                       VerticalAlignment="Center"
+                                                       TextTrimming="CharacterEllipsis" />
 
-                                                <!-- Per-account Script Override -->
-                                                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                                    <!-- Browse Repo for Account Script -->
-                                                    <Button Classes="skua-button"
-                                                            Height="24"
-                                                            Padding="6,0"
-                                                            ToolTip.Tip="Choose a script for this account (overrides the squad default)"
-                                                            Command="{Binding $parent[UserControl].((vm:ArmyQueueViewModel)DataContext).OpenScriptRepoForMemberCommand}"
-                                                            CommandParameter="{Binding}">
-                                                        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                                            <materialIcons:MaterialIcon Kind="Magnify" Width="12" Height="12" />
-                                                            <TextBlock Text="Script" FontSize="10" VerticalAlignment="Center" />
-                                                        </StackPanel>
-                                                    </Button>
+                                            <TextBlock Grid.Column="1"
+                                                       Text="{Binding DisplayScriptName}"
+                                                       FontSize="11.5"
+                                                       VerticalAlignment="Center"
+                                                       Foreground="{DynamicResource SkuaMutedTextBrush}"
+                                                       TextTrimming="CharacterEllipsis" />
 
-                                                    <!-- Select from disk (Folder) -->
-                                                    <Button Classes="skua-button"
-                                                            Height="24"
-                                                            Width="24"
-                                                            Padding="0"
-                                                            ToolTip.Tip="Select a script for this account from disk"
-                                                            Command="{Binding BrowseScriptCommand}">
-                                                        <materialIcons:MaterialIcon Kind="FolderOpenOutline" Width="12" Height="12" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                                    </Button>
+                                            <TextBlock Grid.Column="2"
+                                                       Text="{Binding RuntimeStatus}"
+                                                       FontSize="11"
+                                                       VerticalAlignment="Center"
+                                                       Foreground="{DynamicResource SkuaMutedTextBrush}" />
 
-                                                    <!-- Configure Options Button (Only visible when custom script is set!) -->
-                                                    <Button Classes="skua-button"
-                                                            Height="24"
-                                                            Width="24"
-                                                            Padding="0"
-                                                            ToolTip.Tip="Configure options for this account's script"
-                                                            IsVisible="{Binding HasCustomScript}"
-                                                            Command="{Binding $parent[UserControl].((vm:ArmyQueueViewModel)DataContext).EditMemberScriptConfigCommand}"
-                                                            CommandParameter="{Binding}">
-                                                        <materialIcons:MaterialIcon Kind="TuneVertical" Width="12" Height="12" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                                    </Button>
-
-                                                    <!-- Clear Custom Script -->
-                                                    <Button Classes="skua-button"
-                                                            Height="20"
-                                                            Width="20"
-                                                            Padding="0"
-                                                            CornerRadius="10"
-                                                            IsVisible="{Binding HasCustomScript}"
-                                                            ToolTip.Tip="Revert to squad default script"
-                                                            Command="{Binding ClearScriptCommand}">
-                                                        <materialIcons:MaterialIcon Kind="Close" Width="10" Height="10" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                                    </Button>
-                                                </StackPanel>
-
-                                                <!-- Remove Player -->
-                                                <Button Grid.Column="4"
-                                                        Classes="skua-button"
-                                                        Padding="4,3"
-                                                        ToolTip.Tip="Remove account from squad"
-                                                        Command="{Binding $parent[UserControl].((vm:ArmyQueueViewModel)DataContext).RemoveMemberCommand}"
+                                            <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                                                <Button Classes="icon"
+                                                        Height="24"
+                                                        Width="24"
+                                                        ToolTip.Tip="Choose repository script for this account"
+                                                        Command="{Binding $parent[UserControl].((vm:ArmyQueueViewModel)DataContext).OpenScriptRepoForMemberCommand}"
                                                         CommandParameter="{Binding}">
-                                                    <materialIcons:MaterialIcon Kind="DeleteOutline" Width="14" Height="14" />
+                                                    <materialIcons:MaterialIcon Kind="Magnify" Width="13" Height="13" />
                                                 </Button>
-                                            </Grid>
-                                        </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </StackPanel>
+
+                                                <Button Classes="icon"
+                                                        Height="24"
+                                                        Width="24"
+                                                        ToolTip.Tip="Select script from disk"
+                                                        Command="{Binding BrowseScriptCommand}">
+                                                    <materialIcons:MaterialIcon Kind="FolderOpenOutline" Width="13" Height="13" />
+                                                </Button>
+
+                                                <Button Classes="icon"
+                                                        Height="24"
+                                                        Width="24"
+                                                        ToolTip.Tip="Configure options for this account's script"
+                                                        IsVisible="{Binding HasCustomScript}"
+                                                        Command="{Binding $parent[UserControl].((vm:ArmyQueueViewModel)DataContext).EditMemberScriptConfigCommand}"
+                                                        CommandParameter="{Binding}">
+                                                    <materialIcons:MaterialIcon Kind="TuneVertical" Width="13" Height="13" />
+                                                </Button>
+
+                                                <Button Classes="icon"
+                                                        Height="24"
+                                                        Width="24"
+                                                        IsVisible="{Binding HasCustomScript}"
+                                                        ToolTip.Tip="Revert to squad default script"
+                                                        Command="{Binding ClearScriptCommand}">
+                                                    <materialIcons:MaterialIcon Kind="Close" Width="12" Height="12" />
+                                                </Button>
+                                            </StackPanel>
+
+                                            <Button Grid.Column="4"
+                                                    Classes="danger-icon"
+                                                    Height="24"
+                                                    Width="24"
+                                                    ToolTip.Tip="Remove account from squad"
+                                                    Command="{Binding $parent[UserControl].((vm:ArmyQueueViewModel)DataContext).RemoveMemberCommand}"
+                                                    CommandParameter="{Binding}">
+                                                <materialIcons:MaterialIcon Kind="DeleteOutline" Width="14" Height="14" />
+                                            </Button>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                     </StackPanel>
-                </Border>
+                </StackPanel>
 
-                <!-- 2d. Footer: Presets -->
-                <Border Background="{DynamicResource SkuaSurfaceBrush}"
-                        BorderBrush="{DynamicResource SkuaBorderBrush}"
-                        BorderThickness="1"
-                        CornerRadius="6"
-                        Padding="10,6">
-                    <Grid ColumnDefinitions="Auto,160,Auto,*,140,Auto" ColumnSpacing="8" VerticalAlignment="Center">
-                        <TextBlock Grid.Column="0" Text="Preset:" FontSize="11" FontWeight="Bold" VerticalAlignment="Center" />
+                <!-- 2d. Footer: Presets (Flat top hairline) -->
+                <Border BorderBrush="{DynamicResource SkuaBorderBrush}"
+                        BorderThickness="0,1,0,0"
+                        Padding="0,10,0,0">
+                    <Grid ColumnDefinitions="Auto,160,Auto,*,148,Auto" ColumnSpacing="8" VerticalAlignment="Center">
+                        <TextBlock Grid.Column="0" Text="Preset" FontSize="12" Foreground="{DynamicResource SkuaMutedTextBrush}" VerticalAlignment="Center" />
 
-                        <!-- Presets dropdown -->
                         <ComboBox Grid.Column="1"
                                   ItemsSource="{Binding Presets}"
                                   SelectedItem="{Binding SelectedPreset}"
                                   Height="28"
                                   HorizontalAlignment="Stretch" />
 
-                        <Button Grid.Column="2" Classes="skua-button" Padding="10,4" Command="{Binding LoadSelectedPresetCommand}">
-                            <TextBlock Text="Load" FontSize="11" />
+                        <Button Grid.Column="2" Classes="skua-button" Height="28" Padding="10,0" Command="{Binding LoadSelectedPresetCommand}">
+                            <TextBlock Text="Load" FontSize="11.5" />
                         </Button>
 
-                        <!-- Save Preset input -->
                         <TextBox Grid.Column="4"
                                  Text="{Binding QueueName}"
-                                 PlaceholderText="Preset Name"
-                                 FontSize="11"
+                                 PlaceholderText="Preset name"
+                                 FontSize="11.5"
                                  Height="28" />
 
-                        <Button Grid.Column="5" Classes="skua-button" Padding="10,4" Command="{Binding SavePresetCommand}">
-                            <TextBlock Text="Save Preset" FontSize="11" />
+                        <Button Grid.Column="5" Classes="skua-button" Height="28" Padding="10,0" Command="{Binding SavePresetCommand}">
+                            <TextBlock Text="Save preset" FontSize="11.5" />
                         </Button>
                     </Grid>
                 </Border>

@@ -11,7 +11,7 @@ MACOS_DIR="${CONTENTS_DIR}/MacOS"
 RESOURCES_DIR="${CONTENTS_DIR}/Resources"
 PLAYER_SRC="${ROOT_DIR}/MacSkuaPlayer/MacSkuaPlayer"
 ICON_SRC="${ROOT_DIR}/Skua.App.Avalonia/Assets/AppIcon.icns"
-VERSION="2.0.0"
+VERSION="2.1.0"
 
 BUILD_ZIP=0
 BUILD_DMG=0
@@ -67,7 +67,7 @@ cat > "${CONTENTS_DIR}/Info.plist" <<EOF
   <key>CFBundleDisplayName</key>
   <string>MacSkua</string>
   <key>CFBundleExecutable</key>
-  <string>VibeSkua</string>
+  <string>MacSkua</string>
   <key>CFBundleIconFile</key>
   <string>AppIcon</string>
   <key>CFBundleIdentifier</key>
@@ -107,14 +107,15 @@ rsync -a --delete \
     --exclude 'MacSkuaPlayer' \
     "${OUT_DIR}/_publish_app/" "${MACOS_DIR}/"
 
-cp -f "${OUT_DIR}/_publish_mgr/VibeSkua.Manager" "${MACOS_DIR}/"
-cp -f "${OUT_DIR}/_publish_mgr/VibeSkua.Manager.dll" "${MACOS_DIR}/"
-cp -f "${OUT_DIR}/_publish_mgr/VibeSkua.Manager.deps.json" "${MACOS_DIR}/"
-cp -f "${OUT_DIR}/_publish_mgr/VibeSkua.Manager.runtimeconfig.json" "${MACOS_DIR}/"
+cp -f "${OUT_DIR}/_publish_mgr/MacSkua.Manager" "${MACOS_DIR}/"
+cp -f "${OUT_DIR}/_publish_mgr/MacSkua.Manager.dll" "${MACOS_DIR}/"
+cp -f "${OUT_DIR}/_publish_mgr/MacSkua.Manager.deps.json" "${MACOS_DIR}/"
+cp -f "${OUT_DIR}/_publish_mgr/MacSkua.Manager.runtimeconfig.json" "${MACOS_DIR}/"
 
 mkdir -p "${MACOS_DIR}/MacSkuaPlayer"
 cp -f "${PLAYER_SRC}" "${MACOS_DIR}/MacSkuaPlayer/MacSkuaPlayer"
-chmod +x "${MACOS_DIR}/MacSkuaPlayer/MacSkuaPlayer" "${MACOS_DIR}/VibeSkua" "${MACOS_DIR}/VibeSkua.Manager"
+touch "${MACOS_DIR}/MacSkuaPlayer/no-sharp-snapshots"
+chmod +x "${MACOS_DIR}/MacSkuaPlayer/MacSkuaPlayer" "${MACOS_DIR}/MacSkua" "${MACOS_DIR}/MacSkua.Manager"
 
 rm -rf "${OUT_DIR}/_publish_app" "${OUT_DIR}/_publish_mgr"
 
@@ -128,7 +129,6 @@ if [[ "${BUILD_ZIP}" -eq 1 ]]; then
     echo "==> Packaging ZIP: ${ZIP_PATH}..."
     (cd "${OUT_DIR}" && ditto -c -k --sequesterRsrc --keepParent "MacSkua.app" "${ZIP_PATH}")
     ls -lh "${ZIP_PATH}"
-    shasum -a 256 "${ZIP_PATH}"
 fi
 
 if [[ "${BUILD_DMG}" -eq 1 ]]; then
@@ -148,7 +148,6 @@ if [[ "${BUILD_DMG}" -eq 1 ]]; then
         "${DMG_PATH}"
     rm -rf "${DMG_STAGE}"
     ls -lh "${DMG_PATH}"
-    shasum -a 256 "${DMG_PATH}"
 fi
 
 echo "==> All done!"

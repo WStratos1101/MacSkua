@@ -13,6 +13,7 @@ using Skua.App.Avalonia.ViewModels.Dialogs;
 using Skua.Core.Interfaces;
 using Skua.Core.Interfaces.ViewModels;
 using Skua.Core.Models;
+using Skua.Core.Models.Items;
 using Skua.Shared.Avalonia.Controls;
 using Skua.Shared.Avalonia.Controls.Options;
 using Skua.Shared.Avalonia.Controls.Shell;
@@ -23,12 +24,18 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using CustomDialogViewModel = Skua.Shared.Avalonia.ViewModels.Dialogs.CustomDialogViewModel;
 
 namespace Skua.App.Avalonia.Services;
 
 public class DialogService : IDialogService
 {
+    /// <summary>
+    /// Optional async provider used by the macOS tabbed host window (Army Scheduler) to fetch
+    /// Inventory + Bank items from the active tab when auto-filling Script Options.
+    /// </summary>
+    public static Func<Task<List<InventoryItem>>>? ExternalEquipmentProvider { get; set; }
     public bool? ShowDialog<TViewModel>(TViewModel viewModel) where TViewModel : class
     {
         if (!Dispatcher.UIThread.CheckAccess())
@@ -637,6 +644,14 @@ public class DialogService : IDialogService
             Classes = { "skua-button" }
         };
 
+        Button autoFillBtn = new()
+        {
+            Content = "Auto-Fill Gear",
+            Classes = { "skua-button" },
+            IsVisible = vm.HasEquipmentOptions
+        };
+        ToolTip.SetTip(autoFillBtn, "Auto-fill equipment fields from Inventory & Bank by Enhancement / Forge");
+
         bool? result = null;
 
         saveBtn.Click += (_, _) =>
@@ -656,6 +671,34 @@ public class DialogService : IDialogService
             vm.ResetAllToDefaults();
         };
 
+        autoFillBtn.Click += async (_, _) =>
+        {
+            autoFillBtn.IsEnabled = false;
+            autoFillBtn.Content = "Scanning...";
+            try
+            {
+                List<InventoryItem> items = await FetchEquipmentItemsAsync();
+                if (items.Count == 0)
+                {
+                    autoFillBtn.Content = "Login first";
+                }
+                else
+                {
+                    var (filled, total) = vm.AutoFillEquipmentFromInventory(items);
+                    autoFillBtn.Content = filled > 0 ? $"Filled {filled}/{total}" : "No match found";
+                }
+            }
+            catch
+            {
+                autoFillBtn.Content = "Scan failed";
+            }
+            finally
+            {
+                autoFillBtn.IsEnabled = true;
+                _ = Task.Delay(2500).ContinueWith(_ => Dispatcher.UIThread.Post(() => autoFillBtn.Content = "Auto-Fill Gear"));
+            }
+        };
+
         Grid rootLayout = new();
         rootLayout.RowDefinitions.Add(new RowDefinition(GridLength.Star));
         rootLayout.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
@@ -669,8 +712,14 @@ public class DialogService : IDialogService
             ColumnDefinitions = new ColumnDefinitions("Auto,*")
         };
 
-        buttonPanel.Children.Add(resetBtn);
-        Grid.SetColumn(resetBtn, 0);
+        StackPanel leftButtons = new()
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 8,
+            Children = { resetBtn, autoFillBtn }
+        };
+        buttonPanel.Children.Add(leftButtons);
+        Grid.SetColumn(leftButtons, 0);
 
         StackPanel actionButtons = new()
         {
@@ -688,6 +737,55 @@ public class DialogService : IDialogService
         dialog.Content = WrapWithShell(resolvedTitle, rootLayout);
         Show(dialog);
         return result;
+    }
+
+    private static async Task<List<InventoryItem>> FetchEquipmentItemsAsync()
+    {
+        List<InventoryItem> collected = [];
+        try
+        {
+            IScriptInterface? bot = Ioc.Default.GetService<IScriptInterface>() ?? IScriptInterface.Instance;
+            if (bot is not null && bot.Player.LoggedIn)
+            {
+                await Task.Run(() =>
+                {
+                    try
+                    {
+                        var inv = bot.Inventory.Items;
+                        if (inv is not null)
+                            collected.AddRange(inv);
+                    }
+                    catch { }
+
+                    try
+                    {
+                        if (bot.Bank.Loaded)
+                        {
+                            var bank = bot.Bank.Items;
+                            if (bank is not null)
+                                collected.AddRange(bank);
+                        }
+                    }
+                    catch { }
+                });
+                if (collected.Count > 0)
+                    return collected;
+            }
+        }
+        catch { }
+
+        if (ExternalEquipmentProvider is not null)
+        {
+            try
+            {
+                List<InventoryItem> remote = await ExternalEquipmentProvider();
+                if (remote.Count > 0)
+                    return remote;
+            }
+            catch { }
+        }
+
+        return collected;
     }
 
     private static bool? ShowCustomDialog(CustomDialogViewModel vm, string title)

@@ -1,5 +1,6 @@
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.DependencyInjection;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using Skua.Core.Interfaces;
@@ -181,15 +182,23 @@ public partial class ScriptSchedulerViewModel : BotControlViewModelBase
             return;
         }
 
+        string? previousLoadedScript = _manager.LoadedScript;
         try
         {
+            if (IScriptInterface.Instance is null)
+                _ = Ioc.Default.GetService<IScriptInterface>();
+
+            _manager.SetLoadedScript(item.Path);
             object compiled = await Task.Run(() => _manager.Compile(File.ReadAllText(item.Path))!);
-            _manager.OverrideStorage = item.Storage;
-            _manager.LoadScriptConfig(compiled);
-            if (_manager.Config!.Options.Count > 0 || _manager.Config.MultipleOptions.Count > 0)
-                _manager.Config.Configure();
-            else
-                _dialogService.ShowMessageBox("The loaded script has no options to configure.", "No Options");
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                _manager.OverrideStorage = item.Storage;
+                _manager.LoadScriptConfig(compiled);
+                if (_manager.Config!.Options.Count > 0 || _manager.Config.MultipleOptions.Count > 0)
+                    _manager.Config.Configure();
+                else
+                    _dialogService.ShowMessageBox("The loaded script has no options to configure.", "No Options");
+            });
         }
         catch (Exception ex)
         {
@@ -198,6 +207,8 @@ public partial class ScriptSchedulerViewModel : BotControlViewModelBase
         finally
         {
             _manager.OverrideStorage = null;
+            if (!string.IsNullOrWhiteSpace(previousLoadedScript))
+                _manager.SetLoadedScript(previousLoadedScript);
         }
     }
 

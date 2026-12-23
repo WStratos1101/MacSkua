@@ -159,8 +159,20 @@ public partial class ScriptMap : IScriptMap
         }
     }
 
+    /// <summary>
+    /// Optional room-number lock (0 = disabled). When set (&gt; 0), every <see cref="JoinPacket"/> call
+    /// rewrites the target map to <c>map-{LockedRoomNumber}</c> so all army tabs stay in the exact same room.
+    /// </summary>
+    public static int LockedRoomNumber { get; set; }
+
     public void JoinPacket(string map, string cell = "Enter", string pad = "Spawn")
     {
+        int lockedRoom = LockedRoomNumber;
+        if (lockedRoom > 0 && !string.IsNullOrWhiteSpace(map))
+        {
+            string baseMap = map.Split('-')[0];
+            map = $"{baseMap}-{lockedRoom}";
+        }
         Send.Packet($"%xt%zm%cmd%{RoomID}%tfer%{Player.Username}%{map}%{cell}%{pad}%");
     }
 

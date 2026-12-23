@@ -145,7 +145,11 @@ public partial class ScriptRepoViewModel : BotControlViewModelBase
     public int ScriptQuantity => _scripts.Count;
     public int BotScriptQuantity => _scripts.Count;
     public int PinnedQuantity => _scripts.Count(s => s.IsPinned);
-    public bool ShowStartButton => !IsManagerMode;
+    [ObservableProperty]
+    private bool _isSchedulerPickerMode;
+
+    public bool ShowStartButton => !IsManagerMode && !IsSchedulerPickerMode;
+    public bool ShowLoadButton => !IsSchedulerPickerMode;
     public IRelayCommand OpenScriptFolderCommand { get; }
 
     private const string SortByName = "Name";
@@ -196,6 +200,12 @@ public partial class ScriptRepoViewModel : BotControlViewModelBase
     private CancellationTokenSource? _searchCts;
 
     partial void OnIsManagerModeChanged(bool value) => OnPropertyChanged(nameof(ShowStartButton));
+
+    partial void OnIsSchedulerPickerModeChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowStartButton));
+        OnPropertyChanged(nameof(ShowLoadButton));
+    }
     
     partial void OnSearchTextChanged(string value)
     {

@@ -38,7 +38,8 @@ public sealed class MacTabBackendHost : IDisposable
     private CancellationTokenSource? _cts;
     private volatile bool _isFlashLoaded;
     private bool? _lastSyncedVisible;
-    private int _preHeadlessFps = 24;
+    private int _lastAppliedFps;
+    private int _preHeadlessFps = 30;
     private string _preHeadlessQuality = "MEDIUM";
     private string _cachedUsername = string.Empty;
 
@@ -123,7 +124,7 @@ public sealed class MacTabBackendHost : IDisposable
             {
                 if (e.PropertyName == nameof(IScriptOption.HeadlessMode))
                 {
-                    ApplyHeadlessMode(_options.HeadlessMode);
+                    ApplyAbyssalMode(_options.HeadlessMode);
                 }
             };
         }
@@ -154,8 +155,11 @@ public sealed class MacTabBackendHost : IDisposable
             try
             {
                 _flash.Call("setGameObject", "stage.scaleMode", "showAll");
+                _options.DisableFX = true;
                 if (_options.HeadlessMode)
-                    ApplyHeadlessMode(true);
+                    ApplyAbyssalMode(true);
+                else
+                    _bot.Flash?.SetGameObject("stage.frameRate", _preHeadlessFps > 2 ? _preHeadlessFps : 30);
             }
             catch { }
         }
@@ -238,7 +242,7 @@ public sealed class MacTabBackendHost : IDisposable
         };
     }
 
-    private void ApplyHeadlessMode(bool enabled)
+    private void ApplyAbyssalMode(bool enabled)
     {
         ApplyMacQoS(highPriority: !enabled && _lastSyncedVisible != false);
         if (_flash is FlashUtil macFlash)
@@ -260,10 +264,11 @@ public sealed class MacTabBackendHost : IDisposable
                     }
                     _bot.Flash?.SetGameObject("stage.frameRate", 1);
                     _bot.Flash?.SetGameObject("stage.quality", "LOW");
+                    GC.Collect(2, GCCollectionMode.Optimized, blocking: false);
                 }
                 else
                 {
-                    _bot.Flash?.SetGameObject("stage.frameRate", _preHeadlessFps > 2 ? _preHeadlessFps : 24);
+                    _bot.Flash?.SetGameObject("stage.frameRate", _preHeadlessFps > 2 ? _preHeadlessFps : 30);
                     _bot.Flash?.SetGameObject("stage.quality", string.IsNullOrWhiteSpace(_preHeadlessQuality) ? "MEDIUM" : _preHeadlessQuality);
                 }
             }
@@ -377,6 +382,11 @@ public sealed class MacTabBackendHost : IDisposable
                 }
                 catch { }
 
+                if (_isFlashLoaded && _lastSyncedVisible == false)
+                {
+                    ApplyAdaptiveFps(visible: false);
+                }
+
                 string backendName = _flash is FlashUtil mf ? mf.ActiveBackendName : "Flash";
                 return JsonSerializer.Serialize(new
                 {
@@ -394,6 +404,7 @@ public sealed class MacTabBackendHost : IDisposable
                     maxMp,
                     scriptRunning = _scriptManager.ScriptRunning,
                     scriptName = Path.GetFileName(_scriptManager.LoadedScript ?? string.Empty),
+                    abyssal = _options.HeadlessMode,
                     headless = _options.HeadlessMode,
                     lagKiller = _options.LagKiller,
                     disableFx = _options.DisableFX,
@@ -483,40 +494,78 @@ public sealed class MacTabBackendHost : IDisposable
                     macFlash.SyncHostWindow(x, y, w, h, visible, raise, hostWindowNumber);
                 }
 
-                bool isMetal = _flash is FlashUtil mf && string.Equals(mf.ActiveBackendName, "Metal", StringComparison.OrdinalIgnoreCase);
-                bool keepFullSpeed = !_options.HeadlessMode && (visible || isMetal || _scriptManager.ScriptRunning);
                 if (_isFlashLoaded && _lastSyncedVisible != visible)
                 {
                     _lastSyncedVisible = visible;
-                    ApplyMacQoS(highPriority: keepFullSpeed);
-                    _ = Task.Run(() =>
-                    {
-                        try
-                        {
-                            if (!visible)
-                            {
-                                int hiddenFps = _options.HeadlessMode ? 1 : (keepFullSpeed ? 24 : 6);
-                                _bot.Flash?.SetGameObject("stage.frameRate", hiddenFps);
-                                _bot.Flash?.SetGameObject("stage.quality", "LOW");
-                            }
-                            else
-                            {
-                                if (!_options.HeadlessMode)
-                                    _bot.Flash?.SetGameObject("stage.frameRate", _preHeadlessFps > 2 ? Math.Min(_preHeadlessFps, 24) : 20);
-                                _bot.Flash?.SetGameObject("stage.quality", string.IsNullOrWhiteSpace(_preHeadlessQuality) ? "MEDIUM" : _preHeadlessQuality);
-                            }
-                        }
-                        catch { }
-                    });
+                    ApplyAdaptiveFps(visible);
                 }
                 return "{\"ok\":true}";
             }
 
+            case "setSameRoom":
+            {
+                bool enabled = root.TryGetProperty("enabled", out var eEl) && eEl.GetBoolean();
+                int roomNumber = root.TryGetProperty("roomNumber", out var rEl) ? rEl.GetInt32() : 0;
+                if (enabled && roomNumber > 0)
+                {
+                    Skua.Core.Scripts.ScriptMap.LockedRoomNumber = roomNumber;
+                    try
+                    {
+                        _options.PrivateRooms = true;
+                        _options.PrivateNumber = roomNumber;
+                    }
+                    catch { }
+                }
+                else
+                {
+                    Skua.Core.Scripts.ScriptMap.LockedRoomNumber = 0;
+                }
+                return "{\"ok\":true}";
+            }
+
+            case "getEquipment":
+            {
+                var items = new List<object>();
+                try
+                {
+                    if (_isFlashLoaded && _bot.Player.LoggedIn)
+                    {
+                        void AddItems(IEnumerable<Skua.Core.Models.Items.InventoryItem>? source)
+                        {
+                            if (source is null) return;
+                            foreach (var it in source)
+                            {
+                                if (string.IsNullOrWhiteSpace(it.Name)) continue;
+                                if (it.EnhancementPatternID <= 0 && it.ProcID <= 0) continue;
+                                items.Add(new
+                                {
+                                    name = it.Name,
+                                    itemGroup = it.ItemGroup ?? string.Empty,
+                                    category = it.CategoryString ?? string.Empty,
+                                    enhPatternId = it.EnhancementPatternID,
+                                    procId = it.ProcID,
+                                    enhLevel = it.EnhancementLevel,
+                                    equipped = it.Equipped
+                                });
+                            }
+                        }
+
+                        AddItems(_bot.Inventory.Items);
+                        if (_bot.Bank.Loaded)
+                            AddItems(_bot.Bank.Items);
+                    }
+                }
+                catch { }
+
+                return JsonSerializer.Serialize(new { ok = true, items });
+            }
+
+            case "setAbyssal":
             case "setHeadless":
             {
                 bool enabled = root.TryGetProperty("value", out var vEl) && vEl.GetBoolean();
                 _options.HeadlessMode = enabled;
-                ApplyHeadlessMode(enabled);
+                ApplyAbyssalMode(enabled);
                 return "{\"ok\":true}";
             }
 
@@ -546,23 +595,52 @@ public sealed class MacTabBackendHost : IDisposable
                 {
                     try
                     {
-                        if (!_scriptManager.ScriptRunning && !string.IsNullOrWhiteSpace(_scriptManager.LoadedScript))
-                            await _scriptManager.StartScript();
+                        for (int attempt = 0; attempt < 3; attempt++)
+                        {
+                            if (_scriptManager.ScriptRunning || string.IsNullOrWhiteSpace(_scriptManager.LoadedScript))
+                                break;
+
+                            Exception? ex = await _scriptManager.StartScript();
+                            if (ex is null || _scriptManager.ScriptRunning)
+                                break;
+
+                            if (attempt < 2)
+                            {
+                                await Task.Delay(1200);
+                            }
+                            else
+                            {
+                                _bot.Log($"[StartScript] Failed to start after retries: {ex.Message}");
+                            }
+                        }
+                        if (_isFlashLoaded && _lastSyncedVisible == false)
+                            ApplyAdaptiveFps(visible: false);
                     }
-                    catch { }
+                    catch (Exception ex)
+                    {
+                        try { _bot.Log($"[StartScript] Error: {ex.Message}"); } catch { }
+                    }
                 });
                 return "{\"ok\":true}";
 
             case "stopScript":
                 _ = Task.Run(async () =>
                 {
-                    try { await _scriptManager.StopScript(); } catch { }
+                    try
+                    {
+                        await _scriptManager.StopScript();
+                        if (_isFlashLoaded && _lastSyncedVisible == false)
+                            ApplyAdaptiveFps(visible: false);
+                    }
+                    catch { }
                 });
                 return "{\"ok\":true}";
 
             case "loadScript":
             {
                 string? path = root.TryGetProperty("path", out var pEl) ? pEl.GetString() : null;
+                if (!string.IsNullOrWhiteSpace(path))
+                    _scriptManager.SetLoadedScript(path);
                 await Dispatcher.UIThread.InvokeAsync(() =>
                 {
                     try
@@ -725,6 +803,35 @@ public sealed class MacTabBackendHost : IDisposable
             default:
                 return "{\"ok\":false,\"error\":\"Unknown command\"}";
         }
+    }
+
+    private void ApplyAdaptiveFps(bool visible)
+    {
+        bool runningScript = _scriptManager.ScriptRunning;
+        int targetFps = _options.HeadlessMode
+            ? 1
+            : (visible
+                ? (_preHeadlessFps > 2 ? _preHeadlessFps : 30)
+                : (runningScript ? 24 : 10));
+        bool highPriority = !_options.HeadlessMode && (visible || runningScript);
+        string targetQuality = (!visible || _options.HeadlessMode)
+            ? "LOW"
+            : (string.IsNullOrWhiteSpace(_preHeadlessQuality) ? "MEDIUM" : _preHeadlessQuality);
+
+        if (_lastAppliedFps == targetFps)
+            return;
+        _lastAppliedFps = targetFps;
+
+        ApplyMacQoS(highPriority);
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                _bot.Flash?.SetGameObject("stage.frameRate", targetFps);
+                _bot.Flash?.SetGameObject("stage.quality", targetQuality);
+            }
+            catch { }
+        });
     }
 
     private static void WriteTabIdentityFile(string username)

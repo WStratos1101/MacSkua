@@ -37,14 +37,19 @@ internal static class SkuaExecutableLocator
 
         string[] candidates =
         [
+            Path.Combine(repositoryRoot, "Build", macName),
             Path.Combine(repositoryRoot, "Build", vibeName),
             Path.Combine(repositoryRoot, "Build", skuaName),
+            Path.Combine(repositoryRoot, "Skua.App.Avalonia", "bin", "Release", tfm, macName),
             Path.Combine(repositoryRoot, "Skua.App.Avalonia", "bin", "Release", tfm, vibeName),
             Path.Combine(repositoryRoot, "Skua.App.Avalonia", "bin", "Release", tfm, skuaName),
+            Path.Combine(repositoryRoot, "Skua.App.Avalonia", "bin", "Release", tfm, rid, macName),
             Path.Combine(repositoryRoot, "Skua.App.Avalonia", "bin", "Release", tfm, rid, vibeName),
             Path.Combine(repositoryRoot, "Skua.App.Avalonia", "bin", "Release", tfm, rid, skuaName),
+            Path.Combine(repositoryRoot, "Skua.App.Avalonia", "bin", "Debug", tfm, macName),
             Path.Combine(repositoryRoot, "Skua.App.Avalonia", "bin", "Debug", tfm, vibeName),
             Path.Combine(repositoryRoot, "Skua.App.Avalonia", "bin", "Debug", tfm, skuaName),
+            Path.Combine(repositoryRoot, "Skua.App.Avalonia", "bin", "Debug", tfm, rid, macName),
             Path.Combine(repositoryRoot, "Skua.App.Avalonia", "bin", "Debug", tfm, rid, vibeName),
             Path.Combine(repositoryRoot, "Skua.App.Avalonia", "bin", "Debug", tfm, rid, skuaName)
         ];
@@ -55,6 +60,6 @@ internal static class SkuaExecutableLocator
                 return candidate;
         }
 
-        return File.Exists(vibePath) ? vibePath : deployedPath;
+        return File.Exists(macPath) ? macPath : (File.Exists(vibePath) ? vibePath : deployedPath);
     }
 }

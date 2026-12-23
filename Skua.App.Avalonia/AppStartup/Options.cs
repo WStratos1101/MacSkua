@@ -48,7 +48,7 @@ internal class Options
         { "ReloginTries", "Maximum number of login attempts before giving up." },
         { "LoginTimeout", "Maximum seconds to wait for authentication and world loading." },
         { "SkipCutscenes", "Automatically skips in-game story cutscenes and dialogs." },
-        { "HeadlessMode", "Collapses the Flash viewport to 1x1 pixel to drastically reduce CPU and RAM." },
+        { "HeadlessMode", "Abyssal Mode: skips GPU rendering completely in MacSkuaPlayer and reclaims RAM while scripts keep running." },
         { "ReloginServer", "The preferred server to reconnect to during auto-relogin." }
     };
 

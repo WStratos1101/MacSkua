@@ -30,23 +30,45 @@ public partial class App : Application
         AvaloniaXamlLoader.Load(this);
     }
 
+    private global::Avalonia.Controls.Window? _aboutWindow;
+
     private void NativeAboutMacSkua_Click(object? sender, EventArgs e)
     {
-        try
+        Dispatcher.UIThread.Post(() =>
         {
-            var vm = new Skua.Shared.Avalonia.ViewModels.AboutViewModel(Ioc.Default.GetService<IProcessService>()!);
-            vm.IsActive = true;
-            var win = new global::Avalonia.Controls.Window
+            try
             {
-                Title = "About MacSkua v2.0.0",
-                Width = 540,
-                Height = 520,
-                WindowStartupLocation = global::Avalonia.Controls.WindowStartupLocation.CenterScreen,
-                Content = new Skua.Shared.Avalonia.Views.AboutView { DataContext = vm }
-            };
-            win.Show();
-        }
-        catch { }
+                if (_aboutWindow is not null)
+                {
+                    if (_aboutWindow.WindowState == global::Avalonia.Controls.WindowState.Minimized)
+                        _aboutWindow.WindowState = global::Avalonia.Controls.WindowState.Normal;
+                    _aboutWindow.Topmost = true;
+                    _aboutWindow.Show();
+                    _aboutWindow.Activate();
+                    return;
+                }
+
+                var vm = new Skua.Shared.Avalonia.ViewModels.AboutViewModel(Ioc.Default.GetService<IProcessService>()!);
+                vm.IsActive = true;
+                var win = new global::Avalonia.Controls.Window
+                {
+                    Title = "About MacSkua v2.1.0",
+                    Width = 560,
+                    Height = 560,
+                    Topmost = true,
+                    WindowStartupLocation = global::Avalonia.Controls.WindowStartupLocation.CenterScreen,
+                    Content = new Skua.Shared.Avalonia.Views.AboutView { DataContext = vm }
+                };
+                win.Closed += (_, _) => _aboutWindow = null;
+                _aboutWindow = win;
+                win.Show();
+                win.Activate();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.WriteLine($"[Manager] NativeAboutMacSkua_Click failed: {ex}");
+            }
+        });
     }
 
     public override void OnFrameworkInitializationCompleted()
@@ -118,6 +140,58 @@ public partial class App : Application
         base.OnFrameworkInitializationCompleted();
     }
 
+    [System.Runtime.InteropServices.DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_getClass")]
+    private static extern IntPtr ObjC_GetClass(string name);
+
+    [System.Runtime.InteropServices.DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "sel_registerName")]
+    private static extern IntPtr ObjC_RegisterName(string name);
+
+    [System.Runtime.InteropServices.DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
+    private static extern IntPtr ObjC_MsgSend(IntPtr receiver, IntPtr selector);
+
+    [System.Runtime.InteropServices.DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
+    private static extern bool ObjC_MsgSend_Bool_Long(IntPtr receiver, IntPtr selector, long arg);
+
+    private static int ParseHostPid(string[] args)
+    {
+        for (int i = 0; i < args.Length - 1; i++)
+        {
+            if (string.Equals(args[i], "--host-pid", StringComparison.OrdinalIgnoreCase)
+                && int.TryParse(args[i + 1], out int pid) && pid > 0)
+                return pid;
+        }
+        return 0;
+    }
+
+    private static void SetMacAccessoryActivationPolicy()
+    {
+        try
+        {
+            IntPtr clsApp = ObjC_GetClass("NSApplication");
+            if (clsApp == IntPtr.Zero) return;
+            IntPtr app = ObjC_MsgSend(clsApp, ObjC_RegisterName("sharedApplication"));
+            if (app == IntPtr.Zero) return;
+            // NSApplicationActivationPolicyAccessory = 1 (hide from Dock / Force Quit when owned by MacSkua)
+            ObjC_MsgSend_Bool_Long(app, ObjC_RegisterName("setActivationPolicy:"), 1);
+        }
+        catch { }
+    }
+
+    private static void StartHostPidWatchdog(int hostPid)
+    {
+        _ = System.Threading.Tasks.Task.Run(async () =>
+        {
+            try
+            {
+                using System.Diagnostics.Process parent = System.Diagnostics.Process.GetProcessById(hostPid);
+                while (!parent.HasExited)
+                    await System.Threading.Tasks.Task.Delay(1000).ConfigureAwait(false);
+            }
+            catch { }
+            Environment.Exit(0);
+        });
+    }
+
     private void OnStartup(object? sender, ControlledApplicationLifetimeStartupEventArgs e)
     {
         var mainWindow = new Views.MainWindow();
@@ -125,6 +199,12 @@ public partial class App : Application
             desktop.MainWindow = mainWindow;
 
         bool startMinimized = e.Args.Any(a => string.Equals(a, "--minimized", StringComparison.OrdinalIgnoreCase));
+        int hostPid = ParseHostPid(e.Args);
+        if (hostPid > 0 && OperatingSystem.IsMacOS())
+        {
+            SetMacAccessoryActivationPolicy();
+            StartHostPidWatchdog(hostPid);
+        }
         if (!startMinimized)
         {
             mainWindow.Show();
