@@ -21,7 +21,7 @@ Toàn bộ hệ sinh thái được gộp gọn trong một ứng dụng macOS d
 
 **Lưu ý về nguồn gốc (Unofficial Fork):** Bản port macOS này được thực hiện tự phát từ mã nguồn mở (MIT) và chưa xin phép trước chủ dự án VibeSkua cũng như các tác giả của VibeSkua và Skua. Nếu tác giả gốc của Skua hoặc VibeSkua có bất kỳ yêu cầu chỉnh sửa hoặc muốn gỡ bỏ, vui lòng mở Issue hoặc liên hệ trực tiếp — mình sẽ tôn trọng và xử lý ngay.
 
-**Lưu ý hệ Vibe Coding:** Dự án này theo trường phái *AI-assisted workflows alongside manual engineering and testing* — nói nôm na cho dễ hiểu là AI chỉ phụ một tay, chứ phần engineering, sửa bug, tối ưu và test sấp mặt trên con Mac 8 GB RAM vẫn là Wstratos còng lưng ra làm (kèm cà phê và niềm tin *"build ra 0 error mà chưa nướng chín thanh RAM là ship"*). Nếu bạn mở source thấy đoạn nào hơi nghệ thuật trừu tượng, chúc mừng: đó là *mì Ý thủ công* chính hiệu.
+**Lưu ý hệ Vibe Coding:** Dự án này theo trường phái *AI-assisted workflows alongside manual engineering and testing* — nói nôm na cho dễ hiểu là AI chỉ phụ một tay, chứ phần engineering, sửa bug, tối ưu và test sấp mặt trên con Mac 8 GB RAM vẫn là Wstratos và NGB còng lưng ra làm (kèm cà phê và niềm tin *"build ra 0 error mà chưa nướng chín thanh RAM là ship"*). Nếu bạn mở source thấy đoạn nào hơi nghệ thuật trừu tượng, chúc mừng: đó là *mì Ý thủ công* chính hiệu.
 
 ---
 
@@ -145,7 +145,7 @@ Everything ships inside a single self-contained macOS application (`MacSkua.app`
 
 **Unofficial Fork Disclaimer:** This macOS port was created independently from the open-source (MIT) codebase and has not asked for prior permission from the owner of VibeSkua or the original authors of VibeSkua and Skua. If any upstream maintainer of Skua or VibeSkua has concerns or requests changes/takedown, please open an issue or reach out and it will be addressed promptly.
 
-**Note:** This project runs on *AI-assisted workflows alongside manual engineering and testing* — meaning AI only lends a hand while Wstratos is still the one breaking their back doing the real engineering, debugging, optimization, and testing on 8 GB of RAM (powered by caffeine and the sacred doctrine of *"if it compiles with 0 errors and doesn't turn 8 GB of RAM into a toaster, ship it"*). If you peek into the source and find anything mildly chaotic, it's not a bug — it's artisanal spaghetti.
+**Note:** This project runs on *AI-assisted workflows alongside manual engineering and testing* — meaning AI only lends a hand while Wstratos and NGB are still the one breaking their back doing the real engineering, debugging, optimization, and testing on 8 GB of RAM (powered by caffeine and the sacred doctrine of *"if it compiles with 0 errors and doesn't turn 8 GB of RAM into a toaster, ship it"*). If you peek into the source and find anything mildly chaotic, it's not a bug — it's artisanal spaghetti.
 
 ---
 
