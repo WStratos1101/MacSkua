@@ -17,6 +17,7 @@
         <NativeMenu>
           <NativeMenuItem Header="New Account Tab" Gesture="CMD+T" Click="NativeNewTab_Click" />
           <NativeMenuItem Header="Open Manager (Accounts / Queue / Scheduler)" Gesture="CMD+SHIFT+M" Click="NativeOpenManager_Click" />
+          <NativeMenuItem Header="Open SKADI Assistant" Gesture="CMD+SHIFT+R" Click="NativeOpenRawTcp_Click" />
           <NativeMenuItemSeparator />
           <NativeMenuItem Header="Start All Scripts" Click="NativeArmyStartAll_Click" />
           <NativeMenuItem Header="Stop All Scripts" Click="NativeArmyStopAll_Click" />
@@ -92,6 +93,14 @@
             <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
               <materialIcons:MaterialIcon Kind="ViewDashboardOutline" Width="13" Height="13" Foreground="{DynamicResource SkuaMutedTextBrush}" />
               <TextBlock Text="Manager" FontSize="11.5" FontWeight="Medium" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Click="OpenRawTcp_Click" Classes="top-nav-item" Height="24" Padding="8,0" ToolTip.Tip="Open SKADI Assistant (Follow &amp; Assist up to 7 Raw TCP accounts)">
+            <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+              <Border Width="16" Height="16" CornerRadius="8" ClipToBounds="True" VerticalAlignment="Center">
+                <Image Source="avares://MacSkua/Assets/skadi-icon.png" Stretch="UniformToFill" />
+              </Border>
+              <TextBlock Text="SKADI" FontSize="11.5" FontWeight="Medium" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
           <Border Width="1" Height="16" Background="{DynamicResource SkuaBorderBrush}" Margin="4,0" />

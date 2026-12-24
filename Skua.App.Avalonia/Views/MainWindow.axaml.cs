@@ -316,13 +316,13 @@ public partial class MainWindow : Window
         {
             notifyOptions.PropertyChanged += (s, e) =>
             {
-                if (e.PropertyName == nameof(IScriptOption.HeadlessMode))
+                if (e.PropertyName == nameof(IScriptOption.AbyssalMode))
                 {
                     Dispatcher.UIThread.Post(() =>
                     {
-                        bool isHeadless = _options.HeadlessMode;
-                        if (HeadlessOverlay != null) HeadlessOverlay.IsVisible = isHeadless;
-                        if (FlashHost != null) FlashHost.IsVisible = !isHeadless && _isFlashLoaded;
+                        bool isAbyssal = _options.AbyssalMode;
+                        if (AbyssalOverlay != null) AbyssalOverlay.IsVisible = isAbyssal;
+                        if (FlashHost != null) FlashHost.IsVisible = !isAbyssal && _isFlashLoaded;
 #if !IS_WINDOWS
                         SyncMacFlashHostBounds(raise: false);
 #endif
@@ -505,8 +505,8 @@ public partial class MainWindow : Window
                 // Hiding alone leaves the indeterminate animation running at the monitor's refresh rate.
                 LoadingBar.IsIndeterminate = false;
                 LoadingBar.IsVisible = false;
-                FlashHost.IsVisible = !_options.HeadlessMode;
-                HeadlessOverlay.IsVisible = _options.HeadlessMode;
+                FlashHost.IsVisible = !_options.AbyssalMode;
+                AbyssalOverlay.IsVisible = _options.AbyssalMode;
                 try
                 {
                     FlashHost?.SetScaleMode(false);
@@ -541,7 +541,7 @@ public partial class MainWindow : Window
 
         try
         {
-            bool visible = IsVisible && WindowState != WindowState.Minimized && !_options.HeadlessMode;
+            bool visible = IsVisible && WindowState != WindowState.Minimized && !_options.AbyssalMode;
             double scaling = RenderScaling > 0 ? RenderScaling : 1.0;
             global::Avalonia.Point hostOffset = global::Avalonia.VisualExtensions.TranslatePoint(FlashHost, new global::Avalonia.Point(0, 0), this)
                 ?? new global::Avalonia.Point(0, (TitleBar?.Bounds.Height ?? 32) + (TopNavBorder?.Bounds.Height ?? 34));
@@ -869,7 +869,7 @@ public partial class MainWindow : Window
             switch (optionId)
             {
                 case 1: options.LagKiller = value; break;
-                case 2: options.HeadlessMode = value; break;
+                case 2: options.AbyssalMode = value; break;
                 case 3: options.HidePlayers = value; break;
                 case 4: options.DisableFX = value; break;
                 case 5: options.InfiniteRange = value; break;
@@ -1084,7 +1084,7 @@ public partial class MainWindow : Window
         {
             bool throttle = wParam.ToInt32() == 1;
             var options = Ioc.Default.GetRequiredService<IScriptOption>();
-            if (!options.HeadlessMode)
+            if (!options.AbyssalMode)
             {
                 var bot = Ioc.Default.GetRequiredService<IScriptInterface>();
                 try

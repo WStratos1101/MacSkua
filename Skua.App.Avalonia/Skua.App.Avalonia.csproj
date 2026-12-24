@@ -58,6 +58,7 @@
         <ProjectReference Include="..\Skua.Core.Interfaces\Skua.Core.Interfaces.csproj" />
         <ProjectReference Include="..\Skua.Core.Models\Skua.Core.Models.csproj" />
         <ProjectReference Include="..\Skua.Shared.Avalonia\Skua.Shared.Avalonia.csproj" />
+        <ProjectReference Include="..\MacSkua.PacketPoC\MacSkua.PacketPoC.csproj" />
     </ItemGroup>
     
     <ItemGroup>
@@ -94,6 +95,7 @@
         <None Include="..\VibeSkua-win-Portable\current\skua.swf" Link="skua.swf" Condition="!Exists('..\Skua.AS3\skua\bin\skua.swf') and !Exists('Assets\skua.swf') and Exists('..\VibeSkua-win-Portable\current\skua.swf')">
           <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </None>
+        <AvaloniaResource Include="Assets\skadi-icon.png" />
     </ItemGroup>
 
     <ItemGroup>

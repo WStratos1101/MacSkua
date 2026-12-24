@@ -15,24 +15,61 @@
                 BorderBrush="{DynamicResource SkuaBorderBrush}"
                 BorderThickness="0,0,0,1"
                 Padding="20,16">
-            <StackPanel Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
-                <Border Width="44" Height="44"
-                        CornerRadius="10"
-                        ClipToBounds="True"
-                        VerticalAlignment="Center">
-                    <Image Source="avares://Skua.Shared.Avalonia/Assets/SkuaClientShellImage.png"
-                           Stretch="UniformToFill" />
-                </Border>
-                <StackPanel Spacing="2" VerticalAlignment="Center">
-                    <TextBlock FontSize="16"
-                               FontWeight="SemiBold"
-                               Foreground="{DynamicResource SkuaTextBrush}"
-                               Text="MacSkua" />
-                    <TextBlock FontSize="12"
-                               Foreground="{DynamicResource SkuaMutedTextBrush}"
-                               Text="Version 2.1.0 · Abyssal Mode (Metal)" />
+            <Grid ColumnDefinitions="*,Auto,*">
+                <!-- Left: MacSkua (Metal) -->
+                <StackPanel Grid.Column="0"
+                            Orientation="Horizontal"
+                            Spacing="12"
+                            VerticalAlignment="Center"
+                            HorizontalAlignment="Left">
+                    <Border Width="44" Height="44"
+                            CornerRadius="10"
+                            ClipToBounds="True"
+                            VerticalAlignment="Center">
+                        <Image Source="avares://Skua.Shared.Avalonia/Assets/SkuaClientShellImage.png"
+                               Stretch="UniformToFill" />
+                    </Border>
+                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                        <TextBlock FontSize="16"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource SkuaTextBrush}"
+                                   Text="MacSkua" />
+                        <TextBlock FontSize="12"
+                                   Foreground="{DynamicResource SkuaMutedTextBrush}"
+                                   Text="{Binding MacSkuaSubtitle}" />
+                    </StackPanel>
                 </StackPanel>
-            </StackPanel>
+
+                <!-- Subtle divider -->
+                <Border Grid.Column="1"
+                        Width="1"
+                        Margin="16,4"
+                        Background="{DynamicResource SkuaBorderBrush}" />
+
+                <!-- Right: Skadi Assistant (Abyssal System) -->
+                <StackPanel Grid.Column="2"
+                            Orientation="Horizontal"
+                            Spacing="12"
+                            VerticalAlignment="Center"
+                            HorizontalAlignment="Right">
+                    <Border Width="44" Height="44"
+                            CornerRadius="10"
+                            ClipToBounds="True"
+                            VerticalAlignment="Center">
+                        <Image Source="avares://Skua.Shared.Avalonia/Assets/skadi-icon.png"
+                               Stretch="UniformToFill" />
+                    </Border>
+                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                        <TextBlock FontSize="16"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource SkuaTextBrush}"
+                                   Text="Skadi Assistant" />
+                        <TextBlock FontSize="12"
+                                   Foreground="{DynamicResource SkuaMutedTextBrush}"
+                                   Text="{Binding SkadiSubtitle}" />
+                    </StackPanel>
+                </StackPanel>
+            </Grid>
         </Border>
 
         <!-- Clean scrollable content directly on surface -->

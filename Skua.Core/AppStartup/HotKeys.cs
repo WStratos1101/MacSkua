@@ -44,7 +44,7 @@ public class HotKeys
         "ToggleAutoAttack",
         "ToggleAutoHunt",
         "ToggleLagKiller",
-        "ToggleHeadlessMode",
+        "ToggleAbyssalMode",
         "ToggleStreamerMode",
         "ToggleHidePlayers",
         "ToggleDisableFX",
@@ -59,7 +59,7 @@ public class HotKeys
         "ArmyLogoutAll",
         "ArmyLoadScriptAll",
         "ArmyToggleLagKiller",
-        "ArmyToggleHeadlessMode",
+        "ArmyToggleAbyssalMode",
         "ArmyToggleHidePlayers",
         "ArmyToggleDisableFX",
         "ArmyToggleInfiniteRange",
@@ -153,7 +153,7 @@ public class HotKeys
             "ToggleHidePlayers" => "When enabled, all player avatars are hidden to reduce lag.",
             "ToggleInfiniteRange" => "Allows you to attack targets from any range without moving.",
             "ToggleLagKiller" => "Disables drawing the world to reduce lag and CPU usage.",
-            "ToggleHeadlessMode" => "Abyssal Mode: skips GPU rendering completely and reclaims memory while scripts keep running.",
+            "ToggleAbyssalMode" or "ToggleHeadlessMode" => "Abyssal Mode: skips GPU rendering completely and reclaims memory while scripts keep running.",
             "ToggleMagnetise" => "When enabled, this will cause all targeted monsters to teleport directly to you.",
             "ToggleRestPackets" => "A rest packet will be sent every second, causing the player to heal when not in combat.",
             "ToggleShowFPS" => "Toggles the visibility of the in-game FPS counter.",
@@ -216,7 +216,7 @@ public class HotKeys
             "ArmyLoginAll" => "Army Control: Initiates login on all active army clients.",
             "ArmyLogoutAll" => "Army Control: Safely logs out all active army clients.",
             "ArmyToggleLagKiller" => "Army Control: Toggles Lag Killer on all active army clients.",
-            "ArmyToggleHeadlessMode" => "Army Control: Toggles Abyssal Mode on all active army clients.",
+            "ArmyToggleAbyssalMode" or "ArmyToggleHeadlessMode" => "Army Control: Toggles Abyssal Mode on all active army clients.",
             "ArmyToggleHidePlayers" => "Army Control: Toggles Hide Players on all active army clients.",
             "ArmyToggleDisableFX" => "Army Control: Toggles Disable FX on all active army clients.",
             "ArmyToggleInfiniteRange" => "Army Control: Toggles Infinite Range on all active army clients.",
@@ -406,7 +406,8 @@ public class HotKeys
         _hotkeyRegistry["ToggleLagKiller"] = new RelayCommand(() => ExecuteOrForward("ToggleLagKiller", ToggleLagKillerLocal));
 
         // Custom Vast Actions
-        _hotkeyRegistry["ToggleHeadlessMode"] = new RelayCommand(() => ExecuteOrForward("ToggleHeadlessMode", () => Ioc.Default.GetRequiredService<IScriptOption>().HeadlessMode ^= true));
+        _hotkeyRegistry["ToggleAbyssalMode"] = new RelayCommand(() => ExecuteOrForward("ToggleAbyssalMode", () => Ioc.Default.GetRequiredService<IScriptOption>().AbyssalMode ^= true));
+        _hotkeyRegistry["ToggleHeadlessMode"] = _hotkeyRegistry["ToggleAbyssalMode"];
         _hotkeyRegistry["ToggleStreamerMode"] = new RelayCommand(() => ExecuteOrForward("ToggleStreamerMode", () => Ioc.Default.GetRequiredService<IScriptOption>().StreamerMode ^= true));
         _hotkeyRegistry["ToggleHidePlayers"] = new RelayCommand(() => ExecuteOrForward("ToggleHidePlayers", () => Ioc.Default.GetRequiredService<IScriptOption>().HidePlayers ^= true));
         _hotkeyRegistry["ToggleDisableFX"] = new RelayCommand(() => ExecuteOrForward("ToggleDisableFX", () => Ioc.Default.GetRequiredService<IScriptOption>().DisableFX ^= true));
@@ -425,7 +426,8 @@ public class HotKeys
         _hotkeyRegistry["ArmyLoadScriptAll"] = new RelayCommand(ArmyLoadScriptAllLocal);
         
         _hotkeyRegistry["ArmyToggleLagKiller"] = new RelayCommand(() => ExecuteOrForward("ArmyToggleLagKiller", () => BroadcastArmyMessage(0x0400 + 450, 1, (Ioc.Default.GetRequiredService<IScriptOption>().LagKiller ^= true) ? 1 : 0)));
-        _hotkeyRegistry["ArmyToggleHeadlessMode"] = new RelayCommand(() => ExecuteOrForward("ArmyToggleHeadlessMode", () => BroadcastArmyMessage(0x0400 + 450, 2, (Ioc.Default.GetRequiredService<IScriptOption>().HeadlessMode ^= true) ? 1 : 0)));
+        _hotkeyRegistry["ArmyToggleAbyssalMode"] = new RelayCommand(() => ExecuteOrForward("ArmyToggleAbyssalMode", () => BroadcastArmyMessage(0x0400 + 450, 2, (Ioc.Default.GetRequiredService<IScriptOption>().AbyssalMode ^= true) ? 1 : 0)));
+        _hotkeyRegistry["ArmyToggleHeadlessMode"] = _hotkeyRegistry["ArmyToggleAbyssalMode"];
         _hotkeyRegistry["ArmyToggleHidePlayers"] = new RelayCommand(() => ExecuteOrForward("ArmyToggleHidePlayers", () => BroadcastArmyMessage(0x0400 + 450, 3, (Ioc.Default.GetRequiredService<IScriptOption>().HidePlayers ^= true) ? 1 : 0)));
         _hotkeyRegistry["ArmyToggleDisableFX"] = new RelayCommand(() => ExecuteOrForward("ArmyToggleDisableFX", () => BroadcastArmyMessage(0x0400 + 450, 4, (Ioc.Default.GetRequiredService<IScriptOption>().DisableFX ^= true) ? 1 : 0)));
         _hotkeyRegistry["ArmyToggleInfiniteRange"] = new RelayCommand(() => ExecuteOrForward("ArmyToggleInfiniteRange", () => BroadcastArmyMessage(0x0400 + 450, 5, (Ioc.Default.GetRequiredService<IScriptOption>().InfiniteRange ^= true) ? 1 : 0)));

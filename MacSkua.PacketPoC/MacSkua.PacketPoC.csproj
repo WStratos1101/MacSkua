@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>MacSkua.PacketPoC</RootNamespace>
+    <AssemblyName>MacSkua.PacketPoC</AssemblyName>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+
+    <!-- Low-RAM workstation GC tuning for 8 GB RAM hosts -->
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+    <RetainVMGarbageCollection>false</RetainVMGarbageCollection>
+
+    <Version>0.1.0</Version>
+    <Authors>Wstratos; Nguyen Gia Bao</Authors>
+    <Copyright>© 2026 Wstratos &amp; Nguyen Gia Bao. All rights reserved.</Copyright>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="9" />
+  </ItemGroup>
+
+</Project>

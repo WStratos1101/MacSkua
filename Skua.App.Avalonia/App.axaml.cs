@@ -125,6 +125,9 @@ public partial class App : Application
         RegisterGlobalExceptionHandlers();
         Skua.Shared.Avalonia.Services.PointerCaptureReset.Track();
 
+        string[] earlyArgs = Environment.GetCommandLineArgs();
+        bool isRawTcpMode = System.Linq.Enumerable.Any(earlyArgs, a => string.Equals(a, "--raw-tcp", StringComparison.OrdinalIgnoreCase));
+
         ServiceCollection services = new();
         services.AddCommonServices();
         services.AddCompiler();
@@ -139,7 +142,10 @@ public partial class App : Application
         services.AddSingleton(HotKeys.CreateHotKeys);
         services.AddSingleton<IHotKeyService, HotKeyService>();
         services.AddSingleton<ISoundService, SoundService>();
-        services.AddSingleton<IFlashUtil, FlashUtil>();
+        if (isRawTcpMode)
+            services.AddSingleton<IFlashUtil, RawTcpFlashUtil>();
+        else
+            services.AddSingleton<IFlashUtil, FlashUtil>();
         services.AddSingleton<IScreenshotService, ScreenshotService>();
         services.AddSingleton<SkuaStartupHandler>();
         Skua.App.Avalonia.AppStartup.Services.AddSkuaMainAppViewModels(services);
@@ -154,7 +160,8 @@ public partial class App : Application
                 Ioc.Default.GetRequiredService<IDiagnosticsService>().Start();
                 ISettingsService settings = Ioc.Default.GetRequiredService<ISettingsService>();
                 settings.SetApplicationVersion();
-                FlashTrustManager.EnsureTrustFile();
+                if (!isRawTcpMode)
+                    FlashTrustManager.EnsureTrustFile();
             }
             catch { }
         });
@@ -244,7 +251,8 @@ public partial class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
-            Task.Run(() => Skua.App.Avalonia.Flash.FlashUtil.PreloadSwf());
+            if (!isRawTcpMode)
+                Task.Run(() => Skua.App.Avalonia.Flash.FlashUtil.PreloadSwf());
             
             if (!OperatingSystem.IsWindows())
             {

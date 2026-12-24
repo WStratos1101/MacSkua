@@ -149,8 +149,14 @@ public interface IScriptOption : INotifyPropertyChanged
     bool LagKiller { get; set; }
 
     /// <summary>
-    /// Suspends DWM repaints and hides the game renderer completely to drastically drop CPU/GPU usage, without pausing ActionScript logic.
+    /// Abyssal Mode: skips GPU rendering completely and reclaims memory while scripts keep running.
     /// </summary>
+    bool AbyssalMode { get; set; }
+
+    /// <summary>
+    /// Compatibility alias for <see cref="AbyssalMode"/>.
+    /// </summary>
+    [Obsolete("Use AbyssalMode")]
     bool HeadlessMode { get; set; }
 
     /// <summary>

@@ -468,7 +468,7 @@ public partial class TabbedHostWindow : Window
                 remote.StartAllScriptsAction = () => StartAllScripts();
                 remote.StopAllScriptsAction = () => StopAllScripts();
                 remote.LoadScriptAllAction = path => BroadcastScriptAction(path, WM_SKUA_LOAD_SCRIPT);
-                remote.HeadlessAllAction = enabled => HeadlessAll(enabled);
+                remote.AbyssalAllAction = enabled => AbyssalAll(enabled);
                 remote.ReloginAllAction = () => ReloginAll();
                 remote.BroadcastArmySchedulerAction = playlistJson => BroadcastArmyScheduler(playlistJson);
                 remote.StopArmySchedulerAction = () => StopArmyScheduler();
@@ -2358,7 +2358,8 @@ public partial class TabbedHostWindow : Window
         switch (e.PropertyName)
         {
             case "LagKiller": optionId = 1; val = options.LagKiller; break;
-            case "HeadlessMode": optionId = 2; val = options.HeadlessMode; break;
+            case "AbyssalMode":
+            case "HeadlessMode": optionId = 2; val = options.AbyssalMode; break;
             case "HidePlayers": optionId = 3; val = options.HidePlayers; break;
             case "DisableFX": optionId = 4; val = options.DisableFX; break;
             case "InfiniteRange": optionId = 5; val = options.InfiniteRange; break;
@@ -4583,11 +4584,11 @@ public partial class TabbedHostWindow : Window
         });
     }
 
-    public void HeadlessAll(bool enabled)
+    public void AbyssalAll(bool enabled)
     {
         Dispatcher.UIThread.Post(() =>
         {
-            // Forward option 2 (Headless) with value
+            // Forward option 2 (Abyssal) with value
             foreach (var info in _tabs.Values)
             {
                 if (info.ChildHwnd != IntPtr.Zero)
