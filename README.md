@@ -70,6 +70,20 @@ Lấy cảm hứng từ Skadi và tộc Seaborn trong Arknights — nơi cả m�
 
 > Dữ liệu người dùng (tài khoản, cấu hình, script, crash logs) được lưu trữ hoàn toàn nội bộ trên máy tại `~/Library/Application Support/MacSkua`, không tải lên máy chủ chung và không thu thập dữ liệu người dùng.
 
+#### Khắc phục lỗi bị chặn bởi Gatekeeper trên macOS Sequoia (15+)
+Vì MacSkua là dự án cộng đồng miễn phí chưa đóng phí Apple Developer, macOS Sequoia sẽ hiện cảnh báo `"MacSkua" chưa được mở` kèm 2 nút `Chuyển vào Thùng rác` / `Xong` (Apple đã bỏ cách chuột phải -> Mở). Đây là cơ chế Gatekeeper bình thường, không phải lỗi hỏng file.
+
+Cách mở:
+1. Ở bảng cảnh báo, bấm `Xong` (không bấm `Chuyển vào Thùng rác`).
+2. Mở `Cài đặt hệ thống` (`System Settings`) -> `Quyền riêng tư & Bảo mật` (`Privacy & Security`).
+3. Kéo xuống mục `Bảo mật` (`Security`), tìm dòng báo `"MacSkua" đã bị chặn...` và bấm `Vẫn mở` (`Open Anyway`), sau đó xác nhận bằng mật khẩu máy Mac / Touch ID.
+4. Nếu không thấy nút `Vẫn mở`, mở `Terminal` và chạy:
+
+```bash
+sudo xattr -rd com.apple.quarantine /Applications/MacSkua.app
+open /Applications/MacSkua.app
+```
+
 ---
 
 ### Build từ mã nguồn
@@ -168,6 +182,20 @@ Inspired by Skadi and the Seaborn from Arknights — where every individual move
 | 7. If still blocked | Open System Settings → Privacy & Security → scroll down and click Open Anyway. If it says "damaged", run:<br>`codesign --force --deep --sign - /Applications/MacSkua.app` | Open System Settings → Privacy & Security → scroll down and click Open Anyway. If it says "damaged", run:<br>`codesign --force --deep --sign - /Applications/MacSkua.app` |
 
 > User data (accounts, settings, scripts, crash logs) is stored strictly locally on your Mac at `~/Library/Application Support/MacSkua` — nothing is uploaded to any shared server and no user data is collected.
+
+#### Troubleshooting: Blocked by Gatekeeper on macOS Sequoia (15+)
+Because MacSkua is a free community port without a paid Apple Developer notarization certificate, macOS Sequoia displays `"MacSkua" Not Opened` with only `Move to Trash` / `Done` (Apple removed the right-click -> Open bypass). This is standard Gatekeeper behavior, not a damaged app.
+
+How to open:
+1. Click `Done` on the warning dialog (do not click `Move to Trash`).
+2. Open `System Settings` -> `Privacy & Security`.
+3. Scroll down to `Security`, find the message that `"MacSkua" was blocked`, and click `Open Anyway`, then confirm with your Mac password or Touch ID.
+4. If `Open Anyway` does not appear, open `Terminal` and run:
+
+```bash
+sudo xattr -rd com.apple.quarantine /Applications/MacSkua.app
+open /Applications/MacSkua.app
+```
 
 ---
 
