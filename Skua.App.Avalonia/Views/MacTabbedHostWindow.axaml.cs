@@ -49,6 +49,7 @@ public partial class MacTabbedHostWindow : Window
         public bool ScriptRunning { get; set; }
         public string ScriptName { get; set; } = string.Empty;
         public string Map { get; set; } = string.Empty;
+        public string FullMap { get; set; } = string.Empty;
         public int Hp { get; set; }
         public int MaxHp { get; set; }
         public int Mp { get; set; }
@@ -139,6 +140,10 @@ public partial class MacTabbedHostWindow : Window
 
     [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
     private static extern int ObjC_MsgSend_Int(IntPtr receiver, IntPtr selector);
+
+    [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
+    [return: MarshalAs(UnmanagedType.I1)]
+    private static extern bool ObjC_MsgSend_Bool(IntPtr receiver, IntPtr selector);
 
     [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
     private static extern bool ObjC_MsgSend_Bool_Ptr(IntPtr receiver, IntPtr selector, IntPtr arg);
@@ -567,6 +572,14 @@ public partial class MacTabbedHostWindow : Window
             return true;
         try
         {
+            IntPtr clsApp = ObjC_GetClass("NSApplication");
+            if (clsApp != IntPtr.Zero)
+            {
+                IntPtr sharedApp = ObjC_MsgSend(clsApp, ObjC_RegisterName("sharedApplication"));
+                if (sharedApp != IntPtr.Zero && ObjC_MsgSend_Bool(sharedApp, ObjC_RegisterName("isActive")))
+                    return true;
+            }
+
             IntPtr clsWorkspace = ObjC_GetClass("NSWorkspace");
             if (clsWorkspace == IntPtr.Zero) return true;
             IntPtr workspace = ObjC_MsgSend(clsWorkspace, ObjC_RegisterName("sharedWorkspace"));
@@ -577,10 +590,35 @@ public partial class MacTabbedHostWindow : Window
             if (frontPid <= 0 || frontPid == Environment.ProcessId)
                 return true;
 
+            IntPtr nsBundleId = ObjC_MsgSend(frontApp, ObjC_RegisterName("bundleIdentifier"));
+            if (nsBundleId != IntPtr.Zero)
+            {
+                IntPtr utf8Ptr = ObjC_MsgSend(nsBundleId, ObjC_RegisterName("UTF8String"));
+                string? bundleId = utf8Ptr != IntPtr.Zero ? Marshal.PtrToStringUTF8(utf8Ptr) : null;
+                if (!string.IsNullOrEmpty(bundleId))
+                {
+                    if (bundleId.Equals("com.apple.dock", StringComparison.OrdinalIgnoreCase)
+                        || bundleId.Equals("com.apple.windowmanager", StringComparison.OrdinalIgnoreCase)
+                        || bundleId.Equals("com.apple.controlcenter", StringComparison.OrdinalIgnoreCase)
+                        || bundleId.Equals("com.apple.systemuiserver", StringComparison.OrdinalIgnoreCase)
+                        || bundleId.Equals("com.apple.notificationcenterui", StringComparison.OrdinalIgnoreCase)
+                        || bundleId.StartsWith("com.apple.appkit.xpc.openAndSavePanelService", StringComparison.OrdinalIgnoreCase)
+                        || bundleId.Equals("com.apple.finder.OpenAndSavePanelService", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return true;
+                    }
+                }
+            }
+
             using Process proc = Process.GetProcessById(frontPid);
             string name = proc.ProcessName;
             return name.Equals("MacSkua", StringComparison.OrdinalIgnoreCase)
-                || name.Equals("MacSkuaPlayer", StringComparison.OrdinalIgnoreCase);
+                || name.Equals("MacSkuaPlayer", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("MacSkua.Manager", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("MacSkua Manager", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("Dock", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("WindowManager", StringComparison.OrdinalIgnoreCase)
+                || name.Contains("openAndSavePanelService", StringComparison.OrdinalIgnoreCase);
         }
         catch
         {
@@ -953,6 +991,7 @@ public partial class MacTabbedHostWindow : Window
                 if (!string.IsNullOrWhiteSpace(u)) tab.DisplayName = u;
             }
             if (root.TryGetProperty("map", out var mEl)) tab.Map = mEl.GetString() ?? string.Empty;
+            if (root.TryGetProperty("fullMap", out var fmEl)) tab.FullMap = fmEl.GetString() ?? string.Empty;
             if (root.TryGetProperty("hp", out var hpEl)) tab.Hp = hpEl.GetInt32();
             if (root.TryGetProperty("maxHp", out var mhpEl)) tab.MaxHp = mhpEl.GetInt32();
             if (root.TryGetProperty("mp", out var mpEl)) tab.Mp = mpEl.GetInt32();
@@ -997,6 +1036,111 @@ public partial class MacTabbedHostWindow : Window
     }
 
     private Process? _managerProcess;
+    private RawTcpRunnerWindow? _rawTcpWindow;
+
+    private void NativeOpenRawTcp_Click(object? sender, EventArgs e) => OpenRawTcp_Click(sender, new RoutedEventArgs());
+
+    private void OpenRawTcp_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_rawTcpWindow is not null)
+        {
+            _rawTcpWindow.RefreshLeaders();
+            if (_rawTcpWindow.WindowState == WindowState.Minimized)
+                _rawTcpWindow.WindowState = WindowState.Normal;
+            SnapSideBySide(_rawTcpWindow);
+            _rawTcpWindow.Activate();
+            return;
+        }
+
+        _rawTcpWindow = new RawTcpRunnerWindow(
+            openLeadersProvider: GetOpenTabUsernames,
+            leaderMapProvider: TryGetOpenTabMap);
+        _rawTcpWindow.Closed += (_, _) => _rawTcpWindow = null;
+        _rawTcpWindow.Opened += (_, _) => SnapSideBySide(_rawTcpWindow);
+        _rawTcpWindow.Show();
+        SnapSideBySide(_rawTcpWindow);
+    }
+
+    private IReadOnlyList<string> GetOpenTabUsernames()
+    {
+        return _tabs
+            .Where(t => !t.IsClosing && !string.IsNullOrWhiteSpace(t.DisplayName))
+            .Select(t => t.DisplayName)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
+    private string? TryGetOpenTabMap(string username)
+    {
+        if (!string.IsNullOrWhiteSpace(username) &&
+            username.StartsWith("map:", StringComparison.OrdinalIgnoreCase))
+        {
+            string targetPrefix = username["map:".Length..].Trim() + "-";
+            TabSession? matchingTab = _tabs.FirstOrDefault(t =>
+                !t.IsClosing &&
+                !string.IsNullOrWhiteSpace(t.FullMap) &&
+                t.FullMap.StartsWith(targetPrefix, StringComparison.OrdinalIgnoreCase));
+            if (matchingTab is not null)
+                return matchingTab.FullMap;
+            return null;
+        }
+
+        TabSession? tab = string.IsNullOrWhiteSpace(username)
+            ? _tabs.FirstOrDefault(t => !t.IsClosing && t.LoggedIn)
+            : _tabs.FirstOrDefault(t =>
+                !t.IsClosing &&
+                string.Equals(t.DisplayName, username, StringComparison.OrdinalIgnoreCase));
+
+        if (tab is null)
+            return null;
+
+        if (!string.IsNullOrWhiteSpace(tab.FullMap) && tab.FullMap.Contains('-'))
+            return tab.FullMap;
+
+        return string.IsNullOrWhiteSpace(tab.Map) ? null : tab.Map;
+    }
+
+    private void SnapSideBySide(Window companion)
+    {
+        try
+        {
+            var screen = Screens.ScreenFromWindow(this) ?? Screens.Primary;
+            if (screen is null)
+                return;
+
+            double scale = screen.Scaling > 0 ? screen.Scaling : 1.0;
+            PixelRect work = screen.WorkingArea;
+            double workW = work.Width / scale;
+            double workH = work.Height / scale;
+            const double margin = 6;
+            const double gap = 8;
+
+            double desiredDockW = Math.Clamp(workW - Width - (margin * 2) - gap, 350, 420);
+            double mainW = Math.Min(Width, Math.Max(MinWidth, workW - desiredDockW - (margin * 2) - gap));
+            double mainH = Math.Min(Height, workH - (margin * 2));
+
+            if (WindowState == WindowState.Maximized)
+                WindowState = WindowState.Normal;
+
+            Width = mainW;
+            Height = mainH;
+            Position = new PixelPoint(
+                work.X + (int)Math.Round(margin * scale),
+                work.Y + (int)Math.Round(margin * scale));
+
+            double actualDockW = Math.Max(companion.MinWidth, workW - mainW - (margin * 2) - gap);
+            companion.Width = actualDockW;
+            companion.Height = mainH;
+            companion.Position = new PixelPoint(
+                Position.X + (int)Math.Round((mainW + gap) * scale),
+                Position.Y);
+
+            ScheduleSyncActiveTabBounds(raise: false);
+        }
+        catch
+        {
+        }
+    }
 
     private void NativeOpenManager_Click(object? sender, EventArgs e) => OpenManager_Click(sender, new RoutedEventArgs());
 
@@ -1296,6 +1440,9 @@ public partial class MacTabbedHostWindow : Window
 
     private async void ArmyStartAll_Click(object? sender, RoutedEventArgs e)
     {
+        if (_rawTcpWindow is not null && _rawTcpWindow.HasConfiguredSlots)
+            _ = _rawTcpWindow.StartAllFromHostAsync();
+
         TabSession[] tabs = _tabs.ToArray();
         for (int i = 0; i < tabs.Length; i++)
         {
@@ -1331,6 +1478,8 @@ public partial class MacTabbedHostWindow : Window
 
     private void ArmyStopAll_Click(object? sender, RoutedEventArgs e)
     {
+        _rawTcpWindow?.StopAllFromHost();
+
         foreach (TabSession tab in _tabs.ToArray())
             _ = SendTabCommandAsync(tab, new { cmd = "stopScript" });
     }
@@ -1341,6 +1490,8 @@ public partial class MacTabbedHostWindow : Window
         string? path = fileDialog.OpenFile(ClientFileSources.SkuaScriptsDIR, "Skua Scripts (*.cs)|*.cs");
         if (string.IsNullOrWhiteSpace(path))
             return;
+
+        _rawTcpWindow?.LoadBotScriptFromHost(path);
 
         foreach (TabSession tab in _tabs.ToArray())
             _ = SendTabCommandAsync(tab, new { cmd = "loadScript", path });
@@ -1419,6 +1570,7 @@ public partial class MacTabbedHostWindow : Window
         {
             _ = SendTabCommandAsync(tab, new { cmd = "setSameRoom", enabled = enable, roomNumber = _sameRoomNumber });
         }
+        _rawTcpWindow?.SetSameRoomFromHost(enable, _sameRoomNumber);
     }
 
     private async Task<List<Skua.Core.Models.Items.InventoryItem>> FetchActiveTabEquipmentAsync()
@@ -1460,6 +1612,7 @@ public partial class MacTabbedHostWindow : Window
     private void OnWindowClosed(object? sender, EventArgs e)
     {
         _closing = true;
+        try { _rawTcpWindow?.Close(); } catch { }
         StrongReferenceMessenger.Default.UnregisterAll(this);
         _statusTimer?.Stop();
         _boundsSyncTimer?.Stop();

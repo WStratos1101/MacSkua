@@ -225,7 +225,7 @@ public class RemoteControlService : IRemoteControlService
     public Action? StartAllScriptsAction { get; set; }
     public Action? StopAllScriptsAction { get; set; }
     public Action<string>? LoadScriptAllAction { get; set; }
-    public Action<bool>? HeadlessAllAction { get; set; }
+    public Action<bool>? AbyssalAllAction { get; set; }
     public Action? ReloginAllAction { get; set; }
     public Action<string>? BroadcastArmySchedulerAction { get; set; }
     public Action? StopArmySchedulerAction { get; set; }
@@ -1137,28 +1137,29 @@ public class RemoteControlService : IRemoteControlService
                     return;
                 }
 
-                if (lowerPath == "/api/fleet/headless" || lowerPath == "/api/army/headless")
+                if (lowerPath == "/api/fleet/abyssal" || lowerPath == "/api/army/abyssal" ||
+                    lowerPath == "/api/fleet/headless" || lowerPath == "/api/army/headless")
                 {
                     if (method != "POST") { await SendMethodNotAllowedAsync(stream, "POST").ConfigureAwait(false); return; }
-                    bool headless = true;
+                    bool abyssal = true;
                     if (!string.IsNullOrWhiteSpace(body))
                     {
                         try
                         {
                             using var doc = JsonDocument.Parse(body);
-                            if (doc.RootElement.TryGetProperty("value", out var vProp)) headless = vProp.GetBoolean();
-                            else if (doc.RootElement.TryGetProperty("enabled", out var eProp)) headless = eProp.GetBoolean();
+                            if (doc.RootElement.TryGetProperty("value", out var vProp)) abyssal = vProp.GetBoolean();
+                            else if (doc.RootElement.TryGetProperty("enabled", out var eProp)) abyssal = eProp.GetBoolean();
                         }
                         catch { }
                     }
-                    HeadlessAllAction?.Invoke(headless);
+                    AbyssalAllAction?.Invoke(abyssal);
                     var children = GetAllChildTabs();
-                    string toggleBody = System.Text.Json.JsonSerializer.Serialize(new { option = "HeadlessMode", value = headless });
+                    string toggleBody = System.Text.Json.JsonSerializer.Serialize(new { option = "AbyssalMode", value = abyssal });
                     foreach (var c in children)
                     {
                         _ = ForwardRequestToChildAsync(null, c.port, "POST", "/api/options/toggle", string.Empty, toggleBody, headers, token);
                     }
-                    await SendJsonResponseAsync(stream, 200, RemoteActionResult.Ok($"Headless mode set to {headless} across {children.Count} accounts")).ConfigureAwait(false);
+                    await SendJsonResponseAsync(stream, 200, RemoteActionResult.Ok($"Abyssal Mode set to {abyssal} across {children.Count} accounts")).ConfigureAwait(false);
                     return;
                 }
 
@@ -1564,6 +1565,7 @@ public class RemoteControlService : IRemoteControlService
                     await SendJsonResponseAsync(stream, flLoad.success ? 200 : 400, flLoad).ConfigureAwait(false);
                     break;
 
+                case "/api/fleet/abyssal":
                 case "/api/fleet/headless":
                     if (method != "POST") { await SendMethodNotAllowedAsync(stream, "POST"); break; }
                     bool flH = true;
@@ -1577,7 +1579,7 @@ public class RemoteControlService : IRemoteControlService
                         }
                         catch { }
                     }
-                    var flHRes = HandleToggleOption(System.Text.Json.JsonSerializer.Serialize(new { option = "HeadlessMode", value = flH }));
+                    var flHRes = HandleToggleOption(System.Text.Json.JsonSerializer.Serialize(new { option = "AbyssalMode", value = flH }));
                     await SendJsonResponseAsync(stream, flHRes.success ? 200 : 400, flHRes).ConfigureAwait(false);
                     break;
 
@@ -3937,7 +3939,7 @@ public class RemoteControlService : IRemoteControlService
             auto_relogin = bot?.Options?.AutoRelogin ?? false,
             infinite_range = bot?.Options?.InfiniteRange ?? false,
             skip_cutscenes = bot?.Options?.SkipCutscenes ?? false,
-            headless_mode = bot?.Options?.HeadlessMode ?? false,
+            abyssal_mode = bot?.Options?.AbyssalMode ?? false,
             streamer_mode = bot?.Options?.StreamerMode ?? false,
             disable_fx = bot?.Options?.DisableFX ?? false,
             attack_without_target = bot?.Options?.AttackWithoutTarget ?? false,
@@ -3993,10 +3995,12 @@ public class RemoteControlService : IRemoteControlService
             case "skipcutscenes":
                 bot.Options.SkipCutscenes = boolVal ?? !bot.Options.SkipCutscenes;
                 return RemoteActionResult.Ok("SkipCutscenes toggled", new { option = "SkipCutscenes", value = bot.Options.SkipCutscenes });
+            case "abyssalmode":
+            case "abyssal":
             case "headlessmode":
             case "headless":
-                bot.Options.HeadlessMode = boolVal ?? !bot.Options.HeadlessMode;
-                return RemoteActionResult.Ok("HeadlessMode toggled", new { option = "HeadlessMode", value = bot.Options.HeadlessMode });
+                bot.Options.AbyssalMode = boolVal ?? !bot.Options.AbyssalMode;
+                return RemoteActionResult.Ok("AbyssalMode toggled", new { option = "AbyssalMode", value = bot.Options.AbyssalMode });
             case "streamermode":
             case "streamer":
                 bot.Options.StreamerMode = boolVal ?? !bot.Options.StreamerMode;
@@ -4450,7 +4454,7 @@ public class RemoteControlService : IRemoteControlService
                     <button class="btn" onclick="toggleOption('LagKiller')">Toggle Lag Killer</button>
                     <button class="btn" onclick="toggleOption('AutoRelogin')">Toggle Auto Relogin</button>
                     <button class="btn" onclick="toggleOption('InfiniteRange')">Toggle Infinite Range</button>
-                    <button class="btn" onclick="toggleOption('HeadlessMode')">Toggle Headless Mode</button>
+                    <button class="btn" onclick="toggleOption('AbyssalMode')">Toggle Abyssal Mode</button>
                     <button class="btn" onclick="toggleOption('StreamerMode')">Toggle Streamer Mode</button>
                 </div>
             </div>

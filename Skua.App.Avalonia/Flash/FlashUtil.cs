@@ -528,7 +528,7 @@ public class FlashUtil : IFlashUtil
         catch { }
     }
 
-    public void SetHeadless(bool enabled)
+    public void SetAbyssal(bool enabled)
     {
         if (_useRuffle)
         {
@@ -538,7 +538,7 @@ public class FlashUtil : IFlashUtil
                 EnqueueRuffleCommand("macSkuaSync", new object[] { 0, 0, 960, 550, !enabled, 0 });
             return;
         }
-        string payload = JsonSerializer.Serialize(new { type = "windowSync", headless = enabled });
+        string payload = JsonSerializer.Serialize(new { type = "windowSync", abyssal = enabled, headless = enabled });
         EnqueueControlMessage(Encoding.UTF8.GetBytes(payload));
     }
 

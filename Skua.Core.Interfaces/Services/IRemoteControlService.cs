@@ -72,9 +72,9 @@ public interface IRemoteControlService : IDisposable
     Action<string>? LoadScriptAllAction { get; set; }
 
     /// <summary>
-    /// Optional action to set headless mode across all tabs.
+    /// Optional action to set Abyssal Mode across all tabs.
     /// </summary>
-    Action<bool>? HeadlessAllAction { get; set; }
+    Action<bool>? AbyssalAllAction { get; set; }
 
     /// <summary>
     /// Optional action to relogin all tabs.

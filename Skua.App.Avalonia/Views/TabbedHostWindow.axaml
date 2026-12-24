@@ -433,7 +433,7 @@
                                             <materialIcons:MaterialIcon Kind="FlashOutline" Width="14" Height="14" />
                                         </MenuItem.Icon>
                                     </MenuItem>
-                                    <MenuItem Header="Headless Mode" ToggleType="CheckBox" StaysOpenOnClick="True" IsChecked="{Binding HeadlessMode, Mode=TwoWay}">
+                                    <MenuItem Header="Abyssal Mode" ToggleType="CheckBox" StaysOpenOnClick="True" IsChecked="{Binding AbyssalMode, Mode=TwoWay}">
                                         <MenuItem.Icon>
                                             <materialIcons:MaterialIcon Kind="MonitorOff" Width="14" Height="14" />
                                         </MenuItem.Icon>

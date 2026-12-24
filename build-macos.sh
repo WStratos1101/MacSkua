@@ -11,7 +11,8 @@ MACOS_DIR="${CONTENTS_DIR}/MacOS"
 RESOURCES_DIR="${CONTENTS_DIR}/Resources"
 PLAYER_SRC="${ROOT_DIR}/MacSkuaPlayer/MacSkuaPlayer"
 ICON_SRC="${ROOT_DIR}/Skua.App.Avalonia/Assets/AppIcon.icns"
-VERSION="2.1.0"
+VERSION="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "${ROOT_DIR}/Directory.Build.props" | head -n 1)"
+VERSION="${VERSION:-2.2.0}"
 
 BUILD_ZIP=0
 BUILD_DMG=0
@@ -120,6 +121,7 @@ chmod +x "${MACOS_DIR}/MacSkuaPlayer/MacSkuaPlayer" "${MACOS_DIR}/MacSkua" "${MA
 rm -rf "${OUT_DIR}/_publish_app" "${OUT_DIR}/_publish_mgr"
 
 xattr -cr "${APP_DIR}" 2>/dev/null || true
+codesign --force --deep --sign - "${APP_DIR}"
 
 echo "==> App bundle ready: ${APP_DIR} ($(du -sh "${APP_DIR}" | awk '{print $1}'))"
 

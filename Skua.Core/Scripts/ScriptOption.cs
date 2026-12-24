@@ -185,7 +185,14 @@ public partial class ScriptOption : ObservableRecipient, IScriptOption, IOptionD
     private bool _disableDeathAds;
 
     [ObservableProperty]
-    private bool _headlessMode;
+    private bool _abyssalMode;
+
+    [Obsolete("Use AbyssalMode")]
+    public bool HeadlessMode
+    {
+        get => AbyssalMode;
+        set => AbyssalMode = value;
+    }
 
     [ObservableProperty]
     private bool _enableScriptWatchdog = true;
@@ -199,8 +206,9 @@ public partial class ScriptOption : ObservableRecipient, IScriptOption, IOptionD
     [ObservableProperty]
     private bool _watchdogDiscordAlerts = true;
 
-    partial void OnHeadlessModeChanged(bool value)
+    partial void OnAbyssalModeChanged(bool value)
     {
+        OnPropertyChanged(nameof(HeadlessMode));
         try
         {
             if (value)
