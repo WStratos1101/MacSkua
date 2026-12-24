@@ -12,7 +12,7 @@
         <ApplicationIcon>../Skua.Shared.Avalonia/Assets/SkuaClientIcon.ico</ApplicationIcon>
         <ApplicationManifest>app.manifest</ApplicationManifest>
         <AssemblyName>MacSkua</AssemblyName>
-        <AssemblyTitle>MacSkua</AssemblyTitle>
+        <AssemblyTitle>AbyssalMacSkua</AssemblyTitle>
         <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     </PropertyGroup>
 

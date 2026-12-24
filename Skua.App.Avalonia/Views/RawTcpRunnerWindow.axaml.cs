@@ -1,13 +1,14 @@
 // © 2026 Wstratos & Nguyen Gia Bao. All rights reserved.
 
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using MacSkua.PacketPoC.Protocol;
-using MacSkua.PacketPoC.Skills;
-using MacSkua.PacketPoC.Ultra;
+using Material.Icons;
+using Skua.App.Avalonia.Models;
 using Skua.Core.Interfaces;
 using Skua.Core.Models;
 using System;
@@ -26,15 +27,13 @@ using System.Threading.Tasks;
 namespace Skua.App.Avalonia.Views;
 
 /// <summary>
-/// SKADI Assistant: runs up to 7 full Skua.Core bot accounts over headless Raw TCP (--mac-tab --raw-tcp)
-/// with ZERO Flash/Ruffle/GPU — 100% real Roslyn C# script parity with Launcher tabs.
+/// SKADI Assistant v2.0.0: runs up to 7 full Skua.Core accounts over headless Raw TCP (--mac-tab --raw-tcp)
+/// with 0% GPU, Single-Owner State Machine (Bot .cs vs Assistant), and inline Follow/Leech controls.
 /// </summary>
 public partial class RawTcpRunnerWindow : Window
 {
     public const int MaxSquadSlots = 7;
     private const string NoneOption = "(None)";
-    private const string KeepCurrentClass = "(Keep current)";
-    private const string DefaultSkillsOption = "(Default 1-2-3-4-5)";
 
     private sealed record ServerChoice(string Name, string Display)
     {
@@ -60,6 +59,7 @@ public partial class RawTcpRunnerWindow : Window
 
     private readonly Func<IReadOnlyList<string>>? _openLeadersProvider;
     private readonly Func<string, string?>? _leaderMapProvider;
+    private readonly SkadiSettings _settings;
     private readonly ObservableCollection<RawTcpSlotItem> _slots = new();
     private readonly StringBuilder _allLogBuffer = new();
     private readonly string _logDir;
@@ -70,12 +70,16 @@ public partial class RawTcpRunnerWindow : Window
     private string? _loadedBotPath;
     private RawTcpSlotItem? _selectedSlot;
     private bool _configExpanded = true;
+    private bool _seeMoreExpanded;
     private bool _logDirty;
     private bool _sameRoomEnabled;
     private int _sameRoomNumber;
+    private bool _initializing = true;
     private DispatcherTimer? _logFlushTimer;
 
     public bool HasConfiguredSlots => _slots.Count > 0;
+    public SkadiMode ActiveMode => _settings.Mode;
+    public string? LoadedBotPath => _loadedBotPath;
 
     public RawTcpRunnerWindow() : this(null, null)
     {
@@ -87,6 +91,7 @@ public partial class RawTcpRunnerWindow : Window
     {
         _openLeadersProvider = openLeadersProvider;
         _leaderMapProvider = leaderMapProvider;
+        _settings = SkadiSettings.Load();
 
         InitializeComponent();
 
@@ -111,11 +116,30 @@ public partial class RawTcpRunnerWindow : Window
         RosterListBox.ItemsSource = _slots;
         _slots.CollectionChanged += (_, _) => UpdateSquadCounters();
 
-        PopulateServers(FallbackServerNames.Select(n => new ServerChoice(n, n)).ToList(), "Twilly");
+        PopulateServers(
+            FallbackServerNames.Select(n => new ServerChoice(n, n)).ToList(),
+            string.IsNullOrWhiteSpace(_settings.Server) ? "Twilly" : _settings.Server);
+        ParkModeCombo.ItemsSource = Enum.GetValues<SkadiParkMode>();
+        HealThresholdSlider.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == Slider.ValueProperty)
+            {
+                int pct = Math.Clamp((int)Math.Round(HealThresholdSlider.Value), 15, 95);
+                HealThresholdText.Text = $"{pct}%";
+                if (!_initializing && _settings.Maid.SmartHealThresholdPercent != pct)
+                {
+                    _settings.Maid.SmartHealThresholdPercent = pct;
+                    _settings.Save();
+                    _ = PushConfigToAllOnlineSlotsAsync();
+                }
+            }
+        };
+        LoadInlineSettingsFromModel();
         LoadSavedAccounts();
-        LoadClassesDropdown();
-        LoadSkillsDropdown();
         RefreshLeaders();
+        ApplyModeUi(_settings.Mode, pushToBackends: false);
+        ApplyPresetUi(_settings.AssistPreset, pushToBackends: false);
+        _initializing = false;
         UpdateSquadCounters();
 
         Opened += async (_, _) =>
@@ -143,6 +167,7 @@ public partial class RawTcpRunnerWindow : Window
         Closed += (_, _) =>
         {
             _logFlushTimer?.Stop();
+            _settings.Save();
             ShutdownAllBackends();
             try
             {
@@ -154,60 +179,141 @@ public partial class RawTcpRunnerWindow : Window
         };
     }
 
-    private void LoadClassesDropdown()
+    // ==================== MODE & PRESET SWITCHING ====================
+
+    private void ModeBot_Click(object? sender, RoutedEventArgs e) => ApplyModeUi(SkadiMode.Bot, pushToBackends: true);
+    private void ModeAssist_Click(object? sender, RoutedEventArgs e) => ApplyModeUi(SkadiMode.Assist, pushToBackends: true);
+
+    private void ApplyModeUi(SkadiMode mode, bool pushToBackends)
     {
-        List<string> classes = new() { KeepCurrentClass };
-        classes.AddRange(CommonClassNames);
-        string current = GetSelectedClassName() ?? KeepCurrentClass;
-        ClassCombo.ItemsSource = classes;
-        int idx = classes.FindIndex(c => string.Equals(c, current, StringComparison.OrdinalIgnoreCase));
-        ClassCombo.SelectedIndex = idx >= 0 ? idx : 0;
+        _settings.Mode = mode;
+        bool isBot = mode == SkadiMode.Bot;
+
+        ModeBotButton.Classes.Set("active", isBot);
+        ModeAssistButton.Classes.Set("active", !isBot);
+        BotConfigPanel.IsVisible = isBot;
+        AssistConfigPanel.IsVisible = !isBot;
+
+        if (!_initializing)
+            _settings.Save();
+
+        if (pushToBackends)
+            _ = PushConfigToAllOnlineSlotsAsync();
+
+        UpdateSquadCounters();
     }
 
-    private void LoadSkillsDropdown()
+    private void Preset_Click(object? sender, RoutedEventArgs e)
     {
-        List<string> items = new() { DefaultSkillsOption };
-        foreach (SkillPreset preset in AdvancedSkillCatalog.LoadAll())
-            items.Add(preset.Key);
-        SkillCombo.ItemsSource = items;
-        SkillCombo.SelectedIndex = 0;
-    }
-
-    private string? GetSelectedClassName()
-    {
-        string raw = (!string.IsNullOrWhiteSpace(ClassCombo?.Text) ? ClassCombo.Text : ClassCombo?.SelectedItem as string ?? string.Empty).Trim();
-        if (string.IsNullOrWhiteSpace(raw) || raw.Equals(KeepCurrentClass, StringComparison.OrdinalIgnoreCase))
-            return null;
-        return raw;
-    }
-
-    private async void EquipClassNow_Click(object? sender, RoutedEventArgs e)
-    {
-        string? cls = GetSelectedClassName();
-        if (string.IsNullOrWhiteSpace(cls))
+        if ((sender as Button)?.Tag is string tag &&
+            Enum.TryParse<SkadiAssistPreset>(tag, ignoreCase: true, out var preset))
         {
-            AppendGlobalLog("[Class] Select or type a class name first.");
+            ApplyPresetUi(preset, pushToBackends: true);
+        }
+    }
+
+    private void ApplyPresetUi(SkadiAssistPreset preset, bool pushToBackends)
+    {
+        _settings.AssistPreset = preset;
+        PresetFollowButton.Classes.Set("active", preset == SkadiAssistPreset.Follow);
+        PresetLeechButton.Classes.Set("active", preset == SkadiAssistPreset.Leech);
+
+        if (!_initializing)
+            _settings.Save();
+
+        if (pushToBackends)
+            _ = PushConfigToAllOnlineSlotsAsync();
+
+        UpdateSquadCounters();
+    }
+
+    private void SeeMore_Click(object? sender, RoutedEventArgs e)
+    {
+        _seeMoreExpanded = !_seeMoreExpanded;
+        InlineOptionsDrawer.IsVisible = _seeMoreExpanded;
+        SeeMoreArrow.Text = _seeMoreExpanded ? "▴" : "▾";
+        SeeMoreText.Text = _seeMoreExpanded ? "See less" : "See more";
+    }
+
+    private void LoadInlineSettingsFromModel()
+    {
+        CopyWalkCheck.IsChecked = _settings.Follow.CopyWalk;
+        PassiveAttackCheck.IsChecked = _settings.Follow.PassiveAttack;
+        AlwaysGotoCheck.IsChecked = _settings.Follow.AlwaysGoto;
+        ParkModeCombo.SelectedItem = _settings.Follow.ParkMode;
+        AutoReloginCheck.IsChecked = _settings.Follow.AutoRelogin;
+
+        AntiCounterCheck.IsChecked = _settings.Maid.AntiCounter;
+        SmartHealCheck.IsChecked = _settings.Maid.SmartHeal;
+        int hp = Math.Clamp(_settings.Maid.SmartHealThresholdPercent, 15, 95);
+        HealThresholdSlider.Value = hp;
+        HealThresholdText.Text = $"{hp}%";
+        LeaderChatCheck.IsChecked = _settings.Maid.LeaderChatCommands;
+        AutoClassCboCheck.IsChecked = _settings.Maid.AutoClassFromCbo;
+
+        QuestSyncCheck.IsChecked = _settings.LootQuest.QuestSync;
+        WhitelistCheck.IsChecked = _settings.LootQuest.EnableDropWhitelist;
+        WhitelistBox.Text = _settings.LootQuest.DropWhitelistCsv;
+        BlacklistCheck.IsChecked = _settings.LootQuest.EnableDropBlacklist;
+        BlacklistBox.Text = _settings.LootQuest.DropBlacklistCsv;
+    }
+
+    private void InlineSetting_Changed(object? sender, RoutedEventArgs e) => SaveAndPushInlineSettings();
+    private void ParkModeCombo_SelectionChanged(object? sender, SelectionChangedEventArgs e) => SaveAndPushInlineSettings();
+    private void InlineText_LostFocus(object? sender, RoutedEventArgs e) => SaveAndPushInlineSettings();
+
+    private void SaveAndPushInlineSettings()
+    {
+        if (_initializing)
             return;
-        }
 
-        IEnumerable<RawTcpSlotItem> targets = _selectedSlot is { BackendConnected: true }
-            ? [_selectedSlot]
-            : _slots.Where(s => s.BackendConnected);
+        _settings.Follow.CopyWalk = CopyWalkCheck.IsChecked == true;
+        _settings.Follow.PassiveAttack = PassiveAttackCheck.IsChecked == true;
+        _settings.Follow.AlwaysGoto = AlwaysGotoCheck.IsChecked == true;
+        if (ParkModeCombo.SelectedItem is SkadiParkMode park)
+            _settings.Follow.ParkMode = park;
+        _settings.Follow.AutoRelogin = AutoReloginCheck.IsChecked == true;
 
-        foreach (RawTcpSlotItem slot in targets)
-        {
-            await SendBackendCommandAsync(slot.BackendPort, new { cmd = "rawTcpEquipClass", className = cls });
-            LogForSlot(slot, $"[Class] Equipping '{cls}'...");
-        }
+        _settings.Maid.AntiCounter = AntiCounterCheck.IsChecked == true;
+        _settings.Maid.SmartHeal = SmartHealCheck.IsChecked == true;
+        _settings.Maid.SmartHealThresholdPercent = Math.Clamp((int)Math.Round(HealThresholdSlider.Value), 15, 95);
+        _settings.Maid.LeaderChatCommands = LeaderChatCheck.IsChecked == true;
+        _settings.Maid.AutoClassFromCbo = AutoClassCboCheck.IsChecked == true;
+
+        _settings.LootQuest.QuestSync = QuestSyncCheck.IsChecked == true;
+        _settings.LootQuest.EnableDropWhitelist = WhitelistCheck.IsChecked == true;
+        _settings.LootQuest.DropWhitelistCsv = (WhitelistBox.Text ?? string.Empty).Trim();
+        _settings.LootQuest.EnableDropBlacklist = BlacklistCheck.IsChecked == true;
+        _settings.LootQuest.DropBlacklistCsv = (BlacklistBox.Text ?? string.Empty).Trim();
+
+        _settings.Save();
+        _ = PushConfigToAllOnlineSlotsAsync();
     }
+
+    private void ToggleConfig_Click(object? sender, RoutedEventArgs e)
+    {
+        _configExpanded = !_configExpanded;
+        ConfigDrawer.IsVisible = _configExpanded;
+        ToggleConfigIcon.Kind = _configExpanded ? MaterialIconKind.ChevronUp : MaterialIconKind.ChevronDown;
+    }
+
+    private void ToggleManual_Click(object? sender, RoutedEventArgs e)
+    {
+        ManualAccountRow.IsVisible = !ManualAccountRow.IsVisible;
+    }
+
+    // ==================== LEADERS, SERVERS & ACCOUNTS ====================
 
     private void RefreshLeaders_Click(object? sender, RoutedEventArgs e) => RefreshLeaders();
 
     public void RefreshLeaders()
     {
-        string current = GetFollowTarget();
-        List<string> leaders = new() { NoneOption };
+        LoadSavedAccounts();
+        string current = !string.IsNullOrWhiteSpace(GetFollowTarget())
+            ? GetFollowTarget()
+            : _settings.Leader;
 
+        List<string> leaders = new() { NoneOption };
         if (_openLeadersProvider is not null)
         {
             foreach (string name in _openLeadersProvider())
@@ -230,6 +336,8 @@ public partial class RawTcpRunnerWindow : Window
             }
         }
 
+        bool prevInit = _initializing;
+        _initializing = true;
         FollowCombo.ItemsSource = leaders;
         if (!string.IsNullOrWhiteSpace(current))
         {
@@ -241,7 +349,7 @@ public partial class RawTcpRunnerWindow : Window
         {
             FollowCombo.SelectedIndex = 0;
         }
-
+        _initializing = prevInit;
         UpdateSquadCounters();
     }
 
@@ -253,15 +361,30 @@ public partial class RawTcpRunnerWindow : Window
         return raw;
     }
 
-    private void ToggleConfig_Click(object? sender, RoutedEventArgs e)
+    private void FollowCombo_SelectionChanged(object? sender, SelectionChangedEventArgs e) => CommitLeaderChange();
+    private void FollowCombo_LostFocus(object? sender, RoutedEventArgs e) => CommitLeaderChange();
+
+    private void CommitLeaderChange()
     {
-        _configExpanded = !_configExpanded;
-        ConfigDrawer.IsVisible = _configExpanded;
+        if (_initializing)
+            return;
+        string leader = GetFollowTarget();
+        if (!string.Equals(_settings.Leader, leader, StringComparison.OrdinalIgnoreCase))
+        {
+            _settings.Leader = leader;
+            _settings.Save();
+            _ = PushConfigToAllOnlineSlotsAsync();
+            UpdateSquadCounters();
+        }
     }
 
-    private void ToggleManual_Click(object? sender, RoutedEventArgs e)
+    private void ServerCombo_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        ManualAccountRow.IsVisible = !ManualAccountRow.IsVisible;
+        if (_initializing)
+            return;
+        _settings.Server = GetSelectedServerName();
+        _settings.Save();
+        UpdateSquadCounters();
     }
 
     private async void RefreshServers_Click(object? sender, RoutedEventArgs e) => await RefreshServersAsync();
@@ -298,16 +421,36 @@ public partial class RawTcpRunnerWindow : Window
 
     private void PopulateServers(List<ServerChoice> choices, string preferredName)
     {
+        bool prevInit = _initializing;
+        _initializing = true;
         ServerCombo.ItemsSource = choices;
         int idx = choices.FindIndex(c => string.Equals(c.Name, preferredName, StringComparison.OrdinalIgnoreCase));
         ServerCombo.SelectedIndex = idx >= 0 ? idx : 0;
+        _initializing = prevInit;
     }
 
     private string GetSelectedServerName()
     {
         if (ServerCombo?.SelectedItem is ServerChoice choice)
             return choice.Name;
-        return "Twilly";
+        return string.IsNullOrWhiteSpace(_settings.Server) ? "Twilly" : _settings.Server;
+    }
+
+    private HashSet<string> GetOnlineLauncherAccounts()
+    {
+        HashSet<string> online = new(StringComparer.OrdinalIgnoreCase);
+        if (_openLeadersProvider is not null)
+        {
+            foreach (string name in _openLeadersProvider())
+            {
+                if (!string.IsNullOrWhiteSpace(name) &&
+                    !name.Equals("Account", StringComparison.OrdinalIgnoreCase))
+                {
+                    online.Add(name.Trim());
+                }
+            }
+        }
+        return online;
     }
 
     private void LoadSavedAccounts()
@@ -316,6 +459,7 @@ public partial class RawTcpRunnerWindow : Window
         {
             ISettingsService? settings = Ioc.Default.GetService<ISettingsService>();
             Dictionary<string, AccountData>? accounts = settings?.Get<Dictionary<string, AccountData>>("ManagedAccounts");
+            HashSet<string> onlineInLauncher = GetOnlineLauncherAccounts();
 
             string? prevUser = (AccountPickerCombo?.SelectedItem as AccountChoice)?.Username;
             List<AccountChoice> choices = new();
@@ -323,6 +467,13 @@ public partial class RawTcpRunnerWindow : Window
             {
                 foreach (KeyValuePair<string, AccountData> kv in accounts.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
                 {
+                    // Hide accounts currently online in Launcher tabs so they cannot be double-logged by SKADI.
+                    if (onlineInLauncher.Contains(kv.Key) ||
+                        (!string.IsNullOrWhiteSpace(kv.Value.DisplayName) && onlineInLauncher.Contains(kv.Value.DisplayName.Trim())))
+                    {
+                        continue;
+                    }
+
                     string label = string.IsNullOrWhiteSpace(kv.Value.DisplayName)
                         ? kv.Key
                         : $"{kv.Value.DisplayName} ({kv.Key})";
@@ -337,6 +488,10 @@ public partial class RawTcpRunnerWindow : Window
                     ? choices.FindIndex(c => c.Username.Equals(prevUser, StringComparison.OrdinalIgnoreCase))
                     : 0;
                 AccountPickerCombo.SelectedIndex = idx >= 0 ? idx : 0;
+            }
+            else
+            {
+                AccountPickerCombo.SelectedIndex = -1;
             }
         }
         catch (Exception ex)
@@ -381,27 +536,152 @@ public partial class RawTcpRunnerWindow : Window
             return false;
         }
 
+        HashSet<string> onlineInLauncher = GetOnlineLauncherAccounts();
+        if (onlineInLauncher.Contains(username) ||
+            (!string.IsNullOrWhiteSpace(displayName) && onlineInLauncher.Contains(displayName)))
+        {
+            AppendGlobalLog($"[SKADI] '{username}' is currently online in Launcher — cannot add to SKADI.");
+            return false;
+        }
+
+        SkadiSlotOverride ov = _settings.GetOrCreateSlotOverride(username);
         _slots.Add(new RawTcpSlotItem
         {
             Username = username,
             Password = password,
-            DisplayName = displayName
+            DisplayName = displayName,
+            SlotRole = ov.Role,
+            CustomClass = ov.CustomClass
         });
         UpdateSquadCounters();
         return true;
     }
 
-    private void RemoveSlot_Click(object? sender, RoutedEventArgs e)
+    private void RemoveSlot(RawTcpSlotItem slot)
     {
-        if ((sender as Button)?.Tag is not RawTcpSlotItem slot)
-            return;
-
         KillSlotBackend(slot);
         if (_selectedSlot == slot)
             _selectedSlot = null;
         _slots.Remove(slot);
         RefreshLogView();
         UpdateSquadCounters();
+    }
+
+    // ==================== PER-SLOT ••• & RIGHT-CLICK CONTEXT MENU ====================
+
+    private void SlotMenu_Click(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control anchor && anchor.Tag is RawTcpSlotItem slot)
+            ShowSlotContextMenu(anchor, slot);
+    }
+
+    private void SlotRow_PointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (e.GetCurrentPoint(this).Properties.IsRightButtonPressed &&
+            sender is Control anchor && anchor.Tag is RawTcpSlotItem slot)
+        {
+            e.Handled = true;
+            ShowSlotContextMenu(anchor, slot);
+        }
+    }
+
+    private void ShowSlotContextMenu(Control anchor, RawTcpSlotItem slot)
+    {
+        MenuFlyout flyout = new();
+
+        // 1. Role submenu
+        MenuItem roleMenu = new() { Header = $"Role ({slot.SlotRole})" };
+        foreach (SkadiSlotRole role in Enum.GetValues<SkadiSlotRole>())
+        {
+            SkadiSlotRole selectedRole = role;
+            MenuItem roleItem = new()
+            {
+                Header = selectedRole == slot.SlotRole ? $"● {selectedRole}" : $"  {selectedRole}"
+            };
+            roleItem.Click += async (_, _) =>
+            {
+                slot.SlotRole = selectedRole;
+                _settings.GetOrCreateSlotOverride(slot.Username).Role = selectedRole;
+                _settings.Save();
+                if (slot.BackendConnected)
+                    await PushConfigToSlotAsync(slot);
+                LogForSlot(slot, $"[SKADI] Role set to {selectedRole}.");
+            };
+            roleMenu.Items.Add(roleItem);
+        }
+        flyout.Items.Add(roleMenu);
+
+        // 2. Equip Class submenu
+        MenuItem classMenu = new()
+        {
+            Header = string.IsNullOrWhiteSpace(slot.CustomClass)
+                ? "Equip Class"
+                : $"Equip Class ({slot.CustomClass})"
+        };
+        MenuItem keepClassItem = new() { Header = "(Keep current)" };
+        keepClassItem.Click += async (_, _) =>
+        {
+            slot.CustomClass = string.Empty;
+            _settings.GetOrCreateSlotOverride(slot.Username).CustomClass = string.Empty;
+            _settings.Save();
+            if (slot.BackendConnected)
+                await PushConfigToSlotAsync(slot);
+        };
+        classMenu.Items.Add(keepClassItem);
+        classMenu.Items.Add(new Separator());
+        foreach (string cls in CommonClassNames)
+        {
+            string className = cls;
+            MenuItem clsItem = new() { Header = className };
+            clsItem.Click += async (_, _) =>
+            {
+                slot.CustomClass = className;
+                _settings.GetOrCreateSlotOverride(slot.Username).CustomClass = className;
+                _settings.Save();
+                if (slot.BackendConnected && slot.BackendPort > 0)
+                {
+                    await SendBackendCommandAsync(slot.BackendPort, new { cmd = "rawTcpEquipClass", className });
+                    await PushConfigToSlotAsync(slot);
+                    LogForSlot(slot, $"[Class] Equipping '{className}'...");
+                }
+            };
+            classMenu.Items.Add(clsItem);
+        }
+        flyout.Items.Add(classMenu);
+
+        // 3. Goto Leader
+        MenuItem gotoItem = new() { Header = "Goto Leader now", IsEnabled = slot.BackendConnected };
+        gotoItem.Click += async (_, _) =>
+        {
+            string leader = GetFollowTarget();
+            if (string.IsNullOrWhiteSpace(leader))
+            {
+                AppendGlobalLog("[Follow] Select a Leader in Assist mode first.");
+                return;
+            }
+            LogForSlot(slot, $"[Follow] /goto {leader}");
+            await SendBackendCommandAsync(slot.BackendPort, new { cmd = "rawTcpGoto", player = leader });
+        };
+        flyout.Items.Add(gotoItem);
+
+        // 4. View slot log
+        MenuItem logItem = new() { Header = "View slot log" };
+        logItem.Click += (_, _) =>
+        {
+            RosterListBox.SelectedItem = slot;
+            _selectedSlot = slot;
+            RefreshLogView();
+        };
+        flyout.Items.Add(logItem);
+
+        flyout.Items.Add(new Separator());
+
+        // 5. Remove
+        MenuItem removeItem = new() { Header = "Remove from squad" };
+        removeItem.Click += (_, _) => RemoveSlot(slot);
+        flyout.Items.Add(removeItem);
+
+        flyout.ShowAt(anchor, showAtPointer: true);
     }
 
     private void ToggleSlotRun_Click(object? sender, RoutedEventArgs e)
@@ -412,7 +692,7 @@ public partial class RawTcpRunnerWindow : Window
         if (slot.IsRunning)
             KillSlotBackend(slot);
         else
-            _ = StartSlotAsync(slot, autoStartScript: !string.IsNullOrWhiteSpace(_loadedBotPath));
+            _ = StartSlotAsync(slot, autoStartScript: _settings.Mode == SkadiMode.Bot && !string.IsNullOrWhiteSpace(_loadedBotPath));
     }
 
     // ==================== HOST ORCHESTRATION (Load All / Start All / Stop All / Same Room) ====================
@@ -422,7 +702,11 @@ public partial class RawTcpRunnerWindow : Window
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
             return;
 
-        Dispatcher.UIThread.Post(() => ApplyLoadedBotPath(path, fromHost: true));
+        Dispatcher.UIThread.Post(() =>
+        {
+            ApplyModeUi(SkadiMode.Bot, pushToBackends: true);
+            ApplyLoadedBotPath(path, fromHost: true);
+        });
     }
 
     public void SetSameRoomFromHost(bool enabled, int roomNumber)
@@ -433,27 +717,44 @@ public partial class RawTcpRunnerWindow : Window
             _ = SendBackendCommandAsync(slot.BackendPort, new { cmd = "setSameRoom", enabled, roomNumber });
     }
 
-    public async Task StartAllFromHostAsync()
+    public async Task StartAllFromHostAsync(bool calledFromLauncherHost = false)
     {
         if (_slots.Count == 0)
             return;
 
+        // If running pure SKADI (no Launcher tab coordinating) in Bot (.cs) mode, ensure script options (.cfg) exist once.
+        if (!calledFromLauncherHost && _settings.Mode == SkadiMode.Bot &&
+            !string.IsNullOrWhiteSpace(_loadedBotPath) && File.Exists(_loadedBotPath))
+        {
+            await EnsureSharedScriptOptionsAsync(_loadedBotPath, forceDialog: false);
+        }
+
         _configExpanded = false;
         ConfigDrawer.IsVisible = false;
+        ToggleConfigIcon.Kind = MaterialIconKind.ChevronDown;
 
+        bool shouldAutoStartBot = _settings.Mode == SkadiMode.Bot && !string.IsNullOrWhiteSpace(_loadedBotPath);
         List<RawTcpSlotItem> list = _slots.ToList();
         for (int i = 0; i < list.Count; i++)
         {
             RawTcpSlotItem slot = list[i];
             if (!slot.IsRunning)
             {
-                _ = StartSlotAsync(slot, autoStartScript: !string.IsNullOrWhiteSpace(_loadedBotPath));
+                _ = StartSlotAsync(slot, autoStartScript: shouldAutoStartBot);
                 if (i < list.Count - 1)
                     await Task.Delay(700);
             }
-            else if (slot.BackendConnected && !string.IsNullOrWhiteSpace(_loadedBotPath))
+            else if (slot.BackendConnected)
             {
-                _ = LoadAndStartScriptOnSlotAsync(slot, _loadedBotPath);
+                if (shouldAutoStartBot && !string.IsNullOrWhiteSpace(_loadedBotPath))
+                {
+                    await SendBackendCommandAsync(slot.BackendPort, new { cmd = "skadiSetMode", mode = "Bot" });
+                    _ = LoadAndStartScriptOnSlotAsync(slot, _loadedBotPath);
+                }
+                else
+                {
+                    await PushConfigToSlotAsync(slot);
+                }
                 if (i < list.Count - 1)
                     await Task.Delay(500);
             }
@@ -469,14 +770,22 @@ public partial class RawTcpRunnerWindow : Window
                 if (slot.BackendPort > 0 && slot.BackendConnected)
                 {
                     _ = SendBackendCommandAsync(slot.BackendPort, new { cmd = "stopScript" });
-                    LogForSlot(slot, "[SKADI] Script stopped (TCP stays online).");
+                    if (_settings.Mode == SkadiMode.Assist)
+                        _ = SendBackendCommandAsync(slot.BackendPort, new { cmd = "skadiPauseAssist" });
+                    LogForSlot(slot, "[SKADI] Stopped (TCP stays online).");
                 }
             }
         });
     }
 
-    private async void StartAll_Click(object? sender, RoutedEventArgs e)
+    private async void PrimaryRun_Click(object? sender, RoutedEventArgs e)
     {
+        if (_slots.Any(s => s.IsRunning))
+        {
+            ShutdownAllBackends();
+            return;
+        }
+
         if (_slots.Count == 0)
         {
             if (AccountPickerCombo.SelectedItem is AccountChoice choice)
@@ -485,10 +794,8 @@ public partial class RawTcpRunnerWindow : Window
                 return;
         }
 
-        await StartAllFromHostAsync();
+        await StartAllFromHostAsync(calledFromLauncherHost: false);
     }
-
-    private void StopAll_Click(object? sender, RoutedEventArgs e) => ShutdownAllBackends();
 
     private void ShutdownAllBackends()
     {
@@ -504,7 +811,7 @@ public partial class RawTcpRunnerWindow : Window
             int port = slot.BackendPort;
             _ = Task.Run(async () =>
             {
-                try { await SendBackendCommandAsync(port, new { cmd = "quit" }, timeoutMs: 800); } catch { }
+                try { await SendBackendCommandAsync(port, new { cmd = "shutdown" }, timeoutMs: 800); } catch { }
             });
         }
         try
@@ -518,26 +825,45 @@ public partial class RawTcpRunnerWindow : Window
         slot.BackendPort = 0;
         slot.BackendConnected = false;
         slot.ScriptRunning = false;
+        slot.AssistActive = false;
         slot.IsRunning = false;
         slot.SetState("idle", "Stopped");
         UpdateSquadCounters();
     }
 
-    private async void FollowNow_Click(object? sender, RoutedEventArgs e)
-    {
-        string leader = GetFollowTarget();
-        if (string.IsNullOrWhiteSpace(leader))
-        {
-            AppendGlobalLog("[Follow] No Follow target selected.");
-            return;
-        }
+    // ==================== BACKEND LIFECYCLE & IPC ====================
 
-        foreach (RawTcpSlotItem slot in _slots.Where(s => s.BackendConnected && s.BackendPort > 0))
+    private SkadiAssistConfigPayload BuildSlotPayload(RawTcpSlotItem slot)
+    {
+        SkadiSlotOverride ov = _settings.GetOrCreateSlotOverride(slot.Username);
+        return new SkadiAssistConfigPayload
         {
-            LogForSlot(slot, $"[Follow] /goto {leader}");
-            await SendBackendCommandAsync(slot.BackendPort, new { cmd = "rawTcpGoto", player = leader });
-            await Task.Delay(250);
-        }
+            Mode = _settings.Mode,
+            Server = GetSelectedServerName(),
+            Leader = GetFollowTarget(),
+            Preset = _settings.AssistPreset,
+            SlotRole = slot.SlotRole,
+            CustomClass = !string.IsNullOrWhiteSpace(slot.CustomClass) ? slot.CustomClass : ov.CustomClass,
+            CustomSkillPreset = ov.CustomSkillPreset,
+            Follow = _settings.Follow,
+            Maid = _settings.Maid,
+            LootQuest = _settings.LootQuest
+        };
+    }
+
+    private async Task PushConfigToSlotAsync(RawTcpSlotItem slot)
+    {
+        if (slot.BackendPort <= 0 || !slot.BackendConnected)
+            return;
+
+        SkadiAssistConfigPayload payload = BuildSlotPayload(slot);
+        await SendBackendCommandAsync(slot.BackendPort, new { cmd = "skadiUpdateAssistConfig", config = payload });
+    }
+
+    private async Task PushConfigToAllOnlineSlotsAsync()
+    {
+        foreach (RawTcpSlotItem slot in _slots.Where(s => s.BackendConnected && s.BackendPort > 0).ToArray())
+            await PushConfigToSlotAsync(slot);
     }
 
     private async Task StartSlotAsync(RawTcpSlotItem slot, bool autoStartScript)
@@ -545,8 +871,17 @@ public partial class RawTcpRunnerWindow : Window
         if (slot.IsRunning)
             return;
 
+        HashSet<string> onlineInLauncher = GetOnlineLauncherAccounts();
+        if (onlineInLauncher.Contains(slot.Username) ||
+            (!string.IsNullOrWhiteSpace(slot.DisplayName) && onlineInLauncher.Contains(slot.DisplayName)))
+        {
+            LogForSlot(slot, "[SKADI] Blocked: account is currently online in Launcher.");
+            slot.SetState("error", "In Launcher");
+            return;
+        }
+
         string server = GetSelectedServerName();
-        string? classToEquip = GetSelectedClassName();
+        string? classToEquip = !string.IsNullOrWhiteSpace(slot.CustomClass) ? slot.CustomClass : null;
         int port = AllocateFreePort();
 
         slot.RunCts = new CancellationTokenSource();
@@ -579,7 +914,6 @@ public partial class RawTcpRunnerWindow : Window
             slot.BackendProcess = proc;
             LogForSlot(slot, $"Starting SKADI Raw TCP engine (PID={proc.Id}, full Skua.Core, 0% GPU) on {server}...");
 
-            // Wait for backend TCP command port to accept connections
             bool ready = false;
             DateTimeOffset readyDeadline = DateTimeOffset.UtcNow.AddSeconds(15);
             while (!ct.IsCancellationRequested && !proc.HasExited && DateTimeOffset.UtcNow < readyDeadline)
@@ -601,11 +935,8 @@ public partial class RawTcpRunnerWindow : Window
             }
 
             if (_sameRoomEnabled && _sameRoomNumber > 0)
-            {
                 await SendBackendCommandAsync(port, new { cmd = "setSameRoom", enabled = true, roomNumber = _sameRoomNumber });
-            }
 
-            // Connect to AQW over Raw TCP
             slot.SetState("connecting", "Logging in");
             string? connResp = await SendBackendCommandAsync(port, new
             {
@@ -639,10 +970,15 @@ public partial class RawTcpRunnerWindow : Window
             if (!string.IsNullOrWhiteSpace(classToEquip))
                 await SendBackendCommandAsync(port, new { cmd = "rawTcpEquipClass", className = classToEquip });
 
-            if (autoStartScript && !string.IsNullOrWhiteSpace(_loadedBotPath) && File.Exists(_loadedBotPath))
-                await LoadAndStartScriptOnSlotAsync(slot, _loadedBotPath);
+            // Sync Single-Owner mode & config to backend
+            await PushConfigToSlotAsync(slot);
 
-            // Low-overhead status & log polling loop (1.5s interval)
+            if (autoStartScript && _settings.Mode == SkadiMode.Bot &&
+                !string.IsNullOrWhiteSpace(_loadedBotPath) && File.Exists(_loadedBotPath))
+            {
+                await LoadAndStartScriptOnSlotAsync(slot, _loadedBotPath);
+            }
+
             while (!ct.IsCancellationRequested && !proc.HasExited && slot.BackendPort == port)
             {
                 await PollSlotStatusAndLogsAsync(slot, port);
@@ -664,6 +1000,32 @@ public partial class RawTcpRunnerWindow : Window
         }
     }
 
+    private static bool IsBackendCommandOk(string? respJson, out string? error)
+    {
+        error = null;
+        if (string.IsNullOrWhiteSpace(respJson))
+        {
+            error = "no response from backend";
+            return false;
+        }
+        try
+        {
+            using JsonDocument doc = JsonDocument.Parse(respJson);
+            JsonElement root = doc.RootElement;
+            if (root.TryGetProperty("ok", out var okEl) && okEl.ValueKind == JsonValueKind.True)
+                return true;
+            if (root.TryGetProperty("error", out var errEl))
+                error = errEl.GetString();
+            error ??= "command rejected";
+            return false;
+        }
+        catch
+        {
+            error = "invalid backend response";
+            return false;
+        }
+    }
+
     private async Task LoadAndStartScriptOnSlotAsync(RawTcpSlotItem slot, string scriptPath)
     {
         if (slot.BackendPort <= 0 || !slot.BackendConnected)
@@ -672,9 +1034,21 @@ public partial class RawTcpRunnerWindow : Window
         if (_sameRoomEnabled && _sameRoomNumber > 0)
             await SendBackendCommandAsync(slot.BackendPort, new { cmd = "setSameRoom", enabled = true, roomNumber = _sameRoomNumber });
 
-        await SendBackendCommandAsync(slot.BackendPort, new { cmd = "loadScript", path = scriptPath }, timeoutMs: 10_000);
+        string? loadResp = await SendBackendCommandAsync(slot.BackendPort, new { cmd = "loadScript", path = scriptPath }, timeoutMs: 10_000);
+        if (!IsBackendCommandOk(loadResp, out string? loadErr))
+        {
+            LogForSlot(slot, $"[Bot] Failed to load {Path.GetFileName(scriptPath)}: {loadErr}");
+            return;
+        }
+
         await Task.Delay(250);
-        await SendBackendCommandAsync(slot.BackendPort, new { cmd = "startScript" }, timeoutMs: 10_000);
+        string? startResp = await SendBackendCommandAsync(slot.BackendPort, new { cmd = "startScript", silentConfig = true }, timeoutMs: 10_000);
+        if (!IsBackendCommandOk(startResp, out string? startErr))
+        {
+            LogForSlot(slot, $"[Bot] Failed to start {Path.GetFileName(scriptPath)}: {startErr}");
+            return;
+        }
+
         LogForSlot(slot, $"[Bot] Running real Skua script: {Path.GetFileName(scriptPath)}");
     }
 
@@ -692,6 +1066,8 @@ public partial class RawTcpRunnerWindow : Window
                 int hp = r.TryGetProperty("hp", out var h) ? h.GetInt32() : 0;
                 int maxHp = r.TryGetProperty("maxHp", out var mh) ? mh.GetInt32() : 0;
                 bool running = r.TryGetProperty("scriptRunning", out var sr) && sr.GetBoolean();
+                bool assistRunning = r.TryGetProperty("assistRunning", out var ar) && ar.GetBoolean();
+                string cls = r.TryGetProperty("className", out var cl) ? (cl.GetString() ?? "") : "";
                 double gcMb = r.TryGetProperty("gcMb", out var gc) ? gc.GetDouble() : 0;
 
                 Dispatcher.UIThread.Post(() =>
@@ -699,8 +1075,16 @@ public partial class RawTcpRunnerWindow : Window
                     slot.MapText = !string.IsNullOrWhiteSpace(fullMap) ? fullMap : (!string.IsNullOrWhiteSpace(map) ? map : "-");
                     slot.HpText = maxHp > 0 ? $"{hp}/{maxHp}" : "-";
                     slot.ScriptRunning = running;
+                    slot.AssistActive = assistRunning;
+                    if (!string.IsNullOrWhiteSpace(cls))
+                        slot.ActiveClassName = cls;
                     slot.GcMb = gcMb;
-                    slot.SetState("online", running ? "Running Bot" : "Online (TCP)");
+                    if (running)
+                        slot.SetState("online", "Running Bot");
+                    else if (assistRunning)
+                        slot.SetState("assist", "Assist");
+                    else
+                        slot.SetState("online", "Online (TCP)");
 
                     double totalGc = _slots.Where(s => s.IsRunning).Sum(s => s.GcMb);
                     HostTelemetryText.Text = $"TCP · {totalGc:F0} MB";
@@ -737,6 +1121,8 @@ public partial class RawTcpRunnerWindow : Window
             catch { }
         }
     }
+
+    // ==================== BOT LOADER & SHARED SCRIPT OPTIONS ====================
 
     private async void LoadBot_Click(object? sender, RoutedEventArgs e)
     {
@@ -778,6 +1164,7 @@ public partial class RawTcpRunnerWindow : Window
         _loadedBotPath = path;
         LoadedBotText.Text = Path.GetFileName(path);
         ClearBotButton.IsVisible = true;
+        ScriptOptionsButton.IsEnabled = true;
         string src = fromHost ? "Host Load All" : "SKADI";
         AppendGlobalLog($"[Bot:{src}] Loaded {Path.GetFileName(path)} (Real Skua C# engine)");
         foreach (RawTcpSlotItem slot in _slots.Where(s => s.BackendConnected && s.BackendPort > 0))
@@ -788,10 +1175,56 @@ public partial class RawTcpRunnerWindow : Window
     private void ClearBot_Click(object? sender, RoutedEventArgs e)
     {
         _loadedBotPath = null;
-        LoadedBotText.Text = "Follow & Assist";
+        LoadedBotText.Text = "No script loaded";
         ClearBotButton.IsVisible = false;
+        ScriptOptionsButton.IsEnabled = false;
         UpdateSquadCounters();
     }
+
+    private async void ScriptOptions_Click(object? sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(_loadedBotPath) || !File.Exists(_loadedBotPath))
+            return;
+
+        await EnsureSharedScriptOptionsAsync(_loadedBotPath, forceDialog: true);
+    }
+
+    private async Task EnsureSharedScriptOptionsAsync(string scriptPath, bool forceDialog)
+    {
+        try
+        {
+            IScriptManager? scriptManager = Ioc.Default.GetService<IScriptManager>();
+            if (scriptManager is null)
+                return;
+
+            object? compiled = await Task.Run(() => scriptManager.Compile(File.ReadAllText(scriptPath)));
+            if (compiled is null)
+                return;
+
+            scriptManager.LoadScriptConfig(compiled);
+            var cfg = scriptManager.Config;
+            bool hasOptions = cfg is not null && (cfg.Options.Count > 0 || cfg.MultipleOptions.Count > 0);
+            if (!hasOptions)
+            {
+                if (forceDialog)
+                    AppendGlobalLog($"[Options] {Path.GetFileName(scriptPath)} has no configurable options.");
+                return;
+            }
+
+            if (forceDialog || !File.Exists(cfg!.OptionsFile))
+            {
+                AppendGlobalLog($"[Options] Opening shared options for {Path.GetFileName(scriptPath)}...");
+                await Task.Run(() => cfg!.Configure());
+                AppendGlobalLog($"[Options] Saved shared config -> {Path.GetFileName(cfg!.OptionsFile)}");
+            }
+        }
+        catch (Exception ex)
+        {
+            AppendGlobalLog($"[Options] Error configuring script: {ex.Message}");
+        }
+    }
+
+    // ==================== LOGGING & COUNTERS ====================
 
     private void RosterListBox_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
@@ -862,13 +1295,22 @@ public partial class RawTcpRunnerWindow : Window
     private void UpdateSquadCounters()
     {
         int running = _slots.Count(s => s.IsRunning);
-        SquadCounterText.Text = $"{_slots.Count}/{MaxSquadSlots} · {running} live";
+        SquadCounterText.Text = $"{_slots.Count}/{MaxSquadSlots}";
         AddSlotButton.IsEnabled = _slots.Count < MaxSquadSlots;
+
+        bool anyRunning = running > 0;
+        PrimaryRunText.Text = anyRunning ? "Stop All" : "Start All";
+        PrimaryRunButton.Classes.Set("dock-primary", !anyRunning);
+        PrimaryRunButton.Classes.Set("dock-danger", anyRunning);
+
         string leader = GetFollowTarget();
-        string modeDesc = !string.IsNullOrWhiteSpace(_loadedBotPath)
-            ? $"Bot {Path.GetFileName(_loadedBotPath)}"
-            : (string.IsNullOrWhiteSpace(leader) ? "Standby" : $"Follow {leader}");
-        FooterSummaryText.Text = running > 0
+        string modeDesc = _settings.Mode == SkadiMode.Bot
+            ? (!string.IsNullOrWhiteSpace(_loadedBotPath) ? $"Bot · {Path.GetFileName(_loadedBotPath)}" : "Bot (.cs)")
+            : (string.IsNullOrWhiteSpace(leader)
+                ? $"Assistant ({_settings.AssistPreset})"
+                : $"Assistant ({_settings.AssistPreset}) → {leader}");
+
+        FooterSummaryText.Text = anyRunning
             ? $"{running} active · {modeDesc} · {GetSelectedServerName()}"
             : $"Ready · {modeDesc}";
     }

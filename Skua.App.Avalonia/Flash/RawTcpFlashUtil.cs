@@ -115,6 +115,7 @@ public sealed class RawTcpFlashUtil : IFlashUtil
 
     public event FlashCallHandler? FlashCall;
     public event Action<string>? LogEmitted;
+    public event Action<string>? RawPacketReceived;
 
     public bool IsWorldLoaded => _isLoggedIn && !string.IsNullOrEmpty(_username);
     public bool IsConnected => _isConnected && (_sfs?.IsConnected ?? false);
@@ -417,6 +418,11 @@ public sealed class RawTcpFlashUtil : IFlashUtil
         catch
         {
             // Keep packet stream resilient
+        }
+
+        if (!string.IsNullOrEmpty(packet.Content))
+        {
+            try { RawPacketReceived?.Invoke(packet.Content); } catch { }
         }
 
         // Forward to Skua.Core's ScriptInterface (powers Bot.Events.*, Bot.Wait.*, ScriptCombat, etc.)

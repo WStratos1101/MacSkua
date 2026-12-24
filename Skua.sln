@@ -29,8 +29,6 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Skua.Shared.Avalonia", "Sku
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Skua.Plugin.DailyTracker", "Skua.Plugin.DailyTracker\Skua.Plugin.DailyTracker.csproj", "{1A76EDBB-7B68-4E6B-AADE-AD55EC35369A}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Skua.Plugin.ButlerV5", "Skua.Plugin.ButlerV5\Skua.Plugin.ButlerV5.csproj", "{8B36D254-0AE5-4FD7-94B6-F61CF3E745DF}"
-EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Skua.Plugin.Cosmetics", "Skua.Plugin.Cosmetics\Skua.Plugin.Cosmetics.csproj", "{00D382F3-7F8A-4C87-B4E5-F4821CD79ED8}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Skua.Plugin.Omniscope", "Skua.Plugin.Omniscope\Skua.Plugin.Omniscope.csproj", "{A13D6D72-0E7C-4B8D-A72B-4E89EAF5A611}"
@@ -148,18 +146,6 @@ Global
 		{1A76EDBB-7B68-4E6B-AADE-AD55EC35369A}.Release|x64.Build.0 = Release|Any CPU
 		{1A76EDBB-7B68-4E6B-AADE-AD55EC35369A}.Release|x86.ActiveCfg = Release|Any CPU
 		{1A76EDBB-7B68-4E6B-AADE-AD55EC35369A}.Release|x86.Build.0 = Release|Any CPU
-		{8B36D254-0AE5-4FD7-94B6-F61CF3E745DF}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{8B36D254-0AE5-4FD7-94B6-F61CF3E745DF}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{8B36D254-0AE5-4FD7-94B6-F61CF3E745DF}.Debug|x64.ActiveCfg = Debug|Any CPU
-		{8B36D254-0AE5-4FD7-94B6-F61CF3E745DF}.Debug|x64.Build.0 = Debug|Any CPU
-		{8B36D254-0AE5-4FD7-94B6-F61CF3E745DF}.Debug|x86.ActiveCfg = Debug|Any CPU
-		{8B36D254-0AE5-4FD7-94B6-F61CF3E745DF}.Debug|x86.Build.0 = Debug|Any CPU
-		{8B36D254-0AE5-4FD7-94B6-F61CF3E745DF}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{8B36D254-0AE5-4FD7-94B6-F61CF3E745DF}.Release|Any CPU.Build.0 = Release|Any CPU
-		{8B36D254-0AE5-4FD7-94B6-F61CF3E745DF}.Release|x64.ActiveCfg = Release|Any CPU
-		{8B36D254-0AE5-4FD7-94B6-F61CF3E745DF}.Release|x64.Build.0 = Release|Any CPU
-		{8B36D254-0AE5-4FD7-94B6-F61CF3E745DF}.Release|x86.ActiveCfg = Release|Any CPU
-		{8B36D254-0AE5-4FD7-94B6-F61CF3E745DF}.Release|x86.Build.0 = Release|Any CPU
 		{00D382F3-7F8A-4C87-B4E5-F4821CD79ED8}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{00D382F3-7F8A-4C87-B4E5-F4821CD79ED8}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{00D382F3-7F8A-4C87-B4E5-F4821CD79ED8}.Debug|x64.ActiveCfg = Debug|Any CPU

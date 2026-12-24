@@ -294,6 +294,8 @@ public class ScriptInterface : IScriptInterface, IScriptInterfaceManager, IDispo
         int lastConnChange = 0;
         string lastConnDetail = "";
         bool wasPlaying = false;
+        string lastStatsClassName = string.Empty;
+        int lastStatsClassId = 0;
 
         Stopwatch sw = new();
 
@@ -303,33 +305,48 @@ public class ScriptInterface : IScriptInterface, IScriptInterfaceManager, IDispo
             {
                 sw.Restart();
 
+                bool scriptRunning = Manager.ScriptRunning;
                 bool currentInGame = Flash.IsWorldLoaded && Player.LoggedIn;
                 bool currentPlaying = currentInGame && Player.Alive;
 
                 // Track connected gameplay regardless of whether a script is running.
-                _limit.LimitedRun("gameplayStats", 1000, () =>
+                // Avoid serializing the entire Inventory.Items array on every tick: only resolve
+                // the class ID from inventory when strClassName actually changes.
+                int statsIntervalMs = scriptRunning ? 1000 : 2500;
+                _limit.LimitedRun("gameplayStats", statsIntervalMs, () =>
                 {
                     // Wait for the character data and inventory to finish loading before taking the first
                     // snapshot. Otherwise the initial zero gold value is counted as earned gold on login.
                     if (!currentInGame || !Player.Loaded)
                     {
+                        lastStatsClassName = string.Empty;
+                        lastStatsClassId = 0;
                         Stats.UpdateGameplaySnapshot(0, 0, 0, 0, 0, 0, 0, 0, false);
                         return;
                     }
 
-                    InventoryItem? equippedClass = Inventory.Items?.Find(item => item is { Equipped: true, Category: ItemCategory.Class });
+                    string className = Flash.GetGameObject<string>("world.myAvatar.objData.strClassName") ?? string.Empty;
+                    if (!string.Equals(className, lastStatsClassName, StringComparison.Ordinal))
+                    {
+                        lastStatsClassName = className;
+                        InventoryItem? equippedClass = Inventory.Items?.Find(item => item is { Equipped: true, Category: ItemCategory.Class });
+                        lastStatsClassId = equippedClass?.ID ?? 0;
+                    }
                     // iCurCP is progress within the current class rank; iCPToRank is that rank's point requirement.
                     int currentClassPoints = Flash.GetGameObject<int>("world.myAvatar.objData.iCurCP", 0);
                     int classPointsToRank = Flash.GetGameObject<int>("world.myAvatar.objData.iCPToRank", 0);
                     Stats.UpdateGameplaySnapshot(Player.XP, Player.RequiredXP, Player.Level, Player.Gold,
-                        equippedClass?.ID ?? 0, currentClassPoints, classPointsToRank, Player.CurrentClassRank, true);
+                        lastStatsClassId, currentClassPoints, classPointsToRank, Player.CurrentClassRank, true);
                 });
 
                 if (currentInGame)
                 {
                     _watchdogSessionEstablished = true;
                     wasPlaying = true;
-                    Servers.LastIP = Player.ServerIP ?? Servers.LastIP;
+                    _limit.LimitedRun("serverIp", 10000, () =>
+                    {
+                        Servers.LastIP = Player.ServerIP ?? Servers.LastIP;
+                    });
                     if (Servers.IsIntentionalLogout && !Servers.IsLogoutInProgress)
                         Servers.IsIntentionalLogout = false;
 
@@ -344,19 +361,19 @@ public class ScriptInterface : IScriptInterface, IScriptInterfaceManager, IDispo
                         if (Options.RestPackets && !Player.InCombat)
                             _limit.LimitedRun("rest", 1200, () => Send.Packet("%xt%zm%restRequest%1%%"));
 
-                        _limit.LimitedRun("opts", 250, CheckOptions);
+                        _limit.LimitedRun("opts", scriptRunning ? 250 : 500, CheckOptions);
                     }
                 }
                 else
                 {
                     catching = false;
-                    if (wasPlaying || Manager.ScriptRunning)
+                    if (wasPlaying || scriptRunning)
                     {
                         Messenger.Send<PlayerDisconnectedMessage, int>(new(), (int)MessageChannels.GameEvents);
                         _watchdogSessionEstablished = false;
                     }
 
-                    if ((wasPlaying || Manager.ScriptRunning) && !_waitForLogin && !Servers.IsIntentionalLogout && Options.AutoRelogin && WatchdogEnabled)
+                    if ((wasPlaying || scriptRunning) && !_waitForLogin && !Servers.IsIntentionalLogout && Options.AutoRelogin && WatchdogEnabled)
                     {
                         wasPlaying = false;
                         Log("Unexpected disconnection detected by watchdog. Triggering auto re-login.");
@@ -377,13 +394,14 @@ public class ScriptInterface : IScriptInterface, IScriptInterfaceManager, IDispo
                     }
                 });
 
-                _limit.LimitedRun("connDetail", 100, () => (lastConnChange, lastConnDetail) = CheckStuckonLoading(lastConnChange, lastConnDetail));
+                _limit.LimitedRun("connDetail", 500, () => (lastConnChange, lastConnDetail) = CheckStuckonLoading(lastConnChange, lastConnDetail));
 
-                if (Manager.ScriptRunning)
+                if (scriptRunning)
                     RunScriptHandlers();
 
                 sw.Stop();
-                Thread.Sleep(Math.Max(10, _timerDelay - (int)sw.Elapsed.TotalMilliseconds));
+                int targetDelay = scriptRunning ? _timerDelay : 250;
+                Thread.Sleep(Math.Max(10, targetDelay - (int)sw.Elapsed.TotalMilliseconds));
             }
             catch (Exception e)
             {

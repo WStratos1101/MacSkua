@@ -4,10 +4,12 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using CommunityToolkit.Mvvm.Messaging;
 using Skua.App.Avalonia.Flash;
+using Skua.App.Avalonia.Models;
 using Skua.App.Avalonia.Services;
 using Skua.App.Avalonia.ViewModels;
 using Skua.Core.Interfaces;
 using Skua.Core.Messaging;
+using Skua.Core.Options;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -47,10 +49,17 @@ public sealed class MacTabBackendHost : IDisposable
     private volatile bool _isFlashLoaded;
     private bool? _lastSyncedVisible;
     private int _lastAppliedFps;
+    private string _lastAppliedQuality = string.Empty;
     private int _preAbyssalFps = 30;
-    private string _preAbyssalQuality = "MEDIUM";
+    private string _preAbyssalQuality = "HIGH";
+    private long _stagePerfSeq;
     private string _cachedUsername = string.Empty;
+    private string _cachedClassName = string.Empty;
+    private string _cachedMap = string.Empty;
+    private string _cachedFullMap = string.Empty;
+    private DateTime _lastSlowStatusPollUtc = DateTime.MinValue;
     private readonly ConcurrentQueue<string> _rawTcpLogs = new();
+    private SkadiAssistEngine? _skadiAssist;
 
     public MacTabBackendHost(int controlPort, int hostPid)
     {
@@ -81,9 +90,6 @@ public sealed class MacTabBackendHost : IDisposable
     [DllImport("/usr/lib/libSystem.B.dylib", EntryPoint = "pthread_set_qos_class_self_np")]
     private static extern int MacSetThreadQoS(uint qosClass, int relativePriority);
 
-    [DllImport("/usr/lib/libSystem.B.dylib", EntryPoint = "setpriority")]
-    private static extern int MacSetPriority(int which, int who, int prio);
-
     private const uint QosUserInteractive = 0x21;
     private const uint QosUtility = 0x11;
 
@@ -97,8 +103,10 @@ public sealed class MacTabBackendHost : IDisposable
             return;
         try
         {
+            // Use reversible Apple Silicon pthread QoS (P-cores vs E-cores) only.
+            // Do NOT call setpriority(PRIO_PROCESS, ..., +8) on macOS: non-root processes
+            // cannot lower nice back to 0 (EACCES), permanently throttling the tab after one focus switch.
             uint qos = highPriority ? QosUserInteractive : QosUtility;
-            MacSetPriority(0, 0, highPriority ? 0 : 8);
             Dispatcher.UIThread.Post(() =>
             {
                 try { MacSetThreadQoS(qos, 0); } catch { }
@@ -157,6 +165,9 @@ public sealed class MacTabBackendHost : IDisposable
         {
             // SKADI Raw TCP mode: zero Flash/Ruffle/GPU, run on Apple Silicon E-cores to keep fan silent!
             ApplyMacQoS(highPriority: false);
+            OptionContainer.SuppressDialogs = true;
+            _scriptManager.SilentConfig = true;
+            _skadiAssist = new SkadiAssistEngine(_bot, _scriptManager, rawFlash, EnqueueRawTcpLog);
             rawFlash.LogEmitted += EnqueueRawTcpLog;
             WeakReferenceMessenger.Default.Register<MacTabBackendHost, AddLogMessage>(
                 this,
@@ -188,11 +199,10 @@ public sealed class MacTabBackendHost : IDisposable
             try
             {
                 _flash.Call("setGameObject", "stage.scaleMode", "showAll");
-                _options.DisableFX = true;
                 if (_options.AbyssalMode)
                     ApplyAbyssalMode(true);
                 else
-                    _bot.Flash?.SetGameObject("stage.frameRate", _preAbyssalFps > 2 ? _preAbyssalFps : 30);
+                    ApplyMacQoS(highPriority: _lastSyncedVisible != false);
             }
             catch { }
         }
@@ -287,37 +297,36 @@ public sealed class MacTabBackendHost : IDisposable
 
     private void ApplyAbyssalMode(bool enabled)
     {
-        ApplyMacQoS(highPriority: !enabled && _lastSyncedVisible != false);
         if (_flash is FlashUtil macFlash)
             macFlash.SetAbyssal(enabled);
 
-        _ = Task.Run(() =>
+        if (enabled)
         {
-            try
+            _ = Task.Run(() =>
             {
-                if (enabled)
+                try
                 {
                     if (_lastSyncedVisible != false)
                     {
-                        int curFps = _bot.Flash?.GetGameObject<int>("stage.frameRate") ?? 24;
-                        if (curFps > 2) _preAbyssalFps = curFps;
+                        int curFps = _bot.Flash?.GetGameObject<int>("stage.frameRate") ?? 0;
+                        if (curFps > 2 && curFps <= 60) _preAbyssalFps = curFps;
+                        else if (_options.SetFPS > 2 && _options.SetFPS <= 60) _preAbyssalFps = _options.SetFPS;
                         string? curQ = _bot.Flash?.GetGameObject<string>("stage.quality");
                         if (!string.IsNullOrWhiteSpace(curQ) && !curQ.Equals("LOW", StringComparison.OrdinalIgnoreCase))
                             _preAbyssalQuality = curQ;
                     }
-                    _bot.Flash?.SetGameObject("stage.frameRate", 1);
-                    _bot.Flash?.SetGameObject("stage.quality", "LOW");
-                    // Abyssal (#2): aggressively reclaim unused managed heap on entering Abyssal mode.
-                    GC.Collect(2, GCCollectionMode.Optimized, blocking: false);
                 }
-                else
-                {
-                    _bot.Flash?.SetGameObject("stage.frameRate", _preAbyssalFps > 2 ? _preAbyssalFps : 30);
-                    _bot.Flash?.SetGameObject("stage.quality", string.IsNullOrWhiteSpace(_preAbyssalQuality) ? "MEDIUM" : _preAbyssalQuality);
-                }
-            }
-            catch { }
-        });
+                catch { }
+                ApplyStagePerformance(1, "LOW", highPriority: false);
+                // Abyssal (#2): aggressively reclaim unused managed heap on entering Abyssal mode.
+                GC.Collect(2, GCCollectionMode.Optimized, blocking: false);
+            });
+        }
+        else
+        {
+            bool visible = _lastSyncedVisible != false;
+            ApplyAdaptiveFps(visible);
+        }
     }
 
     private async Task AcceptLoopAsync(TcpListener listener, CancellationToken ct)
@@ -385,7 +394,13 @@ public sealed class MacTabBackendHost : IDisposable
                         loggedIn = _bot.Player.LoggedIn;
                         if (loggedIn)
                         {
-                            if (string.IsNullOrEmpty(username) || !lite)
+                            bool scriptRunning = _scriptManager.ScriptRunning;
+                            bool refreshSlowFields = !scriptRunning
+                                || string.IsNullOrEmpty(username)
+                                || string.IsNullOrEmpty(_cachedMap)
+                                || (DateTime.UtcNow - _lastSlowStatusPollUtc).TotalSeconds >= 6.0;
+
+                            if (string.IsNullOrEmpty(username) || (!lite && refreshSlowFields))
                             {
                                 string currentUser = _bot.Player.Username ?? string.Empty;
                                 if (!string.IsNullOrWhiteSpace(currentUser))
@@ -400,17 +415,31 @@ public sealed class MacTabBackendHost : IDisposable
                             }
                             if (!lite)
                             {
-                                map = _bot.Map.Loaded ? (_bot.Map.Name ?? string.Empty) : string.Empty;
-                                fullMap = _bot.Map.Loaded ? (_bot.Map.FullName ?? string.Empty) : string.Empty;
                                 hp = _bot.Player.Health;
                                 maxHp = _bot.Player.MaxHealth;
                                 mp = _bot.Player.Mana;
                                 maxMp = _bot.Player.MaxMana;
+
+                                if (refreshSlowFields)
+                                {
+                                    _lastSlowStatusPollUtc = DateTime.UtcNow;
+                                    bool mapLoaded = _bot.Map.Loaded;
+                                    _cachedMap = mapLoaded ? (_bot.Map.Name ?? string.Empty) : string.Empty;
+                                    _cachedFullMap = mapLoaded ? (_bot.Map.FullName ?? string.Empty) : string.Empty;
+                                    // Read lightweight strClassName directly instead of _bot.Player.CurrentClass
+                                    // (which serializes the entire world.myAvatar.items inventory over Flash every poll).
+                                    _cachedClassName = _bot.Flash.GetGameObject<string>("world.myAvatar.objData.strClassName") ?? _cachedClassName;
+                                }
+                                map = _cachedMap;
+                                fullMap = _cachedFullMap;
                             }
                         }
                         else
                         {
                             _cachedUsername = string.Empty;
+                            _cachedClassName = string.Empty;
+                            _cachedMap = string.Empty;
+                            _cachedFullMap = string.Empty;
                             username = string.Empty;
                         }
                     }
@@ -454,6 +483,10 @@ public sealed class MacTabBackendHost : IDisposable
                     gcMb = Math.Round(GC.GetTotalMemory(false) / (1024.0 * 1024.0), 1),
                     scriptRunning = _scriptManager.ScriptRunning,
                     scriptName = Path.GetFileName(_scriptManager.LoadedScript ?? string.Empty),
+                    className = loggedIn ? _cachedClassName : string.Empty,
+                    assistRunning = _skadiAssist?.IsAssistRunning ?? false,
+                    assistOwner = _skadiAssist?.CurrentOwner.ToString() ?? "Idle",
+                    hasToolWindow = (_windowService as WindowService)?.HasVisibleWindows ?? false,
                     abyssal = _options.AbyssalMode,
                     lagKiller = _options.LagKiller,
                     disableFx = _options.DisableFX,
@@ -497,6 +530,82 @@ public sealed class MacTabBackendHost : IDisposable
                 return "{\"ok\":true}";
             }
 
+            case "skadiSetMode":
+            {
+                if (_skadiAssist is null)
+                    return "{\"ok\":false,\"error\":\"Not a RawTCP backend\"}";
+                string modeStr = root.TryGetProperty("mode", out var mEl) ? (mEl.GetString() ?? "Bot") : "Bot";
+                SkadiMode mode = Enum.TryParse<SkadiMode>(modeStr, ignoreCase: true, out var parsed)
+                    ? parsed
+                    : SkadiMode.Bot;
+                _skadiAssist.SetMode(mode);
+                return "{\"ok\":true}";
+            }
+
+            case "skadiUpdateAssistConfig":
+            {
+                if (_skadiAssist is null)
+                    return "{\"ok\":false,\"error\":\"Not a RawTCP backend\"}";
+                if (root.TryGetProperty("config", out var cfgEl))
+                {
+                    SkadiAssistConfigPayload? payload = JsonSerializer.Deserialize<SkadiAssistConfigPayload>(
+                        cfgEl.GetRawText(),
+                        new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                    if (payload is not null)
+                        _skadiAssist.UpdateConfig(payload);
+                }
+                return "{\"ok\":true}";
+            }
+
+            case "skadiPauseAssist":
+                _skadiAssist?.SetPaused(true);
+                return "{\"ok\":true}";
+
+            case "skadiResumeAssist":
+                _skadiAssist?.SetPaused(false);
+                return "{\"ok\":true}";
+
+            case "configureScriptIfNeeded":
+            {
+                bool forceDialog = root.TryGetProperty("force", out var fEl) && fEl.GetBoolean();
+                string? path = root.TryGetProperty("path", out var pEl) ? pEl.GetString() : null;
+                if (!string.IsNullOrWhiteSpace(path))
+                    _scriptManager.SetLoadedScript(path);
+
+                string scriptPath = _scriptManager.LoadedScript ?? string.Empty;
+                if (string.IsNullOrWhiteSpace(scriptPath) || !File.Exists(scriptPath))
+                    return "{\"ok\":false,\"hasOptions\":false}";
+
+                try
+                {
+                    object? compiled = await Task.Run(() => _scriptManager.Compile(File.ReadAllText(scriptPath))).ConfigureAwait(false);
+                    if (compiled is null)
+                        return "{\"ok\":false,\"hasOptions\":false}";
+
+                    _scriptManager.LoadScriptConfig(compiled);
+                    var cfg = _scriptManager.Config;
+                    bool hasOptions = cfg is not null && (cfg.Options.Count > 0 || cfg.MultipleOptions.Count > 0);
+                    if (hasOptions && (forceDialog || !File.Exists(cfg!.OptionsFile)))
+                    {
+                        bool prevSuppress = OptionContainer.SuppressDialogs;
+                        try
+                        {
+                            OptionContainer.SuppressDialogs = false;
+                            await Task.Run(() => cfg!.Configure()).ConfigureAwait(false);
+                        }
+                        finally
+                        {
+                            OptionContainer.SuppressDialogs = prevSuppress;
+                        }
+                    }
+                    return JsonSerializer.Serialize(new { ok = true, hasOptions });
+                }
+                catch (Exception ex)
+                {
+                    return JsonSerializer.Serialize(new { ok = false, error = ex.Message });
+                }
+            }
+
             case "rawTcpEquipClass":
             {
                 string cls = root.TryGetProperty("className", out var cEl) ? (cEl.GetString() ?? "") : "";
@@ -526,7 +635,7 @@ public sealed class MacTabBackendHost : IDisposable
                 string key = root.TryGetProperty("key", out var kEl) ? (kEl.GetString() ?? "") : "";
                 if (!string.IsNullOrWhiteSpace(key))
                 {
-                    await Dispatcher.UIThread.InvokeAsync(() =>
+                    Dispatcher.UIThread.Post(() =>
                     {
                         try
                         {
@@ -540,7 +649,7 @@ public sealed class MacTabBackendHost : IDisposable
                             }
                             else if (string.Equals(key, "Jump", StringComparison.OrdinalIgnoreCase))
                             {
-                                _windowService.ShowWindow<JumpViewModel>(420, 260);
+                                _windowService.ShowWindow<JumpViewModel>(340, 0);
                             }
                             else
                             {
@@ -551,7 +660,7 @@ public sealed class MacTabBackendHost : IDisposable
                         {
                             Trace.WriteLine($"[MacTabBackendHost] openWindow '{key}' failed: {ex}");
                         }
-                    });
+                    }, DispatcherPriority.Send);
                 }
                 return "{\"ok\":true}";
             }
@@ -559,7 +668,7 @@ public sealed class MacTabBackendHost : IDisposable
             case "openPlugin":
             {
                 string name = root.TryGetProperty("name", out var nEl) ? (nEl.GetString() ?? "") : "";
-                await Dispatcher.UIThread.InvokeAsync(() =>
+                Dispatcher.UIThread.Post(() =>
                 {
                     try
                     {
@@ -578,7 +687,7 @@ public sealed class MacTabBackendHost : IDisposable
                     {
                         Trace.WriteLine($"[MacTabBackendHost] openPlugin '{name}' failed: {ex}");
                     }
-                });
+                }, DispatcherPriority.Send);
                 return "{\"ok\":true}";
             }
 
@@ -698,10 +807,15 @@ public sealed class MacTabBackendHost : IDisposable
             }
 
             case "startScript":
+            {
+                bool silent = root.TryGetProperty("silentConfig", out var scEl) && scEl.GetBoolean();
                 _ = Task.Run(async () =>
                 {
+                    bool prevSilent = _scriptManager.SilentConfig;
                     try
                     {
+                        if (silent || _flash is RawTcpFlashUtil)
+                            _scriptManager.SilentConfig = true;
                         for (int attempt = 0; attempt < 3; attempt++)
                         {
                             if (_scriptManager.ScriptRunning || string.IsNullOrWhiteSpace(_scriptManager.LoadedScript))
@@ -728,8 +842,14 @@ public sealed class MacTabBackendHost : IDisposable
                     {
                         try { _bot.Log($"[StartScript] Error: {ex.Message}"); } catch { }
                     }
+                    finally
+                    {
+                        if (_flash is not RawTcpFlashUtil)
+                            _scriptManager.SilentConfig = prevSilent;
+                    }
                 });
                 return "{\"ok\":true}";
+            }
 
             case "stopScript":
                 _ = Task.Run(async () =>
@@ -915,32 +1035,57 @@ public sealed class MacTabBackendHost : IDisposable
 
     private void ApplyAdaptiveFps(bool visible)
     {
-        // 8 GB RAM / Apple Silicon adaptive FPS policy:
-        // - Abyssal: 1 FPS + LOW quality + E-core QoS
-        // - Visible active tab: 30 FPS (or user FPS) + MEDIUM quality + P-core QoS
-        // - Hidden tab running a script: 24 FPS + LOW quality + P-core QoS (keeps boss taunt/heal timing sharp)
-        // - Hidden tab idle/login: 10 FPS + LOW quality + E-core QoS (saves CPU/GPU/heat on 8 GB Macs)
+        // Adaptive performance policy:
+        // - Visible active tab: never cap/override user FPS or quality; only restore if previously in Abyssal.
+        // - Unfocused / background tab (non-Abyssal): MacSkuaPlayer ALREADY skips 100% of GPU rendering &
+        //   interpolation when WINDOW_VISIBLE=false (is_abyssal()). Do NOT flip stage.quality to LOW or
+        //   throttle stage.frameRate to 10 on ordinary focus switches — changing stage.quality forces Ruffle
+        //   to re-tessellate every vector shape in the room on focus-back, causing severe walk/animation stutter!
+        // - Abyssal mode: explicitly lowers to 1 FPS + LOW quality + E-core QoS.
         bool runningScript = _scriptManager.ScriptRunning;
-        int targetFps = _options.AbyssalMode
-            ? 1
-            : (visible
-                ? (_preAbyssalFps > 2 ? _preAbyssalFps : 30)
-                : (runningScript ? 24 : 10));
-        bool highPriority = !_options.AbyssalMode && (visible || runningScript);
-        string targetQuality = (!visible || _options.AbyssalMode)
-            ? "LOW"
-            : (string.IsNullOrWhiteSpace(_preAbyssalQuality) ? "MEDIUM" : _preAbyssalQuality);
+        if (_options.AbyssalMode)
+        {
+            ApplyStagePerformance(1, "LOW", highPriority: false);
+            return;
+        }
 
-        if (_lastAppliedFps == targetFps)
+        if (visible)
+        {
+            if (_lastAppliedFps > 0 && _lastAppliedFps <= 2)
+            {
+                int restoreFps = _preAbyssalFps > 2 ? _preAbyssalFps : (_options.SetFPS > 2 ? _options.SetFPS : 30);
+                string restoreQuality = string.IsNullOrWhiteSpace(_preAbyssalQuality) ? "HIGH" : _preAbyssalQuality;
+                ApplyStagePerformance(restoreFps, restoreQuality, highPriority: true);
+            }
+            else
+            {
+                ApplyMacQoS(highPriority: true);
+            }
+            return;
+        }
+
+        // Hidden / unfocused (non-Abyssal): adjust Apple Silicon QoS only (P-cores if scripting, E-cores if idle).
+        ApplyMacQoS(highPriority: runningScript);
+    }
+
+    private void ApplyStagePerformance(int targetFps, string targetQuality, bool highPriority)
+    {
+        if (_lastAppliedFps == targetFps && string.Equals(_lastAppliedQuality, targetQuality, StringComparison.OrdinalIgnoreCase))
             return;
         _lastAppliedFps = targetFps;
+        _lastAppliedQuality = targetQuality;
+        long seq = Interlocked.Increment(ref _stagePerfSeq);
 
         ApplyMacQoS(highPriority);
         _ = Task.Run(() =>
         {
             try
             {
+                if (Volatile.Read(ref _stagePerfSeq) != seq)
+                    return;
                 _bot.Flash?.SetGameObject("stage.frameRate", targetFps);
+                if (Volatile.Read(ref _stagePerfSeq) != seq)
+                    return;
                 _bot.Flash?.SetGameObject("stage.quality", targetQuality);
             }
             catch { }
@@ -988,6 +1133,7 @@ public sealed class MacTabBackendHost : IDisposable
     public void Dispose()
     {
         _flash.FlashCall -= OnFlashCall;
+        try { _skadiAssist?.Dispose(); } catch { }
         try { _cts?.Cancel(); } catch { }
         try { _listener?.Stop(); } catch { }
         try { _flash.Dispose(); } catch { }

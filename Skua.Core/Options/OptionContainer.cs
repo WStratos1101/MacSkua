@@ -81,11 +81,14 @@ public class OptionContainer : ObservableObject, IOptionContainer
             Save();
     }
 
+    public static bool SuppressDialogs { get; set; }
+
     public void Configure()
     {
         SetDefaults();
         Load();
-        _dialogService.ShowDialog(this, SaveOptions);
+        if (!SuppressDialogs)
+            _dialogService.ShowDialog(this, SaveOptions);
     }
 
     private void SaveOptions(IOptionContainerViewModel vm)

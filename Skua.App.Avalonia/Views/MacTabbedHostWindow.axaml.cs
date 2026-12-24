@@ -47,6 +47,7 @@ public partial class MacTabbedHostWindow : Window
         public bool LoadTimeoutElapsed => (DateTime.UtcNow - CreatedUtc).TotalSeconds >= 20;
         public bool LoggedIn { get; set; }
         public bool ScriptRunning { get; set; }
+        public bool HasToolWindow { get; set; }
         public string ScriptName { get; set; } = string.Empty;
         public string Map { get; set; } = string.Empty;
         public string FullMap { get; set; } = string.Empty;
@@ -110,9 +111,14 @@ public partial class MacTabbedHostWindow : Window
         PositionChanged += (_, _) => ScheduleSyncActiveTabBounds(raise: false);
         Activated += (_, _) => OnHostActivated();
         Deactivated += (_, _) => OnHostDeactivated();
-        // Re-pin z-order cleanly after toolbar click release or menu open (no setFrame flicker on unchanged geometry).
-        AddHandler(InputElement.PointerReleasedEvent, (_, _) => ScheduleRePinActiveTab(), RoutingStrategies.Tunnel, handledEventsToo: true);
-        AddHandler(MenuItem.SubmenuOpenedEvent, (_, _) => ScheduleRePinActiveTab(), RoutingStrategies.Bubble, handledEventsToo: true);
+        // Re-pin MacSkuaPlayer 1 layer above MacTabbedHostWindow on both press and release of toolbar/menu
+        // controls (LAST_RECT guard in MacSkuaPlayer skips setFrame on unchanged geometry, so 0 flicker and no black flash).
+        AddHandler(InputElement.PointerPressedEvent, (_, _) =>
+        {
+            if (!_closing && _activeTab is not null && !_hideForUnfocusedApp)
+                SyncActiveTabBounds(raise: true);
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(InputElement.PointerReleasedEvent, (_, _) => ScheduleRePinActiveTab(45), RoutingStrategies.Tunnel, handledEventsToo: true);
         ViewportContainer.SizeChanged += (_, _) => ScheduleSyncActiveTabBounds(raise: false);
         PropertyChanged += (_, args) =>
         {
@@ -156,6 +162,32 @@ public partial class MacTabbedHostWindow : Window
 
     [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
     private static extern void ObjC_MsgSend_Void_ULong(IntPtr receiver, IntPtr selector, ulong arg);
+
+    [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
+    private static extern IntPtr ObjC_MsgSend_IntArg(IntPtr receiver, IntPtr selector, int arg);
+
+    [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
+    [return: MarshalAs(UnmanagedType.I1)]
+    private static extern bool ObjC_MsgSend_Bool_ULong(IntPtr receiver, IntPtr selector, ulong arg);
+
+    private static bool ActivateMacProcess(int pid)
+    {
+        if (!OperatingSystem.IsMacOS() || pid <= 0)
+            return false;
+        try
+        {
+            IntPtr cls = ObjC_GetClass("NSRunningApplication");
+            if (cls == IntPtr.Zero) return false;
+            IntPtr app = ObjC_MsgSend_IntArg(cls, ObjC_RegisterName("runningApplicationWithProcessIdentifier:"), pid);
+            if (app == IntPtr.Zero) return false;
+            // NSApplicationActivateAllWindows (1 << 0) | NSApplicationActivateIgnoringOtherApps (1 << 1) = 3
+            return ObjC_MsgSend_Bool_ULong(app, ObjC_RegisterName("activateWithOptions:"), 3UL);
+        }
+        catch
+        {
+            return false;
+        }
+    }
 
     [DllImport("/usr/lib/libSystem.B.dylib", EntryPoint = "pthread_set_qos_class_self_np")]
     private static extern int MacSetThreadQoS(uint qosClass, int relativePriority);
@@ -573,9 +605,10 @@ public partial class MacTabbedHostWindow : Window
     }
 
     private bool _hideForUnfocusedApp;
+    private DateTimeOffset _suppressDeactivateHideUntilUtc = DateTimeOffset.MinValue;
     private CancellationTokenSource? _deactivateCheckCts;
 
-    private static bool IsMacSkuaFamilyFrontmost()
+    private bool IsMacSkuaFamilyFrontmost()
     {
         if (!OperatingSystem.IsMacOS())
             return true;
@@ -601,6 +634,22 @@ public partial class MacTabbedHostWindow : Window
             if (frontPid <= 0 || frontPid == Environment.ProcessId)
                 return true;
 
+            if (_managerProcess is { HasExited: false } && _managerProcess.Id == frontPid)
+                return true;
+
+            foreach (TabSession tab in _tabs)
+            {
+                if (!tab.IsClosing)
+                {
+                    try
+                    {
+                        if (!tab.Process.HasExited && tab.Process.Id == frontPid)
+                            return true;
+                    }
+                    catch { }
+                }
+            }
+
             IntPtr nsBundleId = ObjC_MsgSend(frontApp, ObjC_RegisterName("bundleIdentifier"));
             if (nsBundleId != IntPtr.Zero)
             {
@@ -608,7 +657,9 @@ public partial class MacTabbedHostWindow : Window
                 string? bundleId = utf8Ptr != IntPtr.Zero ? Marshal.PtrToStringUTF8(utf8Ptr) : null;
                 if (!string.IsNullOrEmpty(bundleId))
                 {
-                    if (bundleId.Equals("com.apple.dock", StringComparison.OrdinalIgnoreCase)
+                    if (bundleId.Equals("com.wstratos.macskua", StringComparison.OrdinalIgnoreCase)
+                        || bundleId.Equals("com.wstratos.abyssalmacskua", StringComparison.OrdinalIgnoreCase)
+                        || bundleId.Equals("com.apple.dock", StringComparison.OrdinalIgnoreCase)
                         || bundleId.Equals("com.apple.windowmanager", StringComparison.OrdinalIgnoreCase)
                         || bundleId.Equals("com.apple.controlcenter", StringComparison.OrdinalIgnoreCase)
                         || bundleId.Equals("com.apple.systemuiserver", StringComparison.OrdinalIgnoreCase)
@@ -641,12 +692,41 @@ public partial class MacTabbedHostWindow : Window
     {
         try { _deactivateCheckCts?.Cancel(); } catch { }
         _hideForUnfocusedApp = false;
-        ScheduleRePinActiveTab();
+        // Always re-pin MacSkuaPlayer 1 layer above MacTabbedHostWindow on activation (single clean call,
+        // keeps tool windows like Jump/Auto on top because MacSkuaPlayer uses NSWindowAbove hostWindowNumber).
+        SyncActiveTabBounds(raise: true);
+    }
+
+    private CancellationTokenSource? _repinCts;
+
+    private void ScheduleRePinActiveTab(int delayMs = 45)
+    {
+        if (_closing || _activeTab is null || _hideForUnfocusedApp)
+            return;
+
+        try { _repinCts?.Cancel(); } catch { }
+        var cts = new CancellationTokenSource();
+        _repinCts = cts;
+        CancellationToken ct = cts.Token;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(delayMs, ct).ConfigureAwait(false);
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (!_closing && !ct.IsCancellationRequested && !_hideForUnfocusedApp && _activeTab is not null)
+                        SyncActiveTabBounds(raise: true);
+                });
+            }
+            catch (OperationCanceledException) { }
+            catch { }
+        }, ct);
     }
 
     private void OnHostDeactivated()
     {
-        try { _repinCts?.Cancel(); } catch { }
         try { _deactivateCheckCts?.Cancel(); } catch { }
         var cts = new CancellationTokenSource();
         _deactivateCheckCts = cts;
@@ -662,8 +742,15 @@ public partial class MacTabbedHostWindow : Window
                     if (_closing || ct.IsCancellationRequested || IsActive)
                         return;
 
-                    // Keep the docked viewport visible when clicking inside the MacSkuaPlayer game window itself,
-                    // but hide it immediately when switching to another app (e.g. Antigravity, Chrome, Finder).
+                    // Keep the docked viewport visible when clicking inside MacSkuaPlayer OR when opening/using
+                    // any MacSkua tool window (Jump, Auto, Script Loader, etc.) owned by a tab backend process.
+                    if (DateTimeOffset.UtcNow < _suppressDeactivateHideUntilUtc
+                        || _tabs.Any(t => !t.IsClosing && t.HasToolWindow))
+                    {
+                        _hideForUnfocusedApp = false;
+                        return;
+                    }
+
                     if (!IsMacSkuaFamilyFrontmost())
                     {
                         _hideForUnfocusedApp = true;
@@ -676,35 +763,7 @@ public partial class MacTabbedHostWindow : Window
         }, ct);
     }
 
-    private CancellationTokenSource? _repinCts;
-
-    private void ScheduleRePinActiveTab()
-    {
-        if (_closing || _activeTab is null || _hideForUnfocusedApp)
-            return;
-
-        SyncActiveTabBounds(raise: true);
-
-        try { _repinCts?.Cancel(); } catch { }
-        var cts = new CancellationTokenSource();
-        _repinCts = cts;
-        CancellationToken ct = cts.Token;
-
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                await Task.Delay(60, ct).ConfigureAwait(false);
-                Dispatcher.UIThread.Post(() =>
-                {
-                    if (!_closing && !ct.IsCancellationRequested && !_hideForUnfocusedApp)
-                        SyncActiveTabBounds(raise: true);
-                });
-            }
-            catch (OperationCanceledException) { }
-            catch { }
-        }, ct);
-    }
+    private (TabSession? tab, int x, int y, int w, int h, bool visible, long hostWindowNumber)? _lastSentBounds;
 
     private void ScheduleSyncActiveTabBounds(bool raise)
     {
@@ -754,6 +813,10 @@ public partial class MacTabbedHostWindow : Window
             int h = Math.Max(100, (int)Math.Round(ViewportContainer.Bounds.Height > 0 ? ViewportContainer.Bounds.Height : Math.Max(100, Bounds.Height - 96)));
 
             long hostWindowNumber = GetMacHostWindowNumber();
+            var nextBounds = (_activeTab, x, y, w, h, visible, hostWindowNumber);
+            if (!raise && _lastSentBounds == nextBounds)
+                return;
+            _lastSentBounds = nextBounds;
             _ = SendTabCommandAsync(_activeTab, new { cmd = "syncBounds", x, y, width = w, height = h, visible, raise, hostWindowNumber });
         }
         catch { }
@@ -928,6 +991,7 @@ public partial class MacTabbedHostWindow : Window
         bool changed = false;
 
         List<TabSession>? newlyLoaded = null;
+        bool activeToolWindowClosed = false;
 
         foreach (TabSession tab in snapshot)
         {
@@ -937,6 +1001,7 @@ public partial class MacTabbedHostWindow : Window
             bool oldAbyssal = tab.Abyssal;
             bool oldLoggedIn = tab.LoggedIn;
             bool oldLoaded = tab.Loaded;
+            bool oldHasToolWindow = tab.HasToolWindow;
             int oldOsrPort = tab.OsrPort;
 
             bool isLite = tab != _activeTab;
@@ -946,6 +1011,10 @@ public partial class MacTabbedHostWindow : Window
                 {
                     newlyLoaded ??= new List<TabSession>();
                     newlyLoaded.Add(tab);
+                }
+                if (tab == _activeTab && oldHasToolWindow && !tab.HasToolWindow)
+                {
+                    activeToolWindowClosed = true;
                 }
                 if (oldName != tab.DisplayName || oldRunning != tab.ScriptRunning ||
                     oldAbyssal != tab.Abyssal || oldLoggedIn != tab.LoggedIn ||
@@ -971,6 +1040,10 @@ public partial class MacTabbedHostWindow : Window
                     if (_sameRoomEnabled && _sameRoomNumber > 0)
                         _ = SendTabCommandAsync(loadedTab, new { cmd = "setSameRoom", enabled = true, roomNumber = _sameRoomNumber });
                 }
+            }
+            if (activeToolWindowClosed && !_hideForUnfocusedApp && _activeTab is not null)
+            {
+                SyncActiveTabBounds(raise: true);
             }
             if (_activeTab is not null)
             {
@@ -1012,6 +1085,7 @@ public partial class MacTabbedHostWindow : Window
             if (root.TryGetProperty("mp", out var mpEl)) tab.Mp = mpEl.GetInt32();
             if (root.TryGetProperty("maxMp", out var mmpEl)) tab.MaxMp = mmpEl.GetInt32();
             if (root.TryGetProperty("scriptRunning", out var srEl)) tab.ScriptRunning = srEl.GetBoolean();
+            if (root.TryGetProperty("hasToolWindow", out var htwEl)) tab.HasToolWindow = htwEl.GetBoolean();
             if (root.TryGetProperty("scriptName", out var snEl)) tab.ScriptName = snEl.GetString() ?? string.Empty;
             if (root.TryGetProperty("abyssal", out var aEl)) tab.Abyssal = aEl.GetBoolean();
             else if (root.TryGetProperty("headless", out var hEl)) tab.Abyssal = hEl.GetBoolean();
@@ -1031,12 +1105,12 @@ public partial class MacTabbedHostWindow : Window
         }
     }
 
-    private static async Task<string?> SendTabCommandAsync(TabSession tab, object payload)
+    private static async Task<string?> SendTabCommandAsync(TabSession tab, object payload, int timeoutMs = 1500)
     {
         try
         {
             using TcpClient tcp = new();
-            using CancellationTokenSource cts = new(1500);
+            using CancellationTokenSource cts = new(timeoutMs);
             await tcp.ConnectAsync("127.0.0.1", tab.ControlPort, cts.Token).ConfigureAwait(false);
             using NetworkStream ns = tcp.GetStream();
             using StreamWriter sw = new(ns, new UTF8Encoding(false)) { AutoFlush = true };
@@ -1167,14 +1241,21 @@ public partial class MacTabbedHostWindow : Window
     {
         try
         {
+            SuppressDeactivateHideBriefly();
+
+            // Check tracked Manager process first, then any externally launched MacSkua.Manager instance
+            // (e.g., when MacSkua was launched from Manager).
+            if (_managerProcess is null || IsProcessExited(_managerProcess))
+            {
+                Process? existing = Process.GetProcessesByName("MacSkua.Manager").FirstOrDefault(p => !IsProcessExited(p))
+                    ?? Process.GetProcessesByName("MacSkua Manager").FirstOrDefault(p => !IsProcessExited(p));
+                if (existing is not null)
+                    _managerProcess = existing;
+            }
+
             if (_managerProcess is not null && !IsProcessExited(_managerProcess))
             {
-                // Already running — bring Manager to front on macOS via AppleScript
-                Process.Start(new ProcessStartInfo("osascript", $"-e 'tell application \"System Events\" to set frontmost of first process whose unix id is {_managerProcess.Id} to true'")
-                {
-                    UseShellExecute = false,
-                    CreateNoWindow = true
-                });
+                ActivateMacProcess(_managerProcess.Id);
                 return;
             }
 
@@ -1203,6 +1284,15 @@ public partial class MacTabbedHostWindow : Window
                     WorkingDirectory = Path.GetDirectoryName(managerExe) ?? baseDir,
                     UseShellExecute = false
                 });
+                int spawnedPid = _managerProcess?.Id ?? 0;
+                if (spawnedPid > 0)
+                {
+                    _ = Task.Run(async () =>
+                    {
+                        await Task.Delay(300).ConfigureAwait(false);
+                        ActivateMacProcess(spawnedPid);
+                    });
+                }
             }
         }
         catch (Exception ex)
@@ -1220,8 +1310,24 @@ public partial class MacTabbedHostWindow : Window
         ArmySameRoomToggle.IsChecked = !(ArmySameRoomToggle.IsChecked == true);
         ArmySameRoom_Click(sender, new RoutedEventArgs());
     }
-    private void NativeOpenScriptLoader_Click(object? sender, EventArgs e) { if (_activeTab is not null) _ = SendTabCommandAsync(_activeTab, new { cmd = "openWindow", key = "Script Loader" }); }
-    private void NativeOpenScriptRepo_Click(object? sender, EventArgs e) { if (_activeTab is not null) _ = SendTabCommandAsync(_activeTab, new { cmd = "openWindow", key = "Script Repo" }); }
+    private void SuppressDeactivateHideBriefly()
+    {
+        _hideForUnfocusedApp = false;
+        _suppressDeactivateHideUntilUtc = DateTimeOffset.UtcNow.AddSeconds(2.5);
+    }
+
+    private void OpenTabToolWindow(TabSession? tab, string key)
+    {
+        if (tab is null || string.IsNullOrWhiteSpace(key))
+            return;
+        tab.HasToolWindow = true;
+        SuppressDeactivateHideBriefly();
+        ScheduleRePinActiveTab(45);
+        _ = SendTabCommandAsync(tab, new { cmd = "openWindow", key });
+    }
+
+    private void NativeOpenScriptLoader_Click(object? sender, EventArgs e) => OpenTabToolWindow(_activeTab, "Script Loader");
+    private void NativeOpenScriptRepo_Click(object? sender, EventArgs e) => OpenTabToolWindow(_activeTab, "Script Repo");
     private void NativeOpenScheduler_Click(object? sender, EventArgs e) => OpenArmyScheduler();
     private void MenuItem_ArmyScheduler_Click(object? sender, RoutedEventArgs e) => OpenArmyScheduler();
 
@@ -1309,9 +1415,9 @@ public partial class MacTabbedHostWindow : Window
     private void NativeLoadScript_Click(object? sender, EventArgs e) => ActiveLoadScript_Click(sender, new RoutedEventArgs());
     private void NativeStartScript_Click(object? sender, EventArgs e) => ActiveStartScript_Click(sender, new RoutedEventArgs());
     private void NativeStopScript_Click(object? sender, EventArgs e) => ActiveStopScript_Click(sender, new RoutedEventArgs());
-    private void NativeOpenGameOptions_Click(object? sender, EventArgs e) { if (_activeTab is not null) _ = SendTabCommandAsync(_activeTab, new { cmd = "openWindow", key = "Game" }); }
-    private void NativeOpenAppOptions_Click(object? sender, EventArgs e) { if (_activeTab is not null) _ = SendTabCommandAsync(_activeTab, new { cmd = "openWindow", key = "Application" }); }
-    private void NativeOpenCoreBotsOptions_Click(object? sender, EventArgs e) { if (_activeTab is not null) _ = SendTabCommandAsync(_activeTab, new { cmd = "openWindow", key = "CoreBots" }); }
+    private void NativeOpenGameOptions_Click(object? sender, EventArgs e) => OpenTabToolWindow(_activeTab, "Game");
+    private void NativeOpenAppOptions_Click(object? sender, EventArgs e) => OpenTabToolWindow(_activeTab, "Application");
+    private void NativeOpenCoreBotsOptions_Click(object? sender, EventArgs e) => OpenTabToolWindow(_activeTab, "CoreBots");
     private void NativeToggleLagKiller_Click(object? sender, EventArgs e) => ActiveLagKiller_Click(sender, new RoutedEventArgs());
     private void NativeToggleDisableFx_Click(object? sender, EventArgs e) => ActiveDisableFx_Click(sender, new RoutedEventArgs());
     private void NativeToggleHidePlayers_Click(object? sender, EventArgs e) => ActiveHidePlayers_Click(sender, new RoutedEventArgs());
@@ -1320,9 +1426,8 @@ public partial class MacTabbedHostWindow : Window
 
     private void MenuOpenWindow_Click(object? sender, RoutedEventArgs e)
     {
-        if (_activeTab is null) return;
         if (sender is MenuItem mi && mi.Tag is string key && !string.IsNullOrWhiteSpace(key))
-            _ = SendTabCommandAsync(_activeTab, new { cmd = "openWindow", key });
+            OpenTabToolWindow(_activeTab, key);
     }
 
     private string _lastPluginsKey = string.Empty;
@@ -1352,24 +1457,20 @@ public partial class MacTabbedHostWindow : Window
                 item.Click += (_, _) =>
                 {
                     if (_activeTab is not null)
+                    {
+                        _activeTab.HasToolWindow = true;
+                        SuppressDeactivateHideBriefly();
                         _ = SendTabCommandAsync(_activeTab, new { cmd = "openPlugin", name = capturedName });
+                    }
                 };
                 PluginsMenu.Items.Add(item);
             }
         }
     }
 
-    private void ActiveOpenJump_Click(object? sender, RoutedEventArgs e)
-    {
-        if (_activeTab is not null)
-            _ = SendTabCommandAsync(_activeTab, new { cmd = "openWindow", key = "Jump" });
-    }
+    private void ActiveOpenJump_Click(object? sender, RoutedEventArgs e) => OpenTabToolWindow(_activeTab, "Jump");
 
-    private void ActiveOpenBotWindow_Click(object? sender, RoutedEventArgs e)
-    {
-        if (_activeTab is not null)
-            _ = SendTabCommandAsync(_activeTab, new { cmd = "openWindow", key = "BotWindow" });
-    }
+    private void ActiveOpenBotWindow_Click(object? sender, RoutedEventArgs e) => OpenTabToolWindow(_activeTab, "BotWindow");
 
     private void ActiveLoadScript_Click(object? sender, RoutedEventArgs e)
     {
@@ -1464,16 +1565,24 @@ public partial class MacTabbedHostWindow : Window
 
     private async void ArmyStartAll_Click(object? sender, RoutedEventArgs e)
     {
-        if (_rawTcpWindow is not null && _rawTcpWindow.HasConfiguredSlots)
-            _ = _rawTcpWindow.StartAllFromHostAsync();
-
         TabSession[] tabs = _tabs.ToArray();
+
+        // If Launcher tab(s) exist, let the primary tab configure & save shared Script Options (.cfg) ONCE
+        // before launching SKADI accounts and remaining Launcher tabs (avoids duplicate popups and stale .cfg).
+        if (tabs.Length > 0)
+        {
+            await SendTabCommandAsync(tabs[0], new { cmd = "configureScriptIfNeeded" }, timeoutMs: 300_000);
+        }
+
+        if (_rawTcpWindow is not null && _rawTcpWindow.HasConfiguredSlots)
+            _ = _rawTcpWindow.StartAllFromHostAsync(calledFromLauncherHost: tabs.Length > 0);
+
         for (int i = 0; i < tabs.Length; i++)
         {
             TabSession tab = tabs[i];
-            string? res = await SendTabCommandAsync(tab, new { cmd = "startScript" });
+            string? res = await SendTabCommandAsync(tab, new { cmd = "startScript", silentConfig = true });
             if (res is null)
-                _ = SendTabCommandAsync(tab, new { cmd = "startScript" });
+                _ = SendTabCommandAsync(tab, new { cmd = "startScript", silentConfig = true });
             if (i < tabs.Length - 1)
                 await Task.Delay(600);
         }
@@ -1495,7 +1604,7 @@ public partial class MacTabbedHostWindow : Window
                         running = rEl.GetBoolean();
                 }
                 if (!running)
-                    _ = SendTabCommandAsync(tab, new { cmd = "startScript" });
+                    _ = SendTabCommandAsync(tab, new { cmd = "startScript", silentConfig = true });
             }
             catch { }
         }
