@@ -1237,6 +1237,36 @@ public partial class MacTabbedHostWindow : Window
 
     private void NativeOpenManager_Click(object? sender, EventArgs e) => OpenManager_Click(sender, new RoutedEventArgs());
 
+    private static bool TryWakeMacManagerWindow(int expectedPid)
+    {
+        try
+        {
+            string portFile = Path.Combine(Path.GetTempPath(), "MacSkuaTabs", "manager.port");
+            if (!File.Exists(portFile))
+                return false;
+
+            string raw = File.ReadAllText(portFile).Trim();
+            string[] parts = raw.Split(':', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length != 2
+                || !int.TryParse(parts[0], out int pid)
+                || !int.TryParse(parts[1], out int port)
+                || port <= 0
+                || (expectedPid > 0 && pid != expectedPid))
+            {
+                return false;
+            }
+
+            using TcpClient tcp = new();
+            if (!tcp.ConnectAsync("127.0.0.1", port).Wait(600))
+                return false;
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     private void OpenManager_Click(object? sender, RoutedEventArgs e)
     {
         try
@@ -1255,7 +1285,11 @@ public partial class MacTabbedHostWindow : Window
 
             if (_managerProcess is not null && !IsProcessExited(_managerProcess))
             {
-                ActivateMacProcess(_managerProcess.Id);
+                int managerPid = _managerProcess.Id;
+                // Manager hides its window on close (OnClosing -> Hide()) while keeping the process alive.
+                // Signal Manager's wake listener so it calls Show() before activating the process on macOS.
+                TryWakeMacManagerWindow(managerPid);
+                ActivateMacProcess(managerPid);
                 return;
             }
 
