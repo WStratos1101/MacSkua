@@ -10,6 +10,7 @@ using Skua.Shared.Avalonia.Controls.Shell;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 
 namespace Skua.App.Avalonia.Services;
 
@@ -21,6 +22,37 @@ public class WindowService : IWindowService
     // One window per view model type for the resolve-from-container overloads: asking again brings the
     // open window to the front instead of stacking a duplicate.
     private readonly Dictionary<Type, Window> _typeWindows = new();
+    private readonly HashSet<Window> _visibleWindows = new();
+    private int _visibleWindowCount;
+
+    /// <summary>
+    /// Thread-safe count check updated exclusively on the UI thread via window lifecycle events.
+    /// Safe to read from background IPC handlers (e.g. getStatus) without cross-thread Avalonia access.
+    /// </summary>
+    public bool HasVisibleWindows => Volatile.Read(ref _visibleWindowCount) > 0;
+
+    private void TrackWindowVisibility(Window window)
+    {
+        void SyncVisibility()
+        {
+            if (window.IsVisible)
+                _visibleWindows.Add(window);
+            else
+                _visibleWindows.Remove(window);
+            Volatile.Write(ref _visibleWindowCount, _visibleWindows.Count);
+        }
+
+        window.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == Visual.IsVisibleProperty)
+                SyncVisibility();
+        };
+        window.Closed += (_, _) =>
+        {
+            _visibleWindows.Remove(window);
+            Volatile.Write(ref _visibleWindowCount, _visibleWindows.Count);
+        };
+    }
 
     public void ShowWindow<TViewModel>(int width, int height) where TViewModel : class
     {
@@ -42,17 +74,31 @@ public class WindowService : IWindowService
     {
         if (_typeWindows.TryGetValue(typeof(TViewModel), out Window? open))
         {
+            if (!open.IsVisible)
+                open.Show();
             if (open.WindowState == WindowState.Minimized)
                 open.WindowState = WindowState.Normal;
             open.Activate();
+            if (open.DataContext is ObservableRecipient recipient)
+                recipient.IsActive = true;
             return;
         }
 
         TViewModel vm = Ioc.Default.GetRequiredService<TViewModel>();
         Window window = CreateHostWindow(vm, GetWindowTitle(vm), width, height);
+        // Hide-on-close so reopening Auto, Jump, and other tool windows is instant.
+        window.Closing += (_, e) =>
+        {
+            e.Cancel = true;
+            window.Hide();
+            if (window.DataContext is ObservableRecipient recipient)
+                recipient.IsActive = false;
+        };
         _typeWindows[typeof(TViewModel)] = window;
-        window.Closed += (_, _) => _typeWindows.Remove(typeof(TViewModel));
         window.Show();
+        window.Activate();
+        if (window.DataContext is ObservableRecipient r)
+            r.IsActive = true;
     }
 
     private static string GetWindowTitle(object viewModel)
@@ -128,7 +174,7 @@ public class WindowService : IWindowService
         _managedWindowFactories[key] = factory;
     }
 
-    private static Window CreateHostWindow(object viewModel, string title, double width, double height)
+    private Window CreateHostWindow(object viewModel, string title, double width, double height)
     {
         bool hasTemplate = Application.Current?.DataTemplates.Any(t => t.Match(viewModel)) == true;
         SizeToContent sizeToContent = SizeToContent.Manual;
@@ -175,12 +221,12 @@ public class WindowService : IWindowService
         if (width > 0)
         {
             window.Width = width;
-            window.MinWidth = Math.Min(width, 400);
+            window.MinWidth = Math.Min(width, 320);
         }
         if (height > 0)
         {
             window.Height = height;
-            window.MinHeight = Math.Min(height, 300);
+            window.MinHeight = Math.Min(height, 140);
         }
 
         Skua.Shared.Avalonia.Services.WindowPlacementHelper.FitToWorkingArea(window);
@@ -200,6 +246,7 @@ public class WindowService : IWindowService
             Skua.Shared.Avalonia.Services.WindowPlacementHelper.CenterOnActiveScreen(window);
         }
 
+        TrackWindowVisibility(window);
         return window;
     }
 
@@ -228,13 +275,7 @@ public class WindowService : IWindowService
         Border rootBorder = new()
         {
             BorderThickness = new Thickness(1),
-            Child = root,
-            BoxShadow = new BoxShadows(new BoxShadow
-            {
-                Blur = 24,
-                Spread = 4,
-                Color = Color.FromArgb(180, 0, 0, 0)
-            })
+            Child = root
         };
         rootBorder[!Border.BorderBrushProperty] = new global::Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("SkuaBorderBrush");
         rootBorder[!Border.BackgroundProperty] = new global::Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("SkuaPageBrush");

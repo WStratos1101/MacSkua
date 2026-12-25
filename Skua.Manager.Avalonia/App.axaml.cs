@@ -177,6 +177,64 @@ public partial class App : Application
         catch { }
     }
 
+    private System.Net.Sockets.TcpListener? _macWakeListener;
+    private System.Threading.CancellationTokenSource? _macWakeCts;
+    private static readonly string MacManagerPortFile = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "MacSkuaTabs", "manager.port");
+
+    private void StartMacWakeListener()
+    {
+        if (!OperatingSystem.IsMacOS())
+            return;
+        try
+        {
+            var dir = System.IO.Path.GetDirectoryName(MacManagerPortFile);
+            if (!string.IsNullOrEmpty(dir))
+                System.IO.Directory.CreateDirectory(dir);
+
+            _macWakeListener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            _macWakeListener.Start();
+            int port = ((System.Net.IPEndPoint)_macWakeListener.LocalEndpoint).Port;
+            System.IO.File.WriteAllText(MacManagerPortFile, $"{Environment.ProcessId}:{port}");
+
+            _macWakeCts = new System.Threading.CancellationTokenSource();
+            var ct = _macWakeCts.Token;
+            var listener = _macWakeListener;
+            _ = System.Threading.Tasks.Task.Run(async () =>
+            {
+                while (!ct.IsCancellationRequested)
+                {
+                    try
+                    {
+                        using var client = await listener.AcceptTcpClientAsync(ct).ConfigureAwait(false);
+                        Dispatcher.UIThread.Post(() =>
+                        {
+                            StrongReferenceMessenger.Default.Send(new ShowMainWindowMessage());
+                        });
+                    }
+                    catch (OperationCanceledException) { break; }
+                    catch { }
+                }
+            }, ct);
+        }
+        catch { }
+    }
+
+    private void StopMacWakeListener()
+    {
+        try { _macWakeCts?.Cancel(); } catch { }
+        try { _macWakeListener?.Stop(); } catch { }
+        try
+        {
+            if (System.IO.File.Exists(MacManagerPortFile))
+            {
+                string raw = System.IO.File.ReadAllText(MacManagerPortFile).Trim();
+                if (raw.StartsWith($"{Environment.ProcessId}:", StringComparison.Ordinal))
+                    System.IO.File.Delete(MacManagerPortFile);
+            }
+        }
+        catch { }
+    }
+
     private static void StartHostPidWatchdog(int hostPid)
     {
         _ = System.Threading.Tasks.Task.Run(async () =>
@@ -204,6 +262,10 @@ public partial class App : Application
         {
             SetMacAccessoryActivationPolicy();
             StartHostPidWatchdog(hostPid);
+        }
+        if (OperatingSystem.IsMacOS())
+        {
+            StartMacWakeListener();
         }
         if (!startMinimized)
         {
@@ -322,6 +384,7 @@ public partial class App : Application
         }
         catch { }
 
+        try { StopMacWakeListener(); } catch { }
         try { Ioc.Default.GetService<IRemoteControlService>()?.Stop(); } catch { }
         await Ioc.Default.GetRequiredService<IDiagnosticsService>().DisposeAsync();
     }

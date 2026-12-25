@@ -11,6 +11,11 @@ public partial class JumpUserControl : UserControl
     {
         InitializeComponent();
         Cells.DropDownOpened += Cells_DropDownOpened;
+        Loaded += (_, _) =>
+        {
+            if (DataContext is JumpViewModel vm && vm.Cells.Count == 0)
+                vm.GetCurrentCommand.Execute(null);
+        };
         AddHandler(InputElement.KeyDownEvent, Cells_KeyDown, RoutingStrategies.Tunnel);
     }
 

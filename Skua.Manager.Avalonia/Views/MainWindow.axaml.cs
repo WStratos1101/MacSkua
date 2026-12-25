@@ -26,6 +26,33 @@ public partial class MainWindow : Window
     [DllImport("user32.dll")]
     private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
 
+    [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_getClass")]
+    private static extern IntPtr ObjC_GetClass(string name);
+
+    [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "sel_registerName")]
+    private static extern IntPtr ObjC_RegisterName(string name);
+
+    [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
+    private static extern IntPtr ObjC_MsgSend(IntPtr receiver, IntPtr selector);
+
+    [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
+    private static extern void ObjC_MsgSend_Void_Bool(IntPtr receiver, IntPtr selector, [MarshalAs(UnmanagedType.I1)] bool arg);
+
+    private static void ActivateMacApplication()
+    {
+        if (!OperatingSystem.IsMacOS())
+            return;
+        try
+        {
+            IntPtr clsApp = ObjC_GetClass("NSApplication");
+            if (clsApp == IntPtr.Zero) return;
+            IntPtr app = ObjC_MsgSend(clsApp, ObjC_RegisterName("sharedApplication"));
+            if (app == IntPtr.Zero) return;
+            ObjC_MsgSend_Void_Bool(app, ObjC_RegisterName("activateIgnoringOtherApps:"), true);
+        }
+        catch { }
+    }
+
     public MainWindow()
     {
         InitializeComponent();
@@ -117,6 +144,10 @@ public partial class MainWindow : Window
         {
             ShowWindow(handle, 5); // SW_SHOW: un-minimizing is done above; SW_RESTORE would also un-maximize
             SetForegroundWindow(handle);
+        }
+        else if (OperatingSystem.IsMacOS())
+        {
+            ActivateMacApplication();
         }
     }
 

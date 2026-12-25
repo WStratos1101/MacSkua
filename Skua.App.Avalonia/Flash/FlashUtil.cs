@@ -794,6 +794,9 @@ public class FlashUtil : IFlashUtil
         psi.ArgumentList.Add("show-all");
         psi.ArgumentList.Add(swfPath);
         psi.Environment["MACSKUA_MAC_GLUE"] = "1";
+        // Spread new vector shape uploads across frames so showing all 4 players at HIGH quality
+        // never causes a multi-hundred-ms main-thread hitch on room entry or respawn.
+        psi.Environment["RUFFLE_SHAPE_BUDGET"] = "1";
 
         Console.WriteLine($"[MacFlashUtil] Launching native MacSkuaPlayer (Metal): {playerPath} (port {port})");
         _hostProcess = Process.Start(psi);
@@ -821,7 +824,7 @@ public class FlashUtil : IFlashUtil
         try
         {
             string playerCfgDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MacSkuaPlayer");
-            string initMarker = Path.Combine(playerCfgDir, ".smooth_default_init");
+            string initMarker = Path.Combine(playerCfgDir, ".smooth_default_init_v2");
             if (File.Exists(initMarker))
                 return;
 
@@ -829,6 +832,11 @@ public class FlashUtil : IFlashUtil
             string perfFile = Path.Combine(playerCfgDir, "mugetsu-performance.txt");
             if (!File.Exists(perfFile))
                 File.WriteAllText(perfFile, "balanced\n");
+            // Enable Mugetsu's built-in 60 Hz frame interpolation so walking & animations render smoothly
+            // at monitor refresh rate while keeping AQW's SWF logic at native speed (auto-pauses at 0% GPU when hidden).
+            string interpFile = Path.Combine(playerCfgDir, "mugetsu-interpolation.txt");
+            if (!File.Exists(interpFile))
+                File.WriteAllText(interpFile, "on\n");
             File.WriteAllText(initMarker, "1\n");
         }
         catch { }
@@ -1104,23 +1112,17 @@ public class FlashUtil : IFlashUtil
         }
     }
 
-    [DllImport("/usr/lib/libSystem.B.dylib", EntryPoint = "setpriority")]
-    private static extern int MacSetPriority(int which, int who, int prio);
-
     public void SetHostProcessPriority(bool highPriority)
     {
         if (!OperatingSystem.IsMacOS())
             return;
         try
         {
+            // Switch MacSkuaPlayer thread QoS reversibly (P-cores USER_INTERACTIVE vs E-cores UTILITY).
+            // Do NOT call setpriority(PRIO_PROCESS, ..., +10): on macOS a non-root process can raise
+            // nice but can never lower it back to 0 (EACCES), permanently lagging the game after one switch.
             if (_useRuffle)
                 EnqueueRuffleCommand("macSkuaQos", new object[] { highPriority });
-            Process? proc = _hostProcess;
-            if (proc is not null && !proc.HasExited)
-            {
-                // PRIO_PROCESS = 0; nice 0 = normal interactive, nice 10 = background/efficiency
-                MacSetPriority(0, proc.Id, highPriority ? 0 : 10);
-            }
         }
         catch { }
     }
