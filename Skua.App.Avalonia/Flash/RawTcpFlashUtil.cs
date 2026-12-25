@@ -979,6 +979,8 @@ public sealed class RawTcpFlashUtil : IFlashUtil
                     if (pVal["intMPMax"] is not null) _maxMp = pVal["intMPMax"]!.Value<int>();
                     if (pVal["intState"] is not null) _playerState = pVal["intState"]!.Value<int>();
                     bool isNowAlive = _playerState != 0 && (_maxHp <= 0 || _hp > 0);
+                    if (!wasDead && !isNowAlive)
+                        ClearShortCombatSelfAurasLocked();
                     if (wasDead && isNowAlive)
                         _pendingRespawnMove = true;
                     if (pVal["sta"] is JObject staObj)
@@ -1056,14 +1058,42 @@ public sealed class RawTcpFlashUtil : IFlashUtil
                             continue;
                         }
 
+                        if (aCmd == "aura--")
+                        {
+                            if (dict.TryGetValue(nam, out JObject? cur) && !IsAuraExpired(cur, nowMs))
+                            {
+                                float curVal = cur["val"]?.Value<float>() ?? 1f;
+                                float decVal = a["val"]?.Value<float>() ?? 1f;
+                                if (decVal <= 0f) decVal = 1f;
+                                float nextVal = curVal - decVal;
+                                if (nextVal <= 0f)
+                                    dict.Remove(nam);
+                                else
+                                    cur["val"] = nextVal;
+                            }
+                            else
+                            {
+                                dict.Remove(nam);
+                            }
+                            continue;
+                        }
+
                         JObject clone = (JObject)a.DeepClone();
                         clone["ts"] = nowMs;
                         clone["cLeaf"] = "cycle_";
-                        if (aCmd == "aura++" && dict.TryGetValue(nam, out JObject? prev))
+                        if (aCmd == "aura++")
                         {
-                            float prevVal = prev["val"]?.Value<float>() ?? 1f;
                             float addVal = clone["val"]?.Value<float>() ?? 1f;
-                            clone["val"] = prevVal + (addVal <= 0 ? 1f : addVal);
+                            if (addVal <= 0f) addVal = 1f;
+                            if (dict.TryGetValue(nam, out JObject? prev) && !IsAuraExpired(prev, nowMs))
+                            {
+                                float prevVal = prev["val"]?.Value<float>() ?? 1f;
+                                clone["val"] = prevVal + addVal;
+                            }
+                            else
+                            {
+                                clone["val"] = addVal;
+                            }
                         }
                         dict[nam] = clone;
                     }
@@ -1100,6 +1130,8 @@ public sealed class RawTcpFlashUtil : IFlashUtil
             if (uObj["strPad"] is not null) _pad = uObj["strPad"]!.Value<string>() ?? _pad;
             if (uObj["afk"] is not null) _afk = uObj["afk"]!.Value<bool>();
             bool isNowAlive = _playerState != 0 && (_maxHp <= 0 || _hp > 0);
+            if (!wasDead && !isNowAlive)
+                ClearShortCombatSelfAurasLocked();
             if (wasDead && isNowAlive)
                 _pendingRespawnMove = true;
         }
@@ -2332,6 +2364,17 @@ public sealed class RawTcpFlashUtil : IFlashUtil
     private bool IsSelfIncapacitatedLocked(long nowMs) =>
         GetIncapacitatingAuraReasonLocked(nowMs) is not null;
 
+    private double GetGcdMsLocked() =>
+        1500.0 * (1.0 - Math.Clamp(_haste, -1.0, 0.5));
+
+    private double GetEffectiveCooldownMsLocked(int index, int rawCdMs)
+    {
+        // In AQW, Haste reduces class skills (aa, a1..a4) but NEVER reduces consumables/scrolls (slot 5 / i1).
+        if (index == 5)
+            return rawCdMs;
+        return rawCdMs * (1.0 - Math.Clamp(_haste, -1.0, 0.5));
+    }
+
     private bool CanUseSkill(int index)
     {
         lock (_stateLock)
@@ -2346,12 +2389,8 @@ public sealed class RawTcpFlashUtil : IFlashUtil
             if (IsSelfIncapacitatedLocked(nowMs))
                 return false;
 
-            if (index is >= 1 and <= 4)
-            {
-                double gcdMs = 1500.0 * (1.0 - Math.Clamp(_haste, -1.0, 0.5));
-                if ((now - _lastGcdUtc).TotalMilliseconds < gcdMs)
-                    return false;
-            }
+            if (index is >= 1 and <= 4 && (now - _lastGcdUtc).TotalMilliseconds < GetGcdMsLocked())
+                return false;
 
             int mpCost = sk["mp"]?.Value<int>() ?? 0;
             if (_maxMp > 0 && _mp < mpCost)
@@ -2359,8 +2398,7 @@ public sealed class RawTcpFlashUtil : IFlashUtil
 
             long lastTs = sk["ts"]?.Value<long>() ?? 0;
             int cd = sk["cd"]?.Value<int>() ?? 2000;
-            double effCd = cd * (1.0 - Math.Clamp(_haste, -1.0, 0.5));
-            return (nowMs - lastTs) >= effCd;
+            return (nowMs - lastTs) >= GetEffectiveCooldownMsLocked(index, cd);
         }
     }
 
@@ -2383,17 +2421,12 @@ public sealed class RawTcpFlashUtil : IFlashUtil
             if (IsSelfIncapacitatedLocked(nowMs))
                 return false;
 
-            if (index is >= 1 and <= 4)
-            {
-                double gcdMs = 1500.0 * (1.0 - Math.Clamp(_haste, -1.0, 0.5));
-                if ((now - _lastGcdUtc).TotalMilliseconds < gcdMs)
-                    return false;
-            }
+            if (index is >= 1 and <= 4 && (now - _lastGcdUtc).TotalMilliseconds < GetGcdMsLocked())
+                return false;
 
             long lastTs = sk["ts"]?.Value<long>() ?? 0;
             int cd = sk["cd"]?.Value<int>() ?? 2000;
-            double effCd = cd * (1.0 - Math.Clamp(_haste, -1.0, 0.5));
-            if ((nowMs - lastTs) < effCd)
+            if ((nowMs - lastTs) < GetEffectiveCooldownMsLocked(index, cd))
                 return false;
 
             int mpCost = sk["mp"]?.Value<int>() ?? 0;
@@ -2603,15 +2636,38 @@ public sealed class RawTcpFlashUtil : IFlashUtil
         return true;
     }
 
+    // 350ms grace covers real Twilly ping (~280ms) for safety debuffs (Magia Burn/Focus)
+    // without artificially stretching short 5s debuffs (Chaorrupted/Doomed to Fail) by +1.5s.
+    private const long AuraExpiryGraceMs = 350L;
+
+    private static bool IsAuraExpired(JObject a, long nowMs)
+    {
+        int dur = a["dur"]?.Value<int>() ?? 0;
+        long ts = a["ts"]?.Value<long>() ?? 0;
+        return dur > 0 && ts > 0 && (nowMs - ts) >= (dur * 1000L + AuraExpiryGraceMs);
+    }
+
+    private void ClearShortCombatSelfAurasLocked()
+    {
+        // Clear combat buffs/debuffs on death while preserving long-duration Tonics/Elixirs (15 min) and passives.
+        List<string> toRemove = new();
+        foreach (KeyValuePair<string, JObject> kv in _selfAuras)
+        {
+            int dur = kv.Value["dur"]?.Value<int>() ?? 0;
+            string? potType = kv.Value["potionType"]?.Value<string>();
+            if (dur > 0 && dur <= 120 && string.IsNullOrWhiteSpace(potType))
+                toRemove.Add(kv.Key);
+        }
+        foreach (string key in toRemove)
+            _selfAuras.Remove(key);
+    }
+
     private static bool TryGetActiveAura(Dictionary<string, JObject> dict, string auraName, out JObject? aura)
     {
         aura = null;
         if (string.IsNullOrWhiteSpace(auraName) || !dict.TryGetValue(auraName, out JObject? a))
             return false;
-        long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        int dur = a["dur"]?.Value<int>() ?? 0;
-        long ts = a["ts"]?.Value<long>() ?? 0;
-        if (dur > 0 && ts > 0 && (nowMs - ts) >= (dur * 1000L + 1500L))
+        if (IsAuraExpired(a, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()))
             return false;
         aura = a;
         return true;
@@ -2622,9 +2678,7 @@ public sealed class RawTcpFlashUtil : IFlashUtil
         long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         foreach (JObject a in dict.Values)
         {
-            int dur = a["dur"]?.Value<int>() ?? 0;
-            long ts = a["ts"]?.Value<long>() ?? 0;
-            if (dur <= 0 || ts == 0 || (nowMs - ts) < (dur * 1000L + 1500L))
+            if (!IsAuraExpired(a, nowMs))
                 return true;
         }
         return false;
@@ -2636,9 +2690,7 @@ public sealed class RawTcpFlashUtil : IFlashUtil
         JArray arr = new();
         foreach (JObject a in dict.Values)
         {
-            int dur = a["dur"]?.Value<int>() ?? 0;
-            long ts = a["ts"]?.Value<long>() ?? 0;
-            if (dur <= 0 || ts == 0 || (nowMs - ts) < (dur * 1000L + 1500L))
+            if (!IsAuraExpired(a, nowMs))
                 arr.Add(a.DeepClone());
         }
         return arr.ToString(Formatting.None);
@@ -2650,11 +2702,11 @@ public sealed class RawTcpFlashUtil : IFlashUtil
         JArray arr = new();
         foreach (JObject a in dict.Values)
         {
-            int dur = a["dur"]?.Value<int>() ?? 0;
-            long ts = a["ts"]?.Value<long>() ?? 0;
-            if (dur > 0 && ts > 0 && (nowMs - ts) >= (dur * 1000L + 1500L))
+            if (IsAuraExpired(a, nowMs))
                 continue;
 
+            int dur = a["dur"]?.Value<int>() ?? 0;
+            long ts = a["ts"]?.Value<long>() ?? 0;
             double remaining = dur > 0 && ts > 0
                 ? Math.Max(0.0, dur - (nowMs - ts) / 1000.0)
                 : 0.0;

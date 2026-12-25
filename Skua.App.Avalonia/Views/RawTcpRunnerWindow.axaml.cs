@@ -252,6 +252,8 @@ public partial class RawTcpRunnerWindow : Window
         AutoClassCboCheck.IsChecked = _settings.Maid.AutoClassFromCbo;
 
         QuestSyncCheck.IsChecked = _settings.LootQuest.QuestSync;
+        AcceptACDropsCheck.IsChecked = _settings.LootQuest.AcceptACDrops;
+        AcceptAllDropsCheck.IsChecked = _settings.LootQuest.AcceptAllDrops;
         WhitelistCheck.IsChecked = _settings.LootQuest.EnableDropWhitelist;
         WhitelistBox.Text = _settings.LootQuest.DropWhitelistCsv;
         BlacklistCheck.IsChecked = _settings.LootQuest.EnableDropBlacklist;
@@ -281,6 +283,8 @@ public partial class RawTcpRunnerWindow : Window
         _settings.Maid.AutoClassFromCbo = AutoClassCboCheck.IsChecked == true;
 
         _settings.LootQuest.QuestSync = QuestSyncCheck.IsChecked == true;
+        _settings.LootQuest.AcceptACDrops = AcceptACDropsCheck.IsChecked == true;
+        _settings.LootQuest.AcceptAllDrops = AcceptAllDropsCheck.IsChecked == true;
         _settings.LootQuest.EnableDropWhitelist = WhitelistCheck.IsChecked == true;
         _settings.LootQuest.DropWhitelistCsv = (WhitelistBox.Text ?? string.Empty).Trim();
         _settings.LootQuest.EnableDropBlacklist = BlacklistCheck.IsChecked == true;
@@ -864,6 +868,35 @@ public partial class RawTcpRunnerWindow : Window
     {
         foreach (RawTcpSlotItem slot in _slots.Where(s => s.BackendConnected && s.BackendPort > 0).ToArray())
             await PushConfigToSlotAsync(slot);
+    }
+
+    public void ForwardLeaderQuestEvents(string leaderUsername, IReadOnlyList<(string Action, int QuestId)> events)
+    {
+        if (events is null || events.Count == 0 || string.IsNullOrWhiteSpace(leaderUsername))
+            return;
+        if (_settings.Mode != SkadiMode.Assist || !_settings.LootQuest.QuestSync)
+            return;
+
+        string configuredLeader = (_settings.Leader ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(configuredLeader) ||
+            !string.Equals(configuredLeader, leaderUsername.Trim(), StringComparison.OrdinalIgnoreCase))
+            return;
+
+        RawTcpSlotItem[] onlineSlots = _slots
+            .Where(s => s.BackendConnected && s.BackendPort > 0 &&
+                        !string.Equals(s.Username, leaderUsername.Trim(), StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        if (onlineSlots.Length == 0)
+            return;
+
+        foreach (var (action, questId) in events)
+        {
+            foreach (RawTcpSlotItem slot in onlineSlots)
+            {
+                int port = slot.BackendPort;
+                _ = SendBackendCommandAsync(port, new { cmd = "skadiSyncQuest", action, questId }, timeoutMs: 4000);
+            }
+        }
     }
 
     private async Task StartSlotAsync(RawTcpSlotItem slot, bool autoStartScript)

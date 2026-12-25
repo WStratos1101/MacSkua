@@ -275,6 +275,11 @@
                     <TextBlock Text="Loot &amp; Quest" FontSize="10.5" FontWeight="SemiBold" Foreground="#93C5FD" />
                     <CheckBox x:Name="QuestSyncCheck" Classes="compact" Content="Quest Sync (.acc / .turnin)" IsCheckedChanged="InlineSetting_Changed" />
 
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
+                      <CheckBox Grid.Column="0" x:Name="AcceptACDropsCheck" Classes="compact" Content="Accept AC Drops" IsCheckedChanged="InlineSetting_Changed" />
+                      <CheckBox Grid.Column="1" x:Name="AcceptAllDropsCheck" Classes="compact" Content="Accept All Drops" IsCheckedChanged="InlineSetting_Changed" />
+                    </Grid>
+
                     <CheckBox x:Name="WhitelistCheck" Classes="compact" Content="Drop Whitelist" IsCheckedChanged="InlineSetting_Changed" />
                     <TextBox x:Name="WhitelistBox" FontSize="10.5" Height="26" PlaceholderText="Comma-separated names" LostFocus="InlineText_LostFocus" />
 

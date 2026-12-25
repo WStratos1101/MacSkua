@@ -61,6 +61,7 @@ public partial class MacTabbedHostWindow : Window
         public bool HidePlayers { get; set; }
         public string Backend { get; set; } = string.Empty;
         public string[] Plugins { get; set; } = Array.Empty<string>();
+        public List<(string Action, int QuestId)>? PendingQuestEvents { get; set; }
         public bool IsClosing { get; set; }
     }
 
@@ -991,6 +992,7 @@ public partial class MacTabbedHostWindow : Window
         bool changed = false;
 
         List<TabSession>? newlyLoaded = null;
+        List<(string Leader, List<(string Action, int QuestId)> Events)>? questSyncBatch = null;
         bool activeToolWindowClosed = false;
 
         foreach (TabSession tab in snapshot)
@@ -1007,6 +1009,12 @@ public partial class MacTabbedHostWindow : Window
             bool isLite = tab != _activeTab;
             if (await RefreshTabStatusAsync(tab, isLite).ConfigureAwait(false))
             {
+                if (tab.PendingQuestEvents is { Count: > 0 } qEvents && !string.IsNullOrWhiteSpace(tab.DisplayName))
+                {
+                    questSyncBatch ??= new List<(string, List<(string, int)>)>();
+                    questSyncBatch.Add((tab.DisplayName, qEvents));
+                    tab.PendingQuestEvents = null;
+                }
                 if (!oldLoaded && tab.Loaded)
                 {
                     newlyLoaded ??= new List<TabSession>();
@@ -1029,6 +1037,11 @@ public partial class MacTabbedHostWindow : Window
         {
             if (_closing)
                 return;
+            if (questSyncBatch is not null && _rawTcpWindow is not null)
+            {
+                foreach (var (leaderName, events) in questSyncBatch)
+                    _rawTcpWindow.ForwardLeaderQuestEvents(leaderName, events);
+            }
             if (newlyLoaded is not null)
             {
                 foreach (TabSession loadedTab in newlyLoaded)
@@ -1096,6 +1109,19 @@ public partial class MacTabbedHostWindow : Window
             if (root.TryGetProperty("plugins", out var plEl) && plEl.ValueKind == JsonValueKind.Array)
             {
                 tab.Plugins = plEl.EnumerateArray().Select(x => x.GetString() ?? string.Empty).Where(s => !string.IsNullOrWhiteSpace(s)).ToArray();
+            }
+            if (root.TryGetProperty("questEvents", out var qeEl) && qeEl.ValueKind == JsonValueKind.Array && qeEl.GetArrayLength() > 0)
+            {
+                List<(string, int)> events = new();
+                foreach (JsonElement item in qeEl.EnumerateArray())
+                {
+                    string action = item.TryGetProperty("action", out var actEl) ? (actEl.GetString() ?? string.Empty) : string.Empty;
+                    int id = item.TryGetProperty("id", out var idEl) ? idEl.GetInt32() : 0;
+                    if (id > 0 && !string.IsNullOrWhiteSpace(action))
+                        events.Add((action, id));
+                }
+                if (events.Count > 0)
+                    tab.PendingQuestEvents = events;
             }
             return true;
         }

@@ -59,6 +59,7 @@ public sealed class MacTabBackendHost : IDisposable
     private string _cachedFullMap = string.Empty;
     private DateTime _lastSlowStatusPollUtc = DateTime.MinValue;
     private readonly ConcurrentQueue<string> _rawTcpLogs = new();
+    private readonly ConcurrentQueue<(string Action, int QuestId)> _pendingQuestEvents = new();
     private SkadiAssistEngine? _skadiAssist;
 
     public MacTabBackendHost(int controlPort, int hostPid)
@@ -160,6 +161,22 @@ public sealed class MacTabBackendHost : IDisposable
             macFlash.UseOsrMode = false;
             macFlash.HostKeyDown += OnHostKeyDown;
             ApplyMacQoS(highPriority: true);
+            StrongReferenceMessenger.Default.Register<MacTabBackendHost, QuestAcceptedMessage, int>(
+                this,
+                (int)MessageChannels.GameEvents,
+                static (recipient, msg) =>
+                {
+                    if (msg.QuestID > 0)
+                        recipient.EnqueueQuestEvent("accept", msg.QuestID);
+                });
+            StrongReferenceMessenger.Default.Register<MacTabBackendHost, QuestTurninMessage, int>(
+                this,
+                (int)MessageChannels.GameEvents,
+                static (recipient, msg) =>
+                {
+                    if (msg.QuestID > 0)
+                        recipient.EnqueueQuestEvent("complete", msg.QuestID);
+                });
         }
         else if (_flash is RawTcpFlashUtil rawFlash)
         {
@@ -215,6 +232,13 @@ public sealed class MacTabBackendHost : IDisposable
         _rawTcpLogs.Enqueue(line);
         while (_rawTcpLogs.Count > 300)
             _rawTcpLogs.TryDequeue(out _);
+    }
+
+    private void EnqueueQuestEvent(string action, int questId)
+    {
+        _pendingQuestEvents.Enqueue((action, questId));
+        while (_pendingQuestEvents.Count > 32)
+            _pendingQuestEvents.TryDequeue(out _);
     }
 
     private void OnHostKeyDown(string keyName, string code, bool ctrl, bool alt, bool shift, bool meta)
@@ -465,6 +489,14 @@ public sealed class MacTabBackendHost : IDisposable
                 string backendName = _flash is FlashUtil mf ? mf.ActiveBackendName
                     : _flash is RawTcpFlashUtil ? "RawTCP"
                     : "Flash";
+
+                List<object>? questEvents = null;
+                while (_pendingQuestEvents.TryDequeue(out var qev))
+                {
+                    questEvents ??= new List<object>();
+                    questEvents.Add(new { action = qev.Action, id = qev.QuestId });
+                }
+
                 return JsonSerializer.Serialize(new
                 {
                     ok = true,
@@ -492,7 +524,8 @@ public sealed class MacTabBackendHost : IDisposable
                     disableFx = _options.DisableFX,
                     hidePlayers = _options.HidePlayers,
                     autoRunning = Ioc.Default.GetService<IScriptAuto>()?.IsRunning ?? false,
-                    plugins = pluginNames
+                    plugins = pluginNames,
+                    questEvents = questEvents ?? (object)Array.Empty<object>()
                 });
             }
 
@@ -539,6 +572,17 @@ public sealed class MacTabBackendHost : IDisposable
                     ? parsed
                     : SkadiMode.Bot;
                 _skadiAssist.SetMode(mode);
+                return "{\"ok\":true}";
+            }
+
+            case "skadiSyncQuest":
+            {
+                if (_skadiAssist is null)
+                    return "{\"ok\":false,\"error\":\"Not a RawTCP backend\"}";
+                string action = root.TryGetProperty("action", out var aEl) ? (aEl.GetString() ?? string.Empty) : string.Empty;
+                int questId = root.TryGetProperty("questId", out var qEl) ? qEl.GetInt32() : 0;
+                if (questId > 0 && !string.IsNullOrWhiteSpace(action))
+                    _skadiAssist.SyncQuestFromLeader(action, questId);
                 return "{\"ok\":true}";
             }
 

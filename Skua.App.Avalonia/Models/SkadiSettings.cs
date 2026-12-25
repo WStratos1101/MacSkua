@@ -44,7 +44,7 @@ public sealed class SkadiFollowSettings
     public bool CopyWalk { get; set; } = true;
     public bool PassiveAttack { get; set; } = false;
     public bool AlwaysGoto { get; set; } = true;
-    public SkadiParkMode ParkMode { get; set; } = SkadiParkMode.Whitemap;
+    public SkadiParkMode ParkMode { get; set; } = SkadiParkMode.Stay;
     public bool AutoRelogin { get; set; } = true;
 }
 
@@ -60,6 +60,8 @@ public sealed class SkadiMaidSettings
 public sealed class SkadiLootQuestSettings
 {
     public bool QuestSync { get; set; } = true;
+    public bool AcceptACDrops { get; set; } = false;
+    public bool AcceptAllDrops { get; set; } = false;
     public bool EnableDropWhitelist { get; set; } = false;
     public string DropWhitelistCsv { get; set; } = string.Empty;
     public bool EnableDropBlacklist { get; set; } = false;

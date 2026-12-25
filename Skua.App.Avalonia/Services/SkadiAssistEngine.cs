@@ -52,6 +52,7 @@ public sealed class SkadiAssistEngine : IDisposable
     private DateTimeOffset _leaderMissingSinceUtc = DateTimeOffset.MinValue;
     private bool _skillStartedByAssist;
     private bool _skillPausedByAssist;
+    private bool _dropsManagedByAssist;
     private bool _parked;
     private string _lastSkillKey = string.Empty;
 
@@ -138,9 +139,66 @@ public sealed class SkadiAssistEngine : IDisposable
         _assistEnabled = false;
         _counterActive = false;
         try { _bot.Combat.StopAttacking = false; } catch { }
+        if (_dropsManagedByAssist)
+        {
+            _dropsManagedByAssist = false;
+            try
+            {
+                _bot.Options.AcceptAllDrops = false;
+                _bot.Options.AcceptACDrops = false;
+                _bot.Drops.RejectElse = false;
+            }
+            catch { }
+        }
         StopAssistSkill();
         CurrentOwner = _scriptManager.ScriptRunning ? OwnerState.BotRunning : OwnerState.Idle;
         _log($"[SKADI:Assist] Stopped ({reason}).");
+    }
+
+    private readonly SemaphoreSlim _questSyncGate = new(1, 1);
+
+    public void SyncQuestFromLeader(string action, int questId)
+    {
+        if (questId <= 0 || !_assistEnabled || _userPaused || _scriptManager.ScriptRunning)
+            return;
+
+        SkadiAssistConfigPayload cfg;
+        lock (_configLock) { cfg = _config; }
+        if (cfg.Mode != SkadiMode.Assist || !cfg.LootQuest.QuestSync)
+            return;
+
+        string normalized = (action ?? string.Empty).Trim().ToLowerInvariant();
+        _ = Task.Run(async () =>
+        {
+            await _questSyncGate.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                if (normalized == "accept")
+                {
+                    if (!_bot.Quests.IsInProgress(questId))
+                    {
+                        _bot.Quests.Accept(questId);
+                        _log($"[SKADI:QuestSync] Auto-accepted quest {questId} (synced from Leader).");
+                    }
+                }
+                else if (normalized == "complete")
+                {
+                    if (_bot.Quests.IsInProgress(questId))
+                    {
+                        _bot.Quests.Complete(questId);
+                        _log($"[SKADI:QuestSync] Auto-completed quest {questId} (synced from Leader).");
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _log($"[SKADI:QuestSync] Sync {normalized} quest {questId} error: {ex.Message}");
+            }
+            finally
+            {
+                _questSyncGate.Release();
+            }
+        });
     }
 
     private void EnsureLoopStarted()
@@ -240,21 +298,41 @@ public sealed class SkadiAssistEngine : IDisposable
                     if (leaderInfo is null)
                     {
                         PauseAssistSkill();
+                        DateTimeOffset now = DateTimeOffset.UtcNow;
                         if (_leaderMissingSinceUtc == DateTimeOffset.MinValue)
-                            _leaderMissingSinceUtc = DateTimeOffset.UtcNow;
+                            _leaderMissingSinceUtc = now;
 
-                        if (cfg.Follow.AlwaysGoto && (DateTimeOffset.UtcNow - _lastGotoUtc).TotalSeconds >= 3.0)
+                        if (cfg.Follow.AlwaysGoto)
                         {
-                            _lastGotoUtc = DateTimeOffset.UtcNow;
-                            _parked = false;
-                            try
+                            // Avoid ping-ponging between Leader's map and Park map:
+                            // - While unparked, retry /goto every 4s; only park after 25s missing AND at least 3.5s
+                            //   after the last /goto so the newly joined map has time to load uoBranch.
+                            // - While parked, retry /goto slowly (every 15s) and reset the missing timer on retry.
+                            double gotoCooldown = _parked ? 15.0 : 4.0;
+                            if ((now - _lastGotoUtc).TotalSeconds >= gotoCooldown)
                             {
-                                _bot.Send.Packet($"%xt%zm%cmd%{_bot.Map.RoomID}%goto%{leader}%");
+                                _lastGotoUtc = now;
+                                if (_parked)
+                                {
+                                    _parked = false;
+                                    _leaderMissingSinceUtc = now;
+                                }
+                                try
+                                {
+                                    _bot.Send.Packet($"%xt%zm%cmd%{_bot.Map.RoomID}%goto%{leader}%");
+                                }
+                                catch { }
                             }
-                            catch { }
+                            else if (!_parked && cfg.Follow.ParkMode != SkadiParkMode.Stay &&
+                                     (now - _leaderMissingSinceUtc).TotalSeconds >= 25.0 &&
+                                     (now - _lastGotoUtc).TotalSeconds >= 3.5)
+                            {
+                                _lastGotoUtc = now;
+                                ParkAccount(cfg.Follow.ParkMode);
+                            }
                         }
                         else if (!_parked && cfg.Follow.ParkMode != SkadiParkMode.Stay &&
-                                 (DateTimeOffset.UtcNow - _leaderMissingSinceUtc).TotalSeconds >= 20)
+                                 (now - _leaderMissingSinceUtc).TotalSeconds >= 20.0)
                         {
                             ParkAccount(cfg.Follow.ParkMode);
                         }
@@ -731,15 +809,13 @@ public sealed class SkadiAssistEngine : IDisposable
             string[] whitelist = SkadiLootQuestSettings.SplitCsv(cfg.LootQuest.DropWhitelistCsv);
             string[] blacklist = SkadiLootQuestSettings.SplitCsv(cfg.LootQuest.DropBlacklistCsv);
 
-            if (cfg.LootQuest.EnableDropWhitelist && whitelist.Length > 0)
-            {
-                _bot.Drops.Clear();
-                _bot.Drops.Add(whitelist);
-                _bot.Drops.RejectElse = true;
-                if (!_bot.Drops.Enabled)
-                    _bot.Drops.Start();
-            }
-            else if (cfg.LootQuest.EnableDropBlacklist && blacklist.Length > 0)
+            bool acceptAll = cfg.LootQuest.AcceptAllDrops;
+            bool acceptAc = cfg.LootQuest.AcceptACDrops;
+            bool useWhitelist = cfg.LootQuest.EnableDropWhitelist && whitelist.Length > 0;
+            bool useBlacklist = cfg.LootQuest.EnableDropBlacklist && blacklist.Length > 0;
+
+            // Reject blacklisted drops first before AcceptAll/AcceptAC runs
+            if (useBlacklist)
             {
                 string[] current = _bot.Drops.CurrentDrops.ToArray();
                 bool hasBlacklisted = current.Any(d =>
@@ -751,6 +827,33 @@ public sealed class SkadiAssistEngine : IDisposable
                         .ToArray();
                     _bot.Drops.RejectExcept(keep);
                 }
+            }
+
+            _bot.Options.AcceptAllDrops = acceptAll;
+            _bot.Options.AcceptACDrops = acceptAc;
+
+            if (useWhitelist && !acceptAll)
+            {
+                _bot.Drops.Clear();
+                _bot.Drops.Add(whitelist);
+                _bot.Drops.RejectElse = !acceptAc;
+            }
+            else
+            {
+                _bot.Drops.RejectElse = false;
+            }
+
+            if (acceptAll || acceptAc || useWhitelist)
+            {
+                _dropsManagedByAssist = true;
+                if (!_bot.Drops.Enabled)
+                    _bot.Drops.Start();
+            }
+            else if (_dropsManagedByAssist)
+            {
+                _dropsManagedByAssist = false;
+                if (_bot.Drops.Enabled)
+                    _bot.Drops.Stop();
             }
         }
         catch { }
