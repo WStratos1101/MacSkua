@@ -2213,9 +2213,25 @@ public sealed class RawTcpFlashUtil : IFlashUtil
 
             if (path.StartsWith("world.uoTree[", StringComparison.Ordinal))
             {
-                Match m = Regex.Match(path, @"\[\""?([^""\]]+)\""?\]");
-                if (m.Success && _uoTree.TryGetValue(m.Groups[1].Value, out JObject? uo))
-                    return uo.ToString(Formatting.None);
+                Match m = Regex.Match(path, @"^world\.uoTree\[(?:""([^""]+)""|'([^']+)'|([^\]]+))\](?:\.(.+))?$");
+                if (m.Success)
+                {
+                    string uoKey = m.Groups[1].Success ? m.Groups[1].Value
+                        : (m.Groups[2].Success ? m.Groups[2].Value : m.Groups[3].Value);
+                    if (_uoTree.TryGetValue(uoKey, out JObject? uo))
+                        return ResolveNestedJsonToken(uo, m.Groups[4].Success ? m.Groups[4].Value : null);
+                }
+                return "null";
+            }
+
+            if (path.StartsWith("world.uoTree.", StringComparison.Ordinal))
+            {
+                string rest = path["world.uoTree.".Length..];
+                int dot = rest.IndexOf('.');
+                string uoKey = dot < 0 ? rest : rest[..dot];
+                string? subPath = dot < 0 ? null : rest[(dot + 1)..];
+                if (!string.IsNullOrWhiteSpace(uoKey) && _uoTree.TryGetValue(uoKey, out JObject? uo))
+                    return ResolveNestedJsonToken(uo, subPath);
                 return "null";
             }
 
@@ -2289,6 +2305,32 @@ public sealed class RawTcpFlashUtil : IFlashUtil
                 _ => null
             };
         }
+    }
+
+    private static string ResolveNestedJsonToken(JObject root, string? subPath)
+    {
+        if (string.IsNullOrWhiteSpace(subPath))
+            return root.ToString(Formatting.None);
+
+        JToken? cur = root;
+        foreach (string seg in subPath.Split('.', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (cur is not JObject obj)
+                return "null";
+
+            JToken? next = obj[seg];
+            if (next is null)
+            {
+                JProperty? prop = obj.Properties()
+                    .FirstOrDefault(p => string.Equals(p.Name, seg, StringComparison.OrdinalIgnoreCase));
+                next = prop?.Value;
+            }
+            if (next is null)
+                return "null";
+            cur = next;
+        }
+
+        return JsonConvert.SerializeObject(cur);
     }
 
     private string GetTargetField(string field, string fallback)
