@@ -45,25 +45,75 @@ Lưu ý về nguồn gốc (Unofficial Fork): Bản port macOS này được th�
 
 ---
 
-### Hướng dẫn tải và cài đặt
+### Hướng dẫn tải và cài đặt (cho người mới, chỉ cần copy-paste)
 
-#### Cách 1: Cài nhanh bằng Homebrew (khuyên dùng)
+Cách này dùng được cho cả hai loại máy Mac: Apple Silicon (`M1 / M2 / M3 / M4` — `arm64`, đã kiểm thử) và Intel (`x86_64`, chưa kiểm thử thực tế).
 
-Tự động chọn đúng bản `arm64` (Apple Silicon) hoặc `x64` (Intel — chưa kiểm thử), cài `MacSkua.app` vào `/Applications` và gỡ sẵn cờ Gatekeeper (`xattr -cr`):
+#### Cách 1: Cài bằng Homebrew (copy-paste từng dòng — khuyên dùng)
 
+Bước 1 — Mở Terminal:
+Bấm tổ hợp phím `Cmd + Space` → gõ `Terminal` → bấm `Enter`.
+
+Bước 2 — Kiểm tra máy đã có Homebrew chưa (copy dòng dưới dán vào Terminal rồi bấm `Enter`):
+```bash
+brew --version
+```
+- Nếu hiện chữ dạng `Homebrew 7.x.x` → máy đã có sẵn, chuyển thẳng xuống Bước 5.
+- Nếu hiện `command not found: brew` → làm tiếp Bước 3.
+
+Bước 3 — Cài Homebrew (chờ vài phút cho máy tự tải):
+```bash
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+```
+- Khi thấy chữ `Password:`, nhập mật khẩu đăng nhập máy Mac của bạn rồi bấm `Enter`.
+- Lưu ý: lúc gõ mật khẩu màn hình sẽ không hiện dấu chấm hay ký tự gì — cứ gõ đúng rồi bấm `Enter`.
+- Nếu thấy hỏi `Press RETURN/ENTER to continue`, bấm `Enter`.
+
+Bước 4 — Kích hoạt lệnh `brew` (chọn đúng loại chip máy của bạn; kiểm tra tại logo Apple góc trái trên → About This Mac):
+
+- Máy Apple Silicon (chip `M1 / M2 / M3 / M4`): dán lần lượt 2 dòng sau (mỗi dòng bấm `Enter`):
+```bash
+echo 'eval "$(/opt/homebrew/bin/brew shellenv)"' >> ~/.zprofile
+```
+```bash
+eval "$(/opt/homebrew/bin/brew shellenv)"
+```
+
+- Máy Intel (dòng Processor ghi `Intel Core ...`): thường đã tự nhận sẵn, không cần làm gì thêm (hoặc dán dòng dưới nếu vẫn báo `command not found`):
+```bash
+eval "$(/usr/local/bin/brew shellenv)"
+```
+
+Bước 5 — Cấp quyền tin cậy cho kho cài đặt MacSkua:
+```bash
+brew trust wstratos1101/macskua
+```
+*(Nếu Homebrew báo không có lệnh `trust` vì bạn dùng bản Homebrew cũ hơn 7.x, bỏ qua bước này và làm tiếp Bước 6.)*
+
+Bước 6 — Cài MacSkua (Homebrew tự chọn đúng bản chip M hoặc Intel và tự bỏ chặn Gatekeeper):
 ```bash
 brew install --cask WStratos1101/macskua/macskua
 ```
 
-*(Nếu Homebrew 7+ báo tap chưa được tin cậy, chạy `brew trust wstratos1101/macskua` một lần rồi chạy lại lệnh cài.)*
+Bước 7 — Mở ứng dụng:
+```bash
+open /Applications/MacSkua.app
+```
+Từ các lần sau, bạn mở MacSkua bình thường từ Launchpad hoặc Spotlight.
 
-Cập nhật khi có bản mới:
-
+Cập nhật MacSkua khi có bản mới (copy 1 dòng này vào Terminal):
 ```bash
 brew upgrade --cask macskua
 ```
 
-#### Cách 2: Tải thủ công từ GitHub Releases
+Gỡ cài đặt (nếu cần):
+```bash
+brew uninstall --cask macskua
+```
+
+---
+
+#### Cách 2: Không dùng Homebrew (tải thủ công từ GitHub Releases)
 
 | Bước | Máy Apple Silicon (M1 / M2 / M3 / M4 — `arm64`) | Máy Intel (`x86_64` — chưa kiểm thử) |
 | --- | --- | --- |
@@ -157,25 +207,75 @@ Unofficial Fork Disclaimer: This macOS port was created independently from the o
 
 ---
 
-### Download & Installation
+### Download & Installation (beginner-friendly, copy-paste line by line)
+
+Works for both Mac architectures: Apple Silicon (`M1 / M2 / M3 / M4` — `arm64`, tested) and Intel (`x86_64`, untested on real hardware).
 
 #### Option 1: Install via Homebrew (recommended)
 
-Automatically downloads the right build (`arm64` for Apple Silicon or `x64` for Intel — untested), installs `MacSkua.app` into `/Applications`, and clears the Gatekeeper quarantine attribute (`xattr -cr`):
+Step 1 — Open Terminal:
+Press `Cmd + Space` → type `Terminal` → press `Enter`.
 
+Step 2 — Check if Homebrew is already installed (paste this line and press `Enter`):
+```bash
+brew --version
+```
+- If it prints something like `Homebrew 7.x.x` → skip straight to Step 5.
+- If it says `command not found: brew` → continue to Step 3.
+
+Step 3 — Install Homebrew (wait a few minutes for it to finish):
+```bash
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+```
+- When prompted for `Password:`, type your Mac login password and press `Enter`.
+- Note: nothing appears on screen while typing your password — this is normal.
+- If prompted `Press RETURN/ENTER to continue`, press `Enter`.
+
+Step 4 — Enable the `brew` command (pick your chip; check via Apple menu → About This Mac):
+
+- Apple Silicon (`M1 / M2 / M3 / M4`): paste these 2 lines one by one (press `Enter` after each):
+```bash
+echo 'eval "$(/opt/homebrew/bin/brew shellenv)"' >> ~/.zprofile
+```
+```bash
+eval "$(/opt/homebrew/bin/brew shellenv)"
+```
+
+- Intel (`Intel Core ...`): usually works automatically; run this only if `brew` still says `command not found`:
+```bash
+eval "$(/usr/local/bin/brew shellenv)"
+```
+
+Step 5 — Trust the MacSkua tap:
+```bash
+brew trust wstratos1101/macskua
+```
+*(If an older Homebrew version reports `unknown command: trust`, skip this step and go to Step 6.)*
+
+Step 6 — Install MacSkua (automatically downloads the right M-series or Intel build and clears Gatekeeper quarantine):
 ```bash
 brew install --cask WStratos1101/macskua/macskua
 ```
 
-*(If Homebrew 7+ prompts that the tap is untrusted, run `brew trust wstratos1101/macskua` once and re-run the install command.)*
+Step 7 — Launch MacSkua:
+```bash
+open /Applications/MacSkua.app
+```
+Afterwards, launch MacSkua anytime from Launchpad or Spotlight.
 
-Upgrade to newer releases:
-
+Upgrade when a new release comes out:
 ```bash
 brew upgrade --cask macskua
 ```
 
-#### Option 2: Manual download from GitHub Releases
+Uninstall (if needed):
+```bash
+brew uninstall --cask macskua
+```
+
+---
+
+#### Option 2: Manual download from GitHub Releases (no Homebrew required)
 
 | Step | Apple Silicon (M1 / M2 / M3 / M4 — `arm64`) | Intel (`x86_64` — untested) |
 | --- | --- | --- |
