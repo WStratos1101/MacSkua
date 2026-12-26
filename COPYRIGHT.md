@@ -5,15 +5,19 @@ MacSkua uses a **split license** separating the proprietary **SKADI Assistant** 
 ## Proprietary Component (All Rights Reserved)
 
 - **SKADI Assistant:** `© 2026 Wstratos & Nguyen Gia Bao. All rights reserved.` (`Bản quyền thuộc về Wstratos và Nguyễn Gia Bảo.`)
+- Canonical standalone repository & launch timestamp: [WStratos1101/SKADI](https://github.com/WStratos1101/SKADI) (`v1.0.0` — `2026-12-27`).
 - Governed exclusively by [LICENSE-SKADI](LICENSE-SKADI) — **NOT** licensed under MIT or GPL-3.0.
 - Covered paths:
   - `MacSkua.PacketPoC/`
+  - `Skua.App.Avalonia/Assets/skadi-icon.png`
   - `Skua.App.Avalonia/Flash/RawTcpFlashUtil.cs`
   - `Skua.App.Avalonia/Models/SkadiSettings.cs`
+  - `Skua.App.Avalonia/Services/IUltraBossStrategy.cs`
   - `Skua.App.Avalonia/Services/SkadiAssistEngine.cs`
   - `Skua.App.Avalonia/Services/SkadiAuraSkillCatalog.cs`
+  - `Skua.App.Avalonia/Services/SkadiUltraAssist.cs`
+  - `Skua.App.Avalonia/Services/UltraSpeakerStrategy.cs`
   - `Skua.App.Avalonia/Views/RawTcpRunnerWindow.axaml`, `RawTcpRunnerWindow.axaml.cs`, `RawTcpSlotItem.cs`
-  - `Skua.App.Avalonia/Views/SkadiSettingsWindow.axaml`, `SkadiSettingsWindow.axaml.cs`
   - `SKADI_GUIDE.md`
 - SKADI Assistant runs strictly in the `.NET` host layer and does not link into `MacSkuaPlayer` (GPL-3.0).
 

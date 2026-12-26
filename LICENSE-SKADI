@@ -3,21 +3,26 @@ SKADI ASSISTANT — PROPRIETARY LICENSE (ALL RIGHTS RESERVED)
 © 2026 Wstratos & Nguyen Gia Bao. All rights reserved.
 Bản quyền thuộc về Wstratos và Nguyễn Gia Bảo.
 
+Official Release Date: 2026-12-27 (UTC+7)
+Canonical Repository: https://github.com/WStratos1101/SKADI
+
 1. Scope of Proprietary Rights
 This license applies exclusively to SKADI Assistant, including its source code,
 architecture, optimization logic, aura/skill catalogs, configuration schemas,
 user interface components, and companion documentation within this repository:
 
   - MacSkua.PacketPoC/
+  - Skua.App.Avalonia/Assets/skadi-icon.png
   - Skua.App.Avalonia/Flash/RawTcpFlashUtil.cs
   - Skua.App.Avalonia/Models/SkadiSettings.cs
+  - Skua.App.Avalonia/Services/IUltraBossStrategy.cs
   - Skua.App.Avalonia/Services/SkadiAssistEngine.cs
   - Skua.App.Avalonia/Services/SkadiAuraSkillCatalog.cs
+  - Skua.App.Avalonia/Services/SkadiUltraAssist.cs
+  - Skua.App.Avalonia/Services/UltraSpeakerStrategy.cs
   - Skua.App.Avalonia/Views/RawTcpRunnerWindow.axaml
   - Skua.App.Avalonia/Views/RawTcpRunnerWindow.axaml.cs
   - Skua.App.Avalonia/Views/RawTcpSlotItem.cs
-  - Skua.App.Avalonia/Views/SkadiSettingsWindow.axaml
-  - Skua.App.Avalonia/Views/SkadiSettingsWindow.axaml.cs
   - SKADI_GUIDE.md
   - Skadi-specific integration code and configuration presets created by
     Wstratos & Nguyen Gia Bao.
