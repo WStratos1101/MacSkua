@@ -1,0 +1,55 @@
+SKADI ASSISTANT — PROPRIETARY LICENSE (ALL RIGHTS RESERVED)
+
+© 2026 Wstratos & Nguyen Gia Bao. All rights reserved.
+Bản quyền thuộc về Wstratos và Nguyễn Gia Bảo.
+
+1. Scope of Proprietary Rights
+This license applies exclusively to SKADI Assistant, including its source code,
+architecture, optimization logic, aura/skill catalogs, configuration schemas,
+user interface components, and companion documentation within this repository:
+
+  - MacSkua.PacketPoC/
+  - Skua.App.Avalonia/Flash/RawTcpFlashUtil.cs
+  - Skua.App.Avalonia/Models/SkadiSettings.cs
+  - Skua.App.Avalonia/Services/SkadiAssistEngine.cs
+  - Skua.App.Avalonia/Services/SkadiAuraSkillCatalog.cs
+  - Skua.App.Avalonia/Views/RawTcpRunnerWindow.axaml
+  - Skua.App.Avalonia/Views/RawTcpRunnerWindow.axaml.cs
+  - Skua.App.Avalonia/Views/RawTcpSlotItem.cs
+  - Skua.App.Avalonia/Views/SkadiSettingsWindow.axaml
+  - Skua.App.Avalonia/Views/SkadiSettingsWindow.axaml.cs
+  - SKADI_GUIDE.md
+  - Skadi-specific integration code and configuration presets created by
+    Wstratos & Nguyen Gia Bao.
+
+(Any third-party names or character references used solely for naming
+inspiration — such as Skadi / Seaborn from Arknights — remain the property of
+their respective owners.)
+
+2. Grant of Personal Use License
+Permission is granted solely to download and run unmodified official release
+builds of MacSkua containing SKADI Assistant for personal, non-commercial use.
+
+3. Restrictions
+Except as expressly permitted by applicable law or with prior written consent
+from the rights holders (Wstratos & Nguyen Gia Bao), you may NOT:
+  - Copy, reproduce, or republish SKADI Assistant source code, binaries, or
+    documentation in whole or in part.
+  - Modify, adapt, translate, or create derivative works based on SKADI
+    Assistant.
+  - Redistribute, sublicense, sell, rent, lease, or offer SKADI Assistant as a
+    hosted or commercial service.
+  - Reverse engineer, decompile, disassemble, or extract proprietary logic,
+    configurations, or optimization routines from SKADI Assistant builds.
+  - Remove, alter, or obscure any copyright or ownership notices.
+
+4. Separation from Open-Source Components
+SKADI Assistant operates solely in the .NET host layer and does NOT link into
+MacSkuaPlayer (GPL-3.0). It is explicitly excluded from the MIT License in
+`LICENSE`, which continues to apply strictly to upstream and MIT-licensed
+derived components of MacSkua (see `COPYRIGHT.md`).
+
+5. Disclaimer of Warranty
+SKADI Assistant is provided "AS IS", without warranty of any kind, express or
+implied. In no event shall the rights holders be liable for any claim, damages,
+account actions, or other liability arising from the use of this software.

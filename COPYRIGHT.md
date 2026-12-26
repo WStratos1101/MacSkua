@@ -1,22 +1,38 @@
-# Attribution, Credits & Third-Party Licenses
+# Copyright, Attribution & Third-Party Licenses
 
-**MacSkua** is a community macOS Apple Silicon (`arm64` + Metal) port built directly on top of open-source upstream projects.
+MacSkua uses a **split license** separating the proprietary **SKADI Assistant** component from the open-source upstream/derived MacSkua codebase.
 
-## macOS Port Attribution (Credits Only)
+## Proprietary Component (All Rights Reserved)
 
-- **Wstratos & Nguyễn Gia Bảo** — macOS Apple Silicon (`arm64`) port, unified `MacSkua.app` bundle, native Cocoa/Metal docking bridge, and macOS QoS/Scheduler adaptations.
-- **No separate copyright is claimed** by Wstratos or Nguyễn Gia Bảo over the upstream Skua, ArrowDev, VibeSkua, Ruffle, or `skua-mugetsu` codebases. All macOS port additions are contributed under the upstream **MIT License** (and GPL-3.0 where applicable to `MacSkuaPlayer` patches).
+- **SKADI Assistant:** `© 2026 Wstratos & Nguyen Gia Bao. All rights reserved.` (`Bản quyền thuộc về Wstratos và Nguyễn Gia Bảo.`)
+- Governed exclusively by [LICENSE-SKADI](LICENSE-SKADI) — **NOT** licensed under MIT or GPL-3.0.
+- Covered paths:
+  - `MacSkua.PacketPoC/`
+  - `Skua.App.Avalonia/Flash/RawTcpFlashUtil.cs`
+  - `Skua.App.Avalonia/Models/SkadiSettings.cs`
+  - `Skua.App.Avalonia/Services/SkadiAssistEngine.cs`
+  - `Skua.App.Avalonia/Services/SkadiAuraSkillCatalog.cs`
+  - `Skua.App.Avalonia/Views/RawTcpRunnerWindow.axaml`, `RawTcpRunnerWindow.axaml.cs`, `RawTcpSlotItem.cs`
+  - `Skua.App.Avalonia/Views/SkadiSettingsWindow.axaml`, `SkadiSettingsWindow.axaml.cs`
+  - `SKADI_GUIDE.md`
+- SKADI Assistant runs strictly in the `.NET` host layer and does not link into `MacSkuaPlayer` (GPL-3.0).
 
-## Upstream Projects & Licenses
+## macOS Port Attribution (Open-Source Components)
+
+- **Wstratos & Nguyễn Gia Bảo** — macOS Apple Silicon (`arm64` + Metal) & Intel (`x86_64`) port, unified `MacSkua.app` bundle, native Cocoa/Metal docking bridge, 1-click updater, and macOS QoS/Scheduler adaptations.
+- **No separate copyright is claimed** by Wstratos or Nguyễn Gia Bảo over the upstream Skua, ArrowDev, VibeSkua, Ruffle, or `skua-mugetsu` codebases.
+
+## Upstream Projects & Open-Source Licenses
 
 | Component | Upstream Project | License |
 | --- | --- | --- |
-| Core Skua framework & AS3 bridge | [auqw/skua](https://github.com/auqw/skua) | MIT License |
-| Cross-platform Avalonia UI foundation | [ArrowDev123/Skua](https://github.com/ArrowDev123/Skua) | MIT License |
-| Multi-client host, OMNISCOPE, Manager & Scheduler | [NinjaXz/VibeSkua](https://github.com/NinjaXz/VibeSkua) | MIT License |
+| Core Skua framework & AS3 bridge | [auqw/skua](https://github.com/auqw/skua) | MIT License ([LICENSE](LICENSE)) |
+| Cross-platform Avalonia UI foundation | [ArrowDev123/Skua](https://github.com/ArrowDev123/Skua) | MIT License ([LICENSE](LICENSE)) |
+| Multi-client host, OMNISCOPE, Manager & Scheduler | [NinjaXz/VibeSkua](https://github.com/NinjaXz/VibeSkua) | MIT License ([LICENSE](LICENSE)) |
 | Flash Player engine (`MacSkuaPlayer` core) | [Ruffle](https://github.com/ruffle-rs/ruffle) | MIT / Apache-2.0 |
 | Skua ExternalInterface integration for Ruffle | [retr0gr4d3/skua-mugetsu](https://github.com/retr0gr4d3/skua-mugetsu) | GPL-3.0 |
 
-## Third-Party Game Intellectual Property
+## Third-Party Intellectual Property
 
-AdventureQuest Worlds (AQW) and all associated game assets, servers, and trademarks belong to **Artix Entertainment, LLC**. MacSkua does not bundle or modify game server files.
+- AdventureQuest Worlds (AQW) and all associated game assets, servers, and trademarks belong to **Artix Entertainment, LLC**. MacSkua does not bundle or modify game server files.
+- Naming inspiration references (such as Skadi / Seaborn from Arknights) remain the property of their respective owners.

@@ -1,7 +1,22 @@
+SCOPE NOTICE (SPLIT LICENSE)
+-----------------------------
+This repository uses a split license:
+- All upstream and derivative MacSkua components (including the Skua core,
+  Avalonia UI, VibeSkua-derived host/manager, and MacSkuaPlayer patches) are
+  licensed under their respective open-source licenses: MIT (below),
+  MIT/Apache-2.0 (Ruffle), and GPL-3.0 (skua-mugetsu).
+- **SKADI Assistant** is NOT covered by the MIT License below. It is
+  proprietary software governed exclusively by `LICENSE-SKADI`
+  (© 2026 Wstratos & Nguyen Gia Bao. All rights reserved.).
+
+See `COPYRIGHT.md` for the full component-by-component breakdown.
+
+================================================================================
+
 MIT License
 
 Copyright (c) auqw/skua, ArrowDev123/Skua, and VibeSkua Contributors
-macOS Apple Silicon Port (MacSkua) credited to Wstratos & Nguyen Gia Bao
+macOS Port (MacSkua) credited to Wstratos & Nguyen Gia Bao
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
