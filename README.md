@@ -27,21 +27,21 @@ Lưu ý về nguồn gốc (Unofficial Fork): Bản port macOS này được th�
 
 ### Có gì mới ở v2.4.0
 
-#### 1. <img src="Skua.App.Avalonia/Assets/skadi-icon.png" width="22" height="22" alt="SKADI" align="absmiddle" /> SKADI v2.4 — Danh mục Aura Skill thông minh & Ưu tiên Class
+#### 1. <img src="https://raw.githubusercontent.com/WStratos1101/MacSkua/main/Skua.App.Avalonia/Assets/skadi-icon.png" width="22" height="22" alt="SKADI" align="absmiddle" /> SKADI v2.4 — Danh mục Aura Skill thông minh & Ưu tiên Class
 - Bộ nhận diện kỹ năng theo Aura (`SkadiAuraSkillCatalog`): Tự động chọn preset skill tối ưu theo từng class (như `Auto (Optimized)`, `CSS Max-Damage`, `CSS Standard`, `AI 22-Stack`, cùng các chế độ `Solo / Farm / Supp / Def / Atk / Dodge`), hỗ trợ tìm nhanh theo tên viết tắt class AQW và đồng bộ từ `AdvancedSkills.json`.
 - Ưu tiên Class Override toàn cục: Khi bạn chỉ định class cho một slot trong SKADI, script `.cs` sẽ không tự ý ghi đè đổi sang class khác; tự lấy class từ Bank về Inventory nếu cần và áp dụng ngay preset skill tương ứng.
 - Tự đồng bộ thông tin relogin cho các slot SKADI và cải thiện độ ổn định của chế độ Bot (.cs) và Assistant (Follow / Leech).
 - Xem hướng dẫn sử dụng chi tiết tại [SKADI_GUIDE.md](SKADI_GUIDE.md).
 
-#### 2. Nâng cấp lõi trình phát Metal & tối ưu hiệu năng đa tài khoản
-- Nâng cấp lõi `MacSkuaPlayer` lên nền Ruffle 0.8.0 ổn định với tối ưu cấp phát bộ nhớ đồ họa (`gpu-allocator`) và biên dịch tối ưu hóa theo hồ sơ chạy thực tế AQW (`--profile dist` + PGO), giúp khung hình mượt hơn và giảm dung lượng bộ nhớ trên máy 8 GB RAM.
-- Tối ưu mạnh giao tiếp nền giữa bot và game: Truy vấn vật phẩm theo mục tiêu thay vì tải toàn bộ túi đồ/ngân hàng (`ItemLookup`), giảm tần suất gọi kiểm tra trạng thái nền từ ~288 lần/giây xuống ~64 lần/giây, giúp hạ rõ rệt CPU khi mở nhiều tab.
-- Đồng bộ 2 chiều tùy chọn trình phát ngay trong `Application Options → MacSkua Player`: Chỉnh trực tiếp `Performance Mode`, `Frame Interpolation`, `Frame Pacing`, `FPS Limit`, `Memory Limit`, `Free Memory Now` và `Show FPS` không cần mở file cấu hình tay.
-- Sửa lỗi tự đăng nhập lại (Relogin) cho tài khoản Member khi server chạm ngưỡng đầy của người chơi miễn phí.
+#### 2. Trình phát Metal & Hiệu năng đa tài khoản
+- Nâng cấp lõi `MacSkuaPlayer` giúp hình ảnh ổn định hơn, nhẹ RAM hơn trên máy Mac 8 GB.
+- Giảm mạnh tải CPU nền khi mở nhiều tab nhờ tối ưu cách bot kiểm tra vật phẩm và trạng thái game.
+- Chỉnh trực tiếp tùy chọn trình phát trong `Application Options → MacSkua Player` (chế độ hiệu năng, nội suy khung hình, giới hạn FPS, giới hạn bộ nhớ, hiện FPS).
+- Sửa lỗi tự đăng nhập lại (Relogin) cho tài khoản Member khi server chạm giới hạn miễn phí.
 
-#### 3. Tự cập nhật 1-click + Rollback & Bảo mật tài khoản
-- Tự cập nhật 1-click & quay lại phiên bản cũ: Mở menu `Options → Check for MacSkua Updates...` để tải gói `.zip` mới từ GitHub Releases, tự sao lưu bản hiện tại, thay thế `/Applications/MacSkua.app`, tự chạy `xattr -cr` và khởi động lại. Nếu cần quay lại bản trước, chọn `Options → Rollback to Previous Version...`.
-- Nâng cấp mã hóa mật khẩu (`enc2:` AES-256-GCM với khóa cục bộ chỉ chủ máy đọc được, giữ tương thích ngược với tài khoản cũ), truyền mật khẩu/token qua biến môi trường thay vì tham số dòng lệnh, ghi tệp cấu hình nguyên tử và chỉ cho phép mở liên kết web `http(s)`.
+#### 3. Tự cập nhật 1-click & Bảo mật tài khoản
+- Tự cập nhật và quay lại bản cũ ngay trong menu `Options → Check for MacSkua Updates...` / `Rollback to Previous Version...` (tự sao lưu bản trước khi thay thế).
+- Nâng cấp mã hóa mật khẩu cục bộ (tương thích ngược tài khoản cũ), hạn chế lộ thông tin đăng nhập qua tham số khởi chạy và đảm bảo lưu cài đặt an toàn.
 
 ---
 
@@ -121,21 +121,21 @@ Unofficial Fork Disclaimer: This macOS port was created independently from the o
 
 ### What's New in v2.4.0
 
-#### 1. <img src="Skua.App.Avalonia/Assets/skadi-icon.png" width="22" height="22" alt="SKADI" align="absmiddle" /> SKADI v2.4 — Aura-Aware Skill Presets & Class Override
+#### 1. <img src="https://raw.githubusercontent.com/WStratos1101/MacSkua/main/Skua.App.Avalonia/Assets/skadi-icon.png" width="22" height="22" alt="SKADI" align="absmiddle" /> SKADI v2.4 — Aura-Aware Skill Presets & Class Override
 - Aura-aware skill catalog (`SkadiAuraSkillCatalog`): Automatically selects optimized class rotations (`Auto (Optimized)`, `CSS Max-Damage`, `CSS Standard`, `AI 22-Stack`, plus `Solo / Farm / Supp / Def / Atk / Dodge`), supports AQW class abbreviation search, and discovers per-class modes from `AdvancedSkills.json`.
 - Global Class Override priority: When a user picks a class override in SKADI, `.cs` scripts cannot overwrite it; SKADI automatically withdraws the class from Bank if needed, equips it, and applies the chosen skill preset.
 - Automatic relogin credential and server sync for SKADI slots, plus smoother Bot (.cs) and Assistant (Follow / Leech) stability.
 - See [SKADI_GUIDE.md](SKADI_GUIDE.md) for usage instructions.
 
-#### 2. Upgraded Native Metal Runtime & Multi-Account Performance
-- Upgraded `MacSkuaPlayer` to Ruffle 0.8.0 stable with dedicated GPU memory allocator tuning (`gpu-allocator`) and AQW profile-guided optimization (`--profile dist` + PGO) for higher frame stability and lower memory pressure on 8 GB Macs.
-- Major bot-to-game IPC optimization: Targeted item queries (`ItemLookup`) avoid serializing full inventories/banks, and background state polling is trimmed from ~288 calls/s down to ~64 calls/s, noticeably reducing CPU usage across multiple tabs.
-- Two-way live player settings sync in `Application Options → MacSkua Player`: Adjust `Performance Mode`, `Frame Interpolation`, `Frame Pacing`, `FPS Limit`, `Memory Limit`, `Free Memory Now`, and `Show FPS` directly in the UI.
+#### 2. Native Metal Runtime & Multi-Account Performance
+- Upgraded `MacSkuaPlayer` for steadier frame pacing and lower memory usage on 8 GB Macs.
+- Noticeably lower background CPU across multiple tabs thanks to lighter item and state checks.
+- Live player settings right inside `Application Options → MacSkua Player` (performance mode, frame interpolation, FPS limit, memory limit, show FPS).
 - Fixed Member relogin when a target server reaches its free-player cap.
 
-#### 3. 1-Click Self-Update + Rollback & Account Security
-- 1-click self-update and rollback: Use `Options → Check for MacSkua Updates...` to download the matching `.zip` from GitHub Releases, back up your current bundle, replace `/Applications/MacSkua.app`, run `xattr -cr`, and relaunch automatically. Use `Options → Rollback to Previous Version...` to restore the previous backup anytime.
-- Upgraded password encryption (`enc2:` AES-256-GCM with an owner-only local key file, backward-compatible with legacy accounts), environment-variable secret passing instead of CLI arguments, atomic settings writes, and strict `http(s)` validation for external links.
+#### 3. 1-Click Self-Update & Account Security
+- Update or roll back directly from `Options → Check for MacSkua Updates...` / `Rollback to Previous Version...` with automatic backup.
+- Stronger local password encryption (backward-compatible with older accounts), safer credential passing at launch, and atomic settings saves.
 
 ---
 
