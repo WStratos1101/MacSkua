@@ -204,8 +204,9 @@ public partial class ScriptPlayer : IScriptPlayer
         }
     }
 
-    [ObjectBinding("world.myAvatar.dataLeaf.intState", RequireNotNull = "world.myAvatar")]
-    private int _state;
+    // One call, with no check for the avatar first: the game answers null for a path through a missing object, and
+    // that reads as 0 here, the same as dead. Alive, InCombat and Playing all come through this.
+    public int State => Flash.GetGameObject<int?>("world.myAvatar.dataLeaf.intState") ?? 0;
 
     public bool InCombat => State == 2;
     public bool IsMember => Flash.GetGameObject<int>("world.myAvatar.objData.iUpgDays") >= 0;
@@ -340,7 +341,28 @@ public partial class ScriptPlayer : IScriptPlayer
     [ObjectBinding("world.myAvatar.dataLeaf.sta")]
     private PlayerStats? _stats;
 
-    public InventoryItem? CurrentClass => Playing ? Inventory.Items?.Find(i => i is { Equipped: true, Category: ItemCategory.Class }) : null;
+    public InventoryItem? CurrentClass
+    {
+        get
+        {
+            if (!Playing)
+                return null;
+            // Fast path when the player SWF exposes equippedItems; fallback to Inventory.Items otherwise.
+            string? equipped = Flash.Call("equippedItems");
+            if (!string.IsNullOrEmpty(equipped))
+            {
+                try
+                {
+                    InventoryItem? cls = Newtonsoft.Json.JsonConvert.DeserializeObject<List<InventoryItem>>(equipped)
+                        ?.Find(i => i.Category == ItemCategory.Class);
+                    if (cls is not null)
+                        return cls;
+                }
+                catch { }
+            }
+            return Inventory.Items?.Find(i => i is { Equipped: true, Category: ItemCategory.Class });
+        }
+    }
 
     public void Rest(bool full = false)
     {

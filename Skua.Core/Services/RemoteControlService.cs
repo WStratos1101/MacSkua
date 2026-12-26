@@ -2961,8 +2961,8 @@ public class RemoteControlService : IRemoteControlService
             }
             psi.ArgumentList.Add("-u");
             psi.ArgumentList.Add(username);
-            psi.ArgumentList.Add("-p");
-            psi.ArgumentList.Add(pass);
+            if (!string.IsNullOrEmpty(pass))
+                psi.Environment[Skua.Core.Utils.StartupSecrets.PasswordVariable] = pass;
             psi.ArgumentList.Add("-s");
             psi.ArgumentList.Add(srv);
             psi.WorkingDirectory = AppContext.BaseDirectory;

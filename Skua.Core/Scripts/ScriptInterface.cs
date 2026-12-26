@@ -19,6 +19,7 @@ public class ScriptInterface : IScriptInterface, IScriptInterfaceManager, IDispo
     private GameStateChannel? _stateChannel;
     private GameApiThreadSafeWrapper? _apiWrapper;
     private const int _timerDelay = 20;
+    private const int _inGameCheckDelay = 100;
     private readonly TimeLimiter _limit = new();
     private readonly ILogService _logger;
     private readonly IDialogService _dialogService;
@@ -294,6 +295,8 @@ public class ScriptInterface : IScriptInterface, IScriptInterfaceManager, IDispo
         int lastConnChange = 0;
         string lastConnDetail = "";
         bool wasPlaying = false;
+        bool inGame = false;
+        int lastGameCheck = 0;
         string lastStatsClassName = string.Empty;
         int lastStatsClassId = 0;
 
@@ -306,8 +309,62 @@ public class ScriptInterface : IScriptInterface, IScriptInterfaceManager, IDispo
                 sw.Restart();
 
                 bool scriptRunning = Manager.ScriptRunning;
-                bool currentInGame = Flash.IsWorldLoaded && Player.LoggedIn;
-                bool currentPlaying = currentInGame && Player.Alive;
+
+                // Asking whether the player is in the game is multiple calls to it, each run on its main thread.
+                // In the game that is asked 10 times a second, not every tick; out of it every tick still asks
+                // so a login is seen immediately.
+                if (!inGame || Environment.TickCount - lastGameCheck >= _inGameCheckDelay)
+                {
+                    lastGameCheck = Environment.TickCount;
+                    inGame = Flash.IsWorldLoaded && Player.LoggedIn;
+                    int state = inGame ? Player.State : 0;
+
+                    if (inGame)
+                    {
+                        _watchdogSessionEstablished = true;
+                        wasPlaying = true;
+                        _limit.LimitedRun("serverIp", 10000, () =>
+                        {
+                            Servers.LastIP = Player.ServerIP ?? Servers.LastIP;
+                        });
+                        if (Servers.IsIntentionalLogout && !Servers.IsLogoutInProgress)
+                            Servers.IsIntentionalLogout = false;
+
+                        if (!catching)
+                        {
+                            Flash.Call("catchPackets");
+                            catching = true;
+                        }
+
+                        if (state > 0)
+                        {
+                            if (Options.RestPackets && state != 2)
+                                _limit.LimitedRun("rest", 1200, () => Send.Packet("%xt%zm%restRequest%1%%"));
+
+                            _limit.LimitedRun("opts", scriptRunning ? 250 : 500, CheckOptions);
+                        }
+                    }
+                    else
+                    {
+                        catching = false;
+                        if (wasPlaying || scriptRunning)
+                        {
+                            Messenger.Send<PlayerDisconnectedMessage, int>(new(), (int)MessageChannels.GameEvents);
+                            _watchdogSessionEstablished = false;
+                        }
+
+                        if ((wasPlaying || scriptRunning) && !_waitForLogin && !Servers.IsIntentionalLogout && Options.AutoRelogin && WatchdogEnabled)
+                        {
+                            wasPlaying = false;
+                            Log("Unexpected disconnection detected by watchdog. Triggering auto re-login.");
+                            BeginLogout();
+                        }
+                        else
+                        {
+                            wasPlaying = false;
+                        }
+                    }
+                }
 
                 // Track connected gameplay regardless of whether a script is running.
                 // Avoid serializing the entire Inventory.Items array on every tick: only resolve
@@ -317,7 +374,7 @@ public class ScriptInterface : IScriptInterface, IScriptInterfaceManager, IDispo
                 {
                     // Wait for the character data and inventory to finish loading before taking the first
                     // snapshot. Otherwise the initial zero gold value is counted as earned gold on login.
-                    if (!currentInGame || !Player.Loaded)
+                    if (!inGame || !Player.Loaded)
                     {
                         lastStatsClassName = string.Empty;
                         lastStatsClassId = 0;
@@ -329,8 +386,7 @@ public class ScriptInterface : IScriptInterface, IScriptInterfaceManager, IDispo
                     if (!string.Equals(className, lastStatsClassName, StringComparison.Ordinal))
                     {
                         lastStatsClassName = className;
-                        InventoryItem? equippedClass = Inventory.Items?.Find(item => item is { Equipped: true, Category: ItemCategory.Class });
-                        lastStatsClassId = equippedClass?.ID ?? 0;
+                        lastStatsClassId = EquippedClassId();
                     }
                     // iCurCP is progress within the current class rank; iCPToRank is that rank's point requirement.
                     int currentClassPoints = Flash.GetGameObject<int>("world.myAvatar.objData.iCurCP", 0);
@@ -338,52 +394,6 @@ public class ScriptInterface : IScriptInterface, IScriptInterfaceManager, IDispo
                     Stats.UpdateGameplaySnapshot(Player.XP, Player.RequiredXP, Player.Level, Player.Gold,
                         lastStatsClassId, currentClassPoints, classPointsToRank, Player.CurrentClassRank, true);
                 });
-
-                if (currentInGame)
-                {
-                    _watchdogSessionEstablished = true;
-                    wasPlaying = true;
-                    _limit.LimitedRun("serverIp", 10000, () =>
-                    {
-                        Servers.LastIP = Player.ServerIP ?? Servers.LastIP;
-                    });
-                    if (Servers.IsIntentionalLogout && !Servers.IsLogoutInProgress)
-                        Servers.IsIntentionalLogout = false;
-
-                    if (!catching)
-                    {
-                        Flash.Call("catchPackets");
-                        catching = true;
-                    }
-
-                    if (currentPlaying)
-                    {
-                        if (Options.RestPackets && !Player.InCombat)
-                            _limit.LimitedRun("rest", 1200, () => Send.Packet("%xt%zm%restRequest%1%%"));
-
-                        _limit.LimitedRun("opts", scriptRunning ? 250 : 500, CheckOptions);
-                    }
-                }
-                else
-                {
-                    catching = false;
-                    if (wasPlaying || scriptRunning)
-                    {
-                        Messenger.Send<PlayerDisconnectedMessage, int>(new(), (int)MessageChannels.GameEvents);
-                        _watchdogSessionEstablished = false;
-                    }
-
-                    if ((wasPlaying || scriptRunning) && !_waitForLogin && !Servers.IsIntentionalLogout && Options.AutoRelogin && WatchdogEnabled)
-                    {
-                        wasPlaying = false;
-                        Log("Unexpected disconnection detected by watchdog. Triggering auto re-login.");
-                        BeginLogout();
-                    }
-                    else
-                    {
-                        wasPlaying = false;
-                    }
-                }
 
                 _limit.LimitedRun("kicked", 1000, () =>
                 {
@@ -408,6 +418,35 @@ public class ScriptInterface : IScriptInterface, IScriptInterfaceManager, IDispo
                 Trace.WriteLine($"Error in timer thread: {e.Message}");
             }
         }
+    }
+
+    // Fast path using equippedItems if supported by SWF, fallback to Inventory.Items otherwise.
+    private int EquippedClassId()
+    {
+        try
+        {
+            string? equipped = Flash.Call("equippedItems");
+            if (!string.IsNullOrEmpty(equipped))
+            {
+                int id = JsonConvert.DeserializeObject<List<InventoryItem>>(equipped)?.Find(item => item is { Category: ItemCategory.Class })?.ID ?? 0;
+                if (id > 0)
+                    return id;
+            }
+        }
+        catch { }
+
+        return Inventory.Items?.Find(item => item is { Equipped: true, Category: ItemCategory.Class })?.ID ?? 0;
+    }
+
+    // The logged-in name as the packet handler needs it. Player.Username is a call to the game, and combat and
+    // player-update packets arrive many times a second, so it is read once per login (see "loginResponse").
+    private string? _packetUsername;
+
+    private string PacketUsername()
+    {
+        if (string.IsNullOrEmpty(_packetUsername))
+            _packetUsername = Player.Username;
+        return _packetUsername ?? string.Empty;
     }
 
     // The relogin watchdog (Application Options); read only when a disconnect would trigger it. Not the
@@ -585,11 +624,9 @@ public class ScriptInterface : IScriptInterface, IScriptInterfaceManager, IDispo
                 {
                     try
                     {
-                        Process.Start(new ProcessStartInfo
-                        {
-                            FileName = url,
-                            UseShellExecute = true
-                        });
+                        // The address comes from game content, so only web pages are opened.
+                        if (!Skua.Core.Utils.Link.OpenBrowser(url))
+                            Log($"Refused to open '{url}': not a web address.");
                     }
                     catch (Exception ex)
                     {
@@ -625,7 +662,7 @@ public class ScriptInterface : IScriptInterface, IScriptInterfaceManager, IDispo
                             break;
 
                         case "ct":
-                            dynamic p = data.p?[Player.Username.ToLower()]!;
+                            dynamic p = data.p?[PacketUsername().ToLower()]!;
                             if (p is not null && p.intHP == 0)
                             {
                                 // Combat-state packets can repeat while the player remains dead.
@@ -766,12 +803,13 @@ public class ScriptInterface : IScriptInterface, IScriptInterfaceManager, IDispo
                             break;
 
                         case "uotls":
-                            if (Player.Username == (string)data[2] && data[3] == "afk:true")
+                            if (PacketUsername() == (string)data[2] && data[3] == "afk:true")
                                 Messenger.Send<PlayerAFKMessage, int>((int)MessageChannels.GameEvents);
                             break;
 
                         case "loginResponse":
                             _playerDead = false;
+                            _packetUsername = null;
                             _watchdogSessionEstablished = true;
                             if (Flash.IsWorldLoaded)
                                 Stats.GetSpace();

@@ -81,10 +81,10 @@ public class AboutViewModel : BotControlViewModelBase
 Skua for Universal Mac Users — A native macOS (arm64 + Metal primary; untested Intel x86_64 build available) multi-account AQW client and automation toolkit built on the Skua & VibeSkua framework, featuring Skadi Assistant.
 
 What's New in v{version}
-• Skadi Assistant (Abyssal System): Inspired by Skadi & the Seaborn (Arknights) — keep 1 visible game tab while up to 7 companion accounts run seamlessly in the background at 0% GPU.
-• Native Metal Player (MacSkuaPlayer): Built on Ruffle + Metal — native macOS graphics with no Wine or Flash plugin required.
-• 8 GB RAM Optimization: Proactive memory conservation and graphics cache trimming keep multi-account sessions cool and responsive.
-• Unified macOS App: Multi-tab client, Skadi Assistant, and integrated Manager (Accounts, Army Queue, Task Scheduler, Script Repo) in one app.
+• Skadi Assistant v2.4: Aura-aware skill presets (SkadiAuraSkillCatalog), global Class Override priority with automatic Bank withdrawal, and smoother Bot/Assistant companion sessions at 0% GPU.
+• Upgraded Metal Player (MacSkuaPlayer): Ruffle 0.8.0 stable runtime with GPU allocator tuning, profile-guided optimization, and live two-way player settings (FPS limit, Memory limit, Show FPS, Performance mode) in Application Options.
+• Multi-Account Performance & Security: Targeted item lookups, ~78% lower background polling overhead, Member relogin fix, AES-256-GCM (enc2:) account password encryption, and environment-based startup secrets.
+• 1-Click Self-Update & Rollback: Check for updates, back up your current bundle, replace /Applications/MacSkua.app with automatic xattr -cr, or roll back to the previous version directly from Options.
 
 Unofficial Fork & Note
 • This port was built independently under the open-source MIT License without prior permission from the owners or authors of VibeSkua and Skua.
