@@ -47,6 +47,24 @@ Lưu ý về nguồn gốc (Unofficial Fork): Bản port macOS này được th�
 
 ### Hướng dẫn tải và cài đặt
 
+#### Cách 1: Cài nhanh bằng Homebrew (khuyên dùng)
+
+Tự động chọn đúng bản `arm64` (Apple Silicon) hoặc `x64` (Intel — chưa kiểm thử), cài `MacSkua.app` vào `/Applications` và gỡ sẵn cờ Gatekeeper (`xattr -cr`):
+
+```bash
+brew install --cask WStratos1101/macskua/macskua
+```
+
+*(Nếu Homebrew 7+ báo tap chưa được tin cậy, chạy `brew trust wstratos1101/macskua` một lần rồi chạy lại lệnh cài.)*
+
+Cập nhật khi có bản mới:
+
+```bash
+brew upgrade --cask macskua
+```
+
+#### Cách 2: Tải thủ công từ GitHub Releases
+
 | Bước | Máy Apple Silicon (M1 / M2 / M3 / M4 — `arm64`) | Máy Intel (`x86_64` — chưa kiểm thử) |
 | --- | --- | --- |
 | 1. Kiểm tra chip máy | Bấm logo Apple góc trái trên → About This Mac. Dòng Chip ghi `Apple M1/M2/M3/M4`. | Bấm logo Apple góc trái trên → About This Mac. Dòng Processor ghi `Intel Core ...`. |
@@ -140,6 +158,24 @@ Unofficial Fork Disclaimer: This macOS port was created independently from the o
 ---
 
 ### Download & Installation
+
+#### Option 1: Install via Homebrew (recommended)
+
+Automatically downloads the right build (`arm64` for Apple Silicon or `x64` for Intel — untested), installs `MacSkua.app` into `/Applications`, and clears the Gatekeeper quarantine attribute (`xattr -cr`):
+
+```bash
+brew install --cask WStratos1101/macskua/macskua
+```
+
+*(If Homebrew 7+ prompts that the tap is untrusted, run `brew trust wstratos1101/macskua` once and re-run the install command.)*
+
+Upgrade to newer releases:
+
+```bash
+brew upgrade --cask macskua
+```
+
+#### Option 2: Manual download from GitHub Releases
 
 | Step | Apple Silicon (M1 / M2 / M3 / M4 — `arm64`) | Intel (`x86_64` — untested) |
 | --- | --- | --- |
