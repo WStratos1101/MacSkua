@@ -5,7 +5,7 @@ MacSkua uses a **split license** separating the proprietary **SKADI Assistant** 
 ## Proprietary Component (All Rights Reserved)
 
 - **SKADI Assistant:** `© 2026 Wstratos & Nguyen Gia Bao. All rights reserved.` (`Bản quyền thuộc về Wstratos và Nguyễn Gia Bảo.`)
-- Canonical standalone repository & launch timestamp: [WStratos1101/SKADI](https://github.com/WStratos1101/SKADI) (`v1.0.0` — `2026-12-27`).
+- Canonical standalone repository & launch timestamp: [WStratos1101/SKADI](https://github.com/WStratos1101/SKADI) (`v2.4.0` — `2026-12-27`).
 - Governed exclusively by [LICENSE-SKADI](LICENSE-SKADI) — **NOT** licensed under MIT or GPL-3.0.
 - Covered paths:
   - `MacSkua.PacketPoC/`
