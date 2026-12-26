@@ -216,6 +216,7 @@ public sealed class MacTabBackendHost : IDisposable
             try
             {
                 _flash.Call("setGameObject", "stage.scaleMode", "showAll");
+                Skua.App.Avalonia.AppStartup.Options.StartPlayerSettingsSync();
                 if (_options.AbyssalMode)
                     ApplyAbyssalMode(true);
                 else
@@ -540,6 +541,15 @@ public sealed class MacTabBackendHost : IDisposable
                 string directHost = root.TryGetProperty("directHost", out var dhEl) ? (dhEl.GetString() ?? "") : "";
                 int directPort = root.TryGetProperty("directPort", out var dpEl) ? dpEl.GetInt32() : 0;
 
+                if (!string.IsNullOrWhiteSpace(server))
+                {
+                    try { _options.ReloginServer = server; } catch { }
+                }
+                if (!string.IsNullOrWhiteSpace(user) && !string.IsNullOrWhiteSpace(pass))
+                {
+                    try { _bot.Servers.SetLoginInfo(user, pass); } catch { }
+                }
+
                 (bool ok, string msg) = !string.IsNullOrWhiteSpace(directHost) && directPort > 0
                     ? await rawFlash.ConnectDirectAsync(directHost, directPort, user, pass, _cts?.Token ?? CancellationToken.None).ConfigureAwait(false)
                     : await rawFlash.ConnectAsync(user, pass, server, ct: _cts?.Token ?? CancellationToken.None).ConfigureAwait(false);
@@ -652,7 +662,11 @@ public sealed class MacTabBackendHost : IDisposable
 
             case "rawTcpEquipClass":
             {
-                string cls = root.TryGetProperty("className", out var cEl) ? (cEl.GetString() ?? "") : "";
+                string cls = root.TryGetProperty("className", out var cEl) ? (cEl.GetString() ?? "").Trim() : "";
+                string skillPreset = root.TryGetProperty("skillPreset", out var spEl) ? (spEl.GetString() ?? "").Trim() : "";
+                if (_flash is RawTcpFlashUtil rawFlashEquip)
+                    rawFlashEquip.ForcedClassOverride = string.IsNullOrWhiteSpace(cls) ? null : cls;
+
                 if (!string.IsNullOrWhiteSpace(cls))
                 {
                     _ = Task.Run(() =>
@@ -667,6 +681,27 @@ public sealed class MacTabBackendHost : IDisposable
                                     _bot.Bank.ToInventory(cls);
                             }
                             _bot.Inventory.EquipItem(cls);
+                            Thread.Sleep(500);
+
+                            // Apply the optimized aura skill set (or user's chosen skill preset) for the newly equipped class.
+                            if (_scriptManager.ScriptRunning || _bot.Skills.TimerRunning)
+                            {
+                                if (SkadiAuraSkillCatalog.TryResolveNamedPreset(skillPreset, out var namedPreset, out var namedMode))
+                                {
+                                    if (namedMode.HasValue)
+                                        _bot.Skills.StartAdvanced(cls, autoEquip: false, useMode: namedMode.Value);
+                                    else
+                                        _bot.Skills.StartAdvanced(namedPreset.Skills, namedPreset.Timeout, namedPreset.UseMode);
+                                }
+                                else if (SkadiAuraSkillCatalog.TryGetOptimizedForClass(cls, out var auraPreset))
+                                {
+                                    _bot.Skills.StartAdvanced(auraPreset.Skills, auraPreset.Timeout, auraPreset.UseMode);
+                                }
+                                else
+                                {
+                                    _bot.Skills.StartAdvanced(cls, autoEquip: false);
+                                }
+                            }
                         }
                         catch { }
                     });

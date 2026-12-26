@@ -78,7 +78,8 @@ public partial class ScriptMap : IScriptMap
         }
     }
 
-    [ObjectBinding("world.strMapName", RequireNotNull = "world", Default = "string.Empty")]
+    // No RequireNotNull: it is a second call on every read, and with no world the game answers null for the path anyway.
+    [ObjectBinding("world.strMapName", Default = "string.Empty")]
     private string _name = string.Empty;
 
     [ObjectBinding("world.mapLoadInProgress", Default = "false")]
@@ -117,7 +118,19 @@ public partial class ScriptMap : IScriptMap
     private readonly Dictionary<string, PlayerInfo> _playersDictionary = new();
 
     public List<PlayerInfo> Players => _playersDictionary.Values.ToList();
-    public List<PlayerInfo> CellPlayers => Players.FindAll(p => p.Cell == Player.Cell);
+    public List<PlayerInfo> CellPlayers
+    {
+        get
+        {
+            List<PlayerInfo> players = Players;
+            if (players.Count == 0)
+                return players;
+
+            // Read once: Player.Cell is a call to the game, and the filter runs for every player in the room.
+            string cell = Player.Cell;
+            return players.FindAll(p => p.Cell == cell);
+        }
+    }
 
     public bool Loaded => !Loading
                           && Flash.IsNull("mcConnDetail.stage");
@@ -229,10 +242,26 @@ public partial class ScriptMap : IScriptMap
     private readonly string _cachePath = Path.Combine(ClientFileSources.SkuaDIR, "cache");
     private readonly string _savedCacheFilePath = Path.Combine(ClientFileSources.SkuaDIR, "cache", "0SavedMaps.json");
 
+    /// <summary>True for plain SWF file names: letters, digits, spaces, dots, dashes and underscores only.</summary>
+    public static bool IsSafeMapFileName(string? fileName)
+    {
+        return !string.IsNullOrEmpty(fileName)
+            && fileName.EndsWith(".swf", StringComparison.OrdinalIgnoreCase)
+            && !fileName.Contains("..", StringComparison.Ordinal)
+            && fileName.All(c => char.IsAsciiLetterOrDigit(c) || c is ' ' or '.' or '-' or '_');
+    }
+
     public List<MapItem>? FindMapItems(bool forceRefresh = false)
     {
         if (string.IsNullOrEmpty(FilePath))
             return null;
+
+        // The name comes from the game server and ends up in a command line and a file path below.
+        if (!IsSafeMapFileName(FileName))
+        {
+            Trace.WriteLine($"Refused to decompile map file with an unexpected name: '{FileName}'.");
+            return null;
+        }
 
         if (!Directory.Exists(_cachePath))
             Directory.CreateDirectory(_cachePath);

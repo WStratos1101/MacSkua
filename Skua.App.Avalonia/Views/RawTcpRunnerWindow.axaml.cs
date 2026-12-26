@@ -9,6 +9,7 @@ using CommunityToolkit.Mvvm.DependencyInjection;
 using MacSkua.PacketPoC.Protocol;
 using Material.Icons;
 using Skua.App.Avalonia.Models;
+using Skua.App.Avalonia.Services;
 using Skua.Core.Interfaces;
 using Skua.Core.Models;
 using System;
@@ -50,11 +51,16 @@ public partial class RawTcpRunnerWindow : Window
         "Twilly", "Artix", "Yorumi", "Galanoth", "Espada", "Sepulchure", "Gravelyn", "Safiria", "Twig"
     ];
 
+    private const string KeepClassLabel = "(Keep current / Bot)";
+
     private static readonly string[] CommonClassNames =
     [
+        "Arcana Invoker", "Chrono ShadowSlayer", "Chrono ShadowHunter",
         "ArchPaladin", "Lord of Order", "StoneCrusher", "Legion Revenant",
         "Verus DoomKnight", "Chaos Avenger", "Void Highlord", "ArchMage",
-        "Dragon of Time", "LightCaster", "Frostval Barbarian", "Quantum Chronomancer", "King's Echo"
+        "Dragon of Time", "Yami no Ronin", "ShadowWeaver of Time",
+        "Chrono Prime", "Quantum Chronomancer", "King's Echo",
+        "LightCaster", "Frostval Barbarian"
     ];
 
     private readonly Func<IReadOnlyList<string>>? _openLeadersProvider;
@@ -120,6 +126,9 @@ public partial class RawTcpRunnerWindow : Window
             FallbackServerNames.Select(n => new ServerChoice(n, n)).ToList(),
             string.IsNullOrWhiteSpace(_settings.Server) ? "Twilly" : _settings.Server);
         ParkModeCombo.ItemsSource = Enum.GetValues<SkadiParkMode>();
+        ClassOverrideBox.ItemsSource = SkadiAuraSkillCatalog.GetAllClassNames();
+        ClassOverrideBox.ItemFilter = SkadiAuraSkillCatalog.MatchesClassQuery;
+        RefreshSkillChoicesForClass(_settings.DefaultClassOverride);
         HealThresholdSlider.PropertyChanged += (_, e) =>
         {
             if (e.Property == Slider.ValueProperty)
@@ -193,6 +202,7 @@ public partial class RawTcpRunnerWindow : Window
         ModeAssistButton.Classes.Set("active", !isBot);
         BotConfigPanel.IsVisible = isBot;
         AssistConfigPanel.IsVisible = !isBot;
+        AssistInlineGroups.IsVisible = !isBot;
 
         if (!_initializing)
             _settings.Save();
@@ -231,12 +241,14 @@ public partial class RawTcpRunnerWindow : Window
     {
         _seeMoreExpanded = !_seeMoreExpanded;
         InlineOptionsDrawer.IsVisible = _seeMoreExpanded;
-        SeeMoreArrow.Text = _seeMoreExpanded ? "▴" : "▾";
+        SeeMoreIcon.Kind = _seeMoreExpanded ? MaterialIconKind.ChevronUp : MaterialIconKind.ChevronDown;
         SeeMoreText.Text = _seeMoreExpanded ? "See less" : "See more";
     }
 
     private void LoadInlineSettingsFromModel()
     {
+        ClassOverrideBox.Text = _settings.DefaultClassOverride ?? string.Empty;
+        RefreshSkillChoicesForClass(_settings.DefaultClassOverride);
         CopyWalkCheck.IsChecked = _settings.Follow.CopyWalk;
         PassiveAttackCheck.IsChecked = _settings.Follow.PassiveAttack;
         AlwaysGotoCheck.IsChecked = _settings.Follow.AlwaysGoto;
@@ -292,6 +304,136 @@ public partial class RawTcpRunnerWindow : Window
 
         _settings.Save();
         _ = PushConfigToAllOnlineSlotsAsync();
+    }
+
+    private bool _refreshingSkillChoices;
+
+    private void RefreshSkillChoicesForClass(string? className)
+    {
+        _refreshingSkillChoices = true;
+        try
+        {
+            string[] choices = SkadiAuraSkillCatalog.GetSkillChoicesForClass(className);
+            SkillPresetCombo.ItemsSource = choices;
+
+            string current = string.IsNullOrWhiteSpace(_settings.DefaultSkillPreset)
+                ? SkadiAuraSkillCatalog.PresetAuto
+                : _settings.DefaultSkillPreset;
+
+            string? match = choices.FirstOrDefault(c => c.Equals(current, StringComparison.OrdinalIgnoreCase));
+            if (match is not null)
+            {
+                SkillPresetCombo.SelectedItem = match;
+            }
+            else
+            {
+                SkillPresetCombo.SelectedItem = SkadiAuraSkillCatalog.PresetAuto;
+                if (!_initializing && !string.Equals(_settings.DefaultSkillPreset, SkadiAuraSkillCatalog.PresetAuto, StringComparison.OrdinalIgnoreCase))
+                {
+                    _settings.DefaultSkillPreset = SkadiAuraSkillCatalog.PresetAuto;
+                    _settings.Save();
+                }
+            }
+        }
+        finally
+        {
+            _refreshingSkillChoices = false;
+        }
+    }
+
+    private void ClassOverrideBox_GotFocus(object? sender, FocusChangedEventArgs e)
+    {
+        if (!_initializing)
+            ClassOverrideBox.IsDropDownOpen = true;
+    }
+
+    private void ClassOverrideBox_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_initializing || e.AddedItems is not { Count: > 0 })
+            return;
+        ApplyGlobalClassOverride(e.AddedItems[0]?.ToString());
+    }
+
+    private void ClassOverrideBox_KeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && !_initializing)
+        {
+            ApplyGlobalClassOverride(ClassOverrideBox.Text);
+            ClassOverrideBox.IsDropDownOpen = false;
+            e.Handled = true;
+        }
+    }
+
+    private void ClassOverrideBox_LostFocus(object? sender, RoutedEventArgs e)
+    {
+        if (_initializing)
+            return;
+        ApplyGlobalClassOverride(ClassOverrideBox.Text);
+    }
+
+    private void ClearClass_Click(object? sender, RoutedEventArgs e)
+    {
+        ClassOverrideBox.Text = string.Empty;
+        ApplyGlobalClassOverride(string.Empty);
+    }
+
+    private void ApplyGlobalClassOverride(string? raw)
+    {
+        string cleaned = (raw ?? string.Empty).Trim();
+        if (cleaned.Equals(KeepClassLabel, StringComparison.OrdinalIgnoreCase))
+            cleaned = string.Empty;
+        else if (!string.IsNullOrWhiteSpace(cleaned))
+            cleaned = SkadiAuraSkillCatalog.ResolveClassName(cleaned);
+
+        if (!string.Equals(ClassOverrideBox.Text, cleaned, StringComparison.Ordinal))
+            ClassOverrideBox.Text = cleaned;
+
+        RefreshSkillChoicesForClass(cleaned);
+
+        if (string.Equals(_settings.DefaultClassOverride, cleaned, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        _settings.DefaultClassOverride = cleaned;
+        _settings.Save();
+        _ = ApplyGlobalClassOverrideToOnlineSlotsAsync(cleaned);
+    }
+
+    private async Task ApplyGlobalClassOverrideToOnlineSlotsAsync(string className)
+    {
+        string skillPreset = string.IsNullOrWhiteSpace(_settings.DefaultSkillPreset)
+            ? SkadiAuraSkillCatalog.PresetAuto
+            : _settings.DefaultSkillPreset;
+
+        foreach (RawTcpSlotItem slot in _slots.Where(s => s.BackendConnected && s.BackendPort > 0).ToArray())
+        {
+            // Respect per-slot explicit override if user set one individually
+            if (!string.IsNullOrWhiteSpace(slot.CustomClass))
+                continue;
+            await SendBackendCommandAsync(slot.BackendPort, new { cmd = "rawTcpEquipClass", className, skillPreset });
+            await PushConfigToSlotAsync(slot);
+        }
+        AppendGlobalLog(string.IsNullOrWhiteSpace(className)
+            ? "[Class] Override cleared (keep current / bot decides)."
+            : $"[Class] Squad class override set to '{className}'.");
+    }
+
+    private void SkillPresetCombo_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_initializing || _refreshingSkillChoices || e.AddedItems is not { Count: > 0 })
+            return;
+        ApplyGlobalSkillPreset(e.AddedItems[0]?.ToString());
+    }
+
+    private void ApplyGlobalSkillPreset(string? raw)
+    {
+        string cleaned = string.IsNullOrWhiteSpace(raw) ? SkadiAuraSkillCatalog.PresetAuto : raw.Trim();
+        if (string.Equals(_settings.DefaultSkillPreset, cleaned, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        _settings.DefaultSkillPreset = cleaned;
+        _settings.Save();
+        _ = PushConfigToAllOnlineSlotsAsync();
+        AppendGlobalLog($"[Skill] Squad skill set -> '{cleaned}'.");
     }
 
     private void ToggleConfig_Click(object? sender, RoutedEventArgs e)
@@ -622,14 +764,17 @@ public partial class RawTcpRunnerWindow : Window
                 ? "Equip Class"
                 : $"Equip Class ({slot.CustomClass})"
         };
-        MenuItem keepClassItem = new() { Header = "(Keep current)" };
+        MenuItem keepClassItem = new() { Header = "(Keep current / Bot)" };
         keepClassItem.Click += async (_, _) =>
         {
             slot.CustomClass = string.Empty;
             _settings.GetOrCreateSlotOverride(slot.Username).CustomClass = string.Empty;
             _settings.Save();
-            if (slot.BackendConnected)
+            if (slot.BackendConnected && slot.BackendPort > 0)
+            {
+                await SendBackendCommandAsync(slot.BackendPort, new { cmd = "rawTcpEquipClass", className = _settings.DefaultClassOverride ?? string.Empty });
                 await PushConfigToSlotAsync(slot);
+            }
         };
         classMenu.Items.Add(keepClassItem);
         classMenu.Items.Add(new Separator());
@@ -640,18 +785,50 @@ public partial class RawTcpRunnerWindow : Window
             clsItem.Click += async (_, _) =>
             {
                 slot.CustomClass = className;
-                _settings.GetOrCreateSlotOverride(slot.Username).CustomClass = className;
+                SkadiSlotOverride ov = _settings.GetOrCreateSlotOverride(slot.Username);
+                ov.CustomClass = className;
                 _settings.Save();
                 if (slot.BackendConnected && slot.BackendPort > 0)
                 {
-                    await SendBackendCommandAsync(slot.BackendPort, new { cmd = "rawTcpEquipClass", className });
+                    string skillPreset = !string.IsNullOrWhiteSpace(ov.CustomSkillPreset) ? ov.CustomSkillPreset : _settings.DefaultSkillPreset;
+                    await SendBackendCommandAsync(slot.BackendPort, new { cmd = "rawTcpEquipClass", className, skillPreset });
                     await PushConfigToSlotAsync(slot);
-                    LogForSlot(slot, $"[Class] Equipping '{className}'...");
+                    LogForSlot(slot, $"[Class] Override active -> equipping '{className}'...");
                 }
             };
             classMenu.Items.Add(clsItem);
         }
         flyout.Items.Add(classMenu);
+
+        // 2b. Skill Set submenu (per-slot override, scoped strictly to this slot's class)
+        string curSlotSkill = _settings.GetOrCreateSlotOverride(slot.Username).CustomSkillPreset;
+        string effectiveSlotClass = !string.IsNullOrWhiteSpace(slot.CustomClass)
+            ? slot.CustomClass
+            : (!string.IsNullOrWhiteSpace(_settings.DefaultClassOverride) ? _settings.DefaultClassOverride : string.Empty);
+        MenuItem skillMenu = new()
+        {
+            Header = string.IsNullOrWhiteSpace(curSlotSkill)
+                ? "Skill Set (Auto)"
+                : $"Skill Set ({curSlotSkill})"
+        };
+        foreach (string presetName in SkadiAuraSkillCatalog.GetSkillChoicesForClass(effectiveSlotClass))
+        {
+            string capturedPreset = presetName;
+            MenuItem spItem = new() { Header = capturedPreset };
+            spItem.Click += async (_, _) =>
+            {
+                string stored = capturedPreset.Equals(SkadiAuraSkillCatalog.PresetAuto, StringComparison.OrdinalIgnoreCase)
+                    ? string.Empty
+                    : capturedPreset;
+                _settings.GetOrCreateSlotOverride(slot.Username).CustomSkillPreset = stored;
+                _settings.Save();
+                if (slot.BackendConnected)
+                    await PushConfigToSlotAsync(slot);
+                LogForSlot(slot, $"[Skill] Slot skill set -> '{capturedPreset}'.");
+            };
+            skillMenu.Items.Add(spItem);
+        }
+        flyout.Items.Add(skillMenu);
 
         // 3. Goto Leader
         MenuItem gotoItem = new() { Header = "Goto Leader now", IsEnabled = slot.BackendConnected };
@@ -840,6 +1017,12 @@ public partial class RawTcpRunnerWindow : Window
     private SkadiAssistConfigPayload BuildSlotPayload(RawTcpSlotItem slot)
     {
         SkadiSlotOverride ov = _settings.GetOrCreateSlotOverride(slot.Username);
+        string effectiveClass = !string.IsNullOrWhiteSpace(slot.CustomClass)
+            ? slot.CustomClass
+            : (!string.IsNullOrWhiteSpace(ov.CustomClass) ? ov.CustomClass : _settings.DefaultClassOverride);
+        string effectiveSkill = !string.IsNullOrWhiteSpace(ov.CustomSkillPreset)
+            ? ov.CustomSkillPreset
+            : _settings.DefaultSkillPreset;
         return new SkadiAssistConfigPayload
         {
             Mode = _settings.Mode,
@@ -847,8 +1030,8 @@ public partial class RawTcpRunnerWindow : Window
             Leader = GetFollowTarget(),
             Preset = _settings.AssistPreset,
             SlotRole = slot.SlotRole,
-            CustomClass = !string.IsNullOrWhiteSpace(slot.CustomClass) ? slot.CustomClass : ov.CustomClass,
-            CustomSkillPreset = ov.CustomSkillPreset,
+            CustomClass = effectiveClass,
+            CustomSkillPreset = effectiveSkill,
             Follow = _settings.Follow,
             Maid = _settings.Maid,
             LootQuest = _settings.LootQuest

@@ -78,11 +78,17 @@ public sealed class SkadiAssistEngine : IDisposable
     public void UpdateConfig(SkadiAssistConfigPayload payload)
     {
         bool enableAssist;
+        string? forcedClass;
         lock (_configLock)
         {
             _config = payload ?? new SkadiAssistConfigPayload();
             enableAssist = _config.Mode == SkadiMode.Assist;
+            forcedClass = string.IsNullOrWhiteSpace(_config.CustomClass) ? null : _config.CustomClass.Trim();
         }
+
+        // Apply user class override priority in BOTH Bot (.cs) and Assist modes:
+        // when set, bot scripts cannot overwrite the user's chosen class.
+        _rawFlash.ForcedClassOverride = forcedClass;
 
         if (enableAssist)
         {
@@ -740,12 +746,25 @@ public sealed class SkadiAssistEngine : IDisposable
         {
             try
             {
-                if (!string.IsNullOrWhiteSpace(cfg.CustomSkillPreset))
-                    _bot.Skills.StartAdvanced(cfg.CustomSkillPreset);
+                if (SkadiAuraSkillCatalog.TryResolveNamedPreset(cfg.CustomSkillPreset, out var namedPreset, out ClassUseMode? namedMode))
+                {
+                    if (namedMode.HasValue && !string.IsNullOrWhiteSpace(desiredClass))
+                        _bot.Skills.StartAdvanced(desiredClass, autoEquip: false, useMode: namedMode.Value);
+                    else
+                        _bot.Skills.StartAdvanced(namedPreset.Skills, namedPreset.Timeout, namedPreset.UseMode);
+                }
+                else if (SkadiAuraSkillCatalog.TryGetOptimizedForClass(desiredClass, out var auraPreset))
+                {
+                    _bot.Skills.StartAdvanced(auraPreset.Skills, auraPreset.Timeout, auraPreset.UseMode);
+                }
                 else if (!string.IsNullOrWhiteSpace(desiredClass))
+                {
                     _bot.Skills.StartAdvanced(desiredClass, autoEquip: false, useMode: useMode);
+                }
                 else
+                {
                     _bot.Skills.StartAdvanced("1 | 2 | 3 | 4");
+                }
 
                 _lastSkillKey = key;
                 _skillStartedByAssist = true;

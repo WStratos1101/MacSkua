@@ -125,7 +125,7 @@ public partial class App : Application
         RegisterGlobalExceptionHandlers();
         Skua.Shared.Avalonia.Services.PointerCaptureReset.Track();
 
-        string[] earlyArgs = Environment.GetCommandLineArgs();
+        string[] earlyArgs = Skua.Core.Utils.StartupSecrets.CommandLine;
         bool isRawTcpMode = System.Linq.Enumerable.Any(earlyArgs, a => string.Equals(a, "--raw-tcp", StringComparison.OrdinalIgnoreCase));
 
         ServiceCollection services = new();
@@ -173,7 +173,7 @@ public partial class App : Application
         themeService.SchemeChanged += OnSchemeChanged;
         ApplyThemeFromService(themeService);
 
-        string[] args = Environment.GetCommandLineArgs();
+        string[] args = Skua.Core.Utils.StartupSecrets.CommandLine;
         bool hasEmbedFlag = false;
         long embedHwnd = 0;
         int hostPid = 0;

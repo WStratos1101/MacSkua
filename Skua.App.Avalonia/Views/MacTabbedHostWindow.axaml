@@ -46,6 +46,9 @@
           <NativeMenuItem Header="Toggle LagKiller (Active Tab)" Click="NativeToggleLagKiller_Click" />
           <NativeMenuItem Header="Toggle Disable FX (Active Tab)" Click="NativeToggleDisableFx_Click" />
           <NativeMenuItem Header="Toggle Hide Players (Active Tab)" Click="NativeToggleHidePlayers_Click" />
+          <NativeMenuItemSeparator />
+          <NativeMenuItem Header="Check for MacSkua Updates..." Click="NativeCheckUpdates_Click" />
+          <NativeMenuItem Header="Rollback to Previous Version..." Click="NativeRollback_Click" />
         </NativeMenu>
       </NativeMenuItem>
     </NativeMenu>

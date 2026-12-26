@@ -578,6 +578,14 @@ public class FlashUtil : IFlashUtil
         EnqueueRuffleCommand("macSkuaSync", new object[] { x, y, w, h, visible, hostWindowNumber });
     }
 
+    public void SendMugetsuSetting(string name, string value)
+    {
+        if (!_useRuffle)
+            return;
+        string line = JsonSerializer.Serialize(new { input = "mugetsu_setting", name, value }) + "\n";
+        EnqueueControlMessage(Encoding.UTF8.GetBytes(line));
+    }
+
     private void EnqueueRuffleCommand(string name, object[] args)
     {
         long id = Interlocked.Increment(ref _nextCallId);

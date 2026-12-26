@@ -523,7 +523,7 @@ public partial class MacTabbedHostWindow : Window
         psi.ArgumentList.Add("--host-pid");
         psi.ArgumentList.Add(Environment.ProcessId.ToString());
 
-        foreach (string arg in accountArgs)
+        foreach (string arg in Skua.Core.Utils.StartupSecrets.MoveToEnvironment(accountArgs, psi.Environment))
         {
             if (arg is "--mac-tab" or "--no-initial-tab") continue;
             psi.ArgumentList.Add(arg);
@@ -1481,6 +1481,84 @@ public partial class MacTabbedHostWindow : Window
     private void NativeToggleLagKiller_Click(object? sender, EventArgs e) => ActiveLagKiller_Click(sender, new RoutedEventArgs());
     private void NativeToggleDisableFx_Click(object? sender, EventArgs e) => ActiveDisableFx_Click(sender, new RoutedEventArgs());
     private void NativeToggleHidePlayers_Click(object? sender, EventArgs e) => ActiveHidePlayers_Click(sender, new RoutedEventArgs());
+
+    private async void NativeCheckUpdates_Click(object? sender, EventArgs e)
+    {
+        IDialogService dialog = Ioc.Default.GetRequiredService<IDialogService>();
+        StatusText.Text = "Checking GitHub Releases for MacSkua updates...";
+        var (release, isNewer, error) = await Skua.App.Avalonia.Services.MacAppUpdaterService.CheckForUpdateAsync();
+        if (!string.IsNullOrEmpty(error) || release is null)
+        {
+            UpdateStatusBar();
+            dialog.ShowMessageBox($"Could not check for updates:\n{error ?? "Unknown error"}", "MacSkua Update");
+            return;
+        }
+
+        if (!isNewer)
+        {
+            UpdateStatusBar();
+            dialog.ShowMessageBox($"MacSkua v{Skua.App.Avalonia.Services.MacAppUpdaterService.CurrentVersionString} is up to date (latest: {release.TagName}).", "MacSkua Update");
+            return;
+        }
+
+        double mb = release.AssetSize / (1024.0 * 1024.0);
+        bool? confirm = dialog.ShowMessageBox(
+            $"MacSkua {release.TagName} is available (current: v{Skua.App.Avalonia.Services.MacAppUpdaterService.CurrentVersionString}).\n\n" +
+            $"Package: {release.AssetName} ({mb:F1} MB)\n" +
+            $"Your current version will be backed up automatically for 1-click Rollback.\n\n" +
+            "Download, install, and restart MacSkua now?",
+            "Update Available",
+            yesAndNo: true);
+        if (confirm != true)
+        {
+            UpdateStatusBar();
+            return;
+        }
+
+        var (ok, msg) = await Skua.App.Avalonia.Services.MacAppUpdaterService.DownloadAndStageUpdateAsync(
+            release,
+            status => Dispatcher.UIThread.Post(() => StatusText.Text = status));
+        if (!ok)
+        {
+            UpdateStatusBar();
+            dialog.ShowMessageBox(msg, "Update Failed");
+            return;
+        }
+
+        Close();
+    }
+
+    private void NativeRollback_Click(object? sender, EventArgs e)
+    {
+        IDialogService dialog = Ioc.Default.GetRequiredService<IDialogService>();
+        var backups = Skua.App.Avalonia.Services.MacAppUpdaterService.GetAvailableBackups();
+        if (backups.Count == 0)
+        {
+            dialog.ShowMessageBox(
+                $"No previous MacSkua backup found yet.\nBackups are created automatically in:\n{Skua.App.Avalonia.Services.MacAppUpdaterService.BackupsDir}",
+                "Rollback");
+            return;
+        }
+
+        var latest = backups[0];
+        bool? confirm = dialog.ShowMessageBox(
+            $"Go back to previous version MacSkua v{latest.VersionString}?\n" +
+            $"(Backed up on {latest.BackupTimeLocal:yyyy-MM-dd HH:mm})\n\n" +
+            "MacSkua will restore that version, run xattr -cr, and restart.",
+            "Rollback to Previous Version",
+            yesAndNo: true);
+        if (confirm != true)
+            return;
+
+        var (ok, msg) = Skua.App.Avalonia.Services.MacAppUpdaterService.RollbackToBackup(latest);
+        if (!ok)
+        {
+            dialog.ShowMessageBox(msg, "Rollback Failed");
+            return;
+        }
+
+        Close();
+    }
 
     private void AddTabButton_Click(object? sender, RoutedEventArgs e) => SpawnTab(Array.Empty<string>());
 

@@ -54,6 +54,9 @@ public sealed class RawTcpFlashUtil : IFlashUtil
     private DateTimeOffset _deadSinceUtc = DateTimeOffset.MinValue;
     private DateTimeOffset _lastRespawnSentUtc = DateTimeOffset.MinValue;
     private DateTimeOffset _lastAlchStartUtc = DateTimeOffset.MinValue;
+    private DateTimeOffset _lastInventoryResyncUtc = DateTimeOffset.MinValue;
+    private readonly List<(int ItemId, int Qty)> _pendingCraftInputs = new();
+    private readonly Dictionary<int, int> _pendingQuestTurnIns = new();
 
     private volatile bool _isInitialized;
     private volatile bool _isConnected;
@@ -103,6 +106,18 @@ public sealed class RawTcpFlashUtil : IFlashUtil
     private int _cpToRank = 100;
     private int _classRank = 1;
     private string _className = string.Empty;
+    private int _gunslingerBurstActive;
+    private volatile string? _forcedClassOverride;
+
+    /// <summary>
+    /// When set by the user in SKADI, prevents bot scripts from swapping to a different Class
+    /// while still allowing weapons, enhancements, potions, and scrolls to equip normally.
+    /// </summary>
+    public string? ForcedClassOverride
+    {
+        get => _forcedClassOverride;
+        set => _forcedClassOverride = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    }
     private string _guildName = string.Empty;
     private string _strQuests = string.Empty;
     private long _ia0;
@@ -515,6 +530,10 @@ public sealed class RawTcpFlashUtil : IFlashUtil
                     if (text.Contains("disconnected", StringComparison.OrdinalIgnoreCase) ||
                         text.Contains("kicked", StringComparison.OrdinalIgnoreCase))
                         _isKicked = true;
+                    if (text.Contains("do not have", StringComparison.OrdinalIgnoreCase) ||
+                        text.Contains("don't have", StringComparison.OrdinalIgnoreCase) ||
+                        text.Contains("insufficient", StringComparison.OrdinalIgnoreCase))
+                        RequestInventoryResyncIfNeeded($"server warning: {text}");
                 }
                 break;
 
@@ -608,6 +627,9 @@ public sealed class RawTcpFlashUtil : IFlashUtil
             case "bankFromInv":
                 ParseBankTransfer(o, toInv: false);
                 break;
+            case "bankSwap":
+                ParseBankSwap(o);
+                break;
             case "moveToArea":
                 ParseMoveToArea(o);
                 break;
@@ -645,6 +667,14 @@ public sealed class RawTcpFlashUtil : IFlashUtil
             case "sellItem":
                 ParseSellItem(o);
                 break;
+            case "removeItem":
+            case "deleteItem":
+                ParseRemoveItem(o);
+                break;
+            case "enhanceItemShop":
+            case "enhanceItemLocal":
+                ParseEnhanceItem(o);
+                break;
             case "getQuests":
                 ParseGetQuests(o);
                 break;
@@ -664,11 +694,7 @@ public sealed class RawTcpFlashUtil : IFlashUtil
                 }
                 break;
             case "crafting":
-                if ((o["bSuccess"]?.Value<int>() == 1 || o["bitSuccess"]?.Value<int>() == 1) &&
-                    (o["sMsg"]?.Value<string>()?.Contains("Ready", StringComparison.OrdinalIgnoreCase) ?? false))
-                {
-                    _lastAlchStartUtc = DateTimeOffset.UtcNow;
-                }
+                ParseCrafting(o);
                 break;
             case "addGoldExp":
                 lock (_stateLock)
@@ -831,6 +857,11 @@ public sealed class RawTcpFlashUtil : IFlashUtil
 
     private void ParseBankTransfer(JObject o, bool toInv)
     {
+        if (o["bitSuccess"]?.Value<int>() == 0 || o["bSuccess"]?.Value<int>() == 0)
+        {
+            RequestInventoryResyncIfNeeded(toInv ? "bankToInv rejected" : "bankFromInv rejected");
+            return;
+        }
         int id = o["ItemID"]?.Value<int>() ?? 0;
         if (id <= 0) return;
         lock (_stateLock)
@@ -838,12 +869,50 @@ public sealed class RawTcpFlashUtil : IFlashUtil
             if (toInv)
             {
                 if (_bankItems.Remove(id, out JObject? item))
-                    _inventory[id] = item;
+                {
+                    bool isHouse = item["bHouse"]?.Value<int>() == 1 || item["bHouse"]?.Value<bool>() == true;
+                    (isHouse ? _houseItems : _inventory)[id] = item;
+                }
             }
             else
             {
-                if (_inventory.Remove(id, out JObject? item))
+                if (_inventory.Remove(id, out JObject? item) || _houseItems.Remove(id, out item))
+                {
                     _bankItems[id] = item;
+                    if (_equippedConsumableItemId == id)
+                        _equippedConsumableItemId = 0;
+                }
+            }
+        }
+    }
+
+    private void ParseBankSwap(JObject o)
+    {
+        if (o["bitSuccess"]?.Value<int>() == 0 || o["bSuccess"]?.Value<int>() == 0)
+        {
+            RequestInventoryResyncIfNeeded("bankSwap rejected");
+            return;
+        }
+        int invId = o["invItemID"]?.Value<int>() ?? o["InvItemID"]?.Value<int>() ?? 0;
+        int bankId = o["bankItemID"]?.Value<int>() ?? o["BankItemID"]?.Value<int>() ?? 0;
+        if (invId <= 0 || bankId <= 0) return;
+        lock (_stateLock)
+        {
+            JObject? fromInv = null;
+            if (!_inventory.Remove(invId, out fromInv))
+                _houseItems.Remove(invId, out fromInv);
+            _bankItems.Remove(bankId, out JObject? fromBank);
+
+            if (fromInv is not null)
+            {
+                _bankItems[invId] = fromInv;
+                if (_equippedConsumableItemId == invId)
+                    _equippedConsumableItemId = 0;
+            }
+            if (fromBank is not null)
+            {
+                bool isHouse = fromBank["bHouse"]?.Value<int>() == 1 || fromBank["bHouse"]?.Value<bool>() == true;
+                (isHouse ? _houseItems : _inventory)[bankId] = fromBank;
             }
         }
     }
@@ -1062,14 +1131,22 @@ public sealed class RawTcpFlashUtil : IFlashUtil
                         {
                             if (dict.TryGetValue(nam, out JObject? cur) && !IsAuraExpired(cur, nowMs))
                             {
+                                int nextStk = (a["stk"] is JToken decStkTok && decStkTok.Type is JTokenType.Integer or JTokenType.Float)
+                                    ? (int)Math.Round(decStkTok.Value<double>())
+                                    : (GetAuraStackCount(cur) - 1);
                                 float curVal = cur["val"]?.Value<float>() ?? 1f;
                                 float decVal = a["val"]?.Value<float>() ?? 1f;
                                 if (decVal <= 0f) decVal = 1f;
                                 float nextVal = curVal - decVal;
-                                if (nextVal <= 0f)
+                                if (nextStk <= 0)
                                     dict.Remove(nam);
                                 else
-                                    cur["val"] = nextVal;
+                                {
+                                    cur["_stk"] = nextStk;
+                                    cur["ts"] = nowMs;
+                                    if (nextVal > 0f)
+                                        cur["val"] = nextVal;
+                                }
                             }
                             else
                             {
@@ -1081,13 +1158,24 @@ public sealed class RawTcpFlashUtil : IFlashUtil
                         JObject clone = (JObject)a.DeepClone();
                         clone["ts"] = nowMs;
                         clone["cLeaf"] = "cycle_";
-                        if (aCmd == "aura++")
+
+                        bool hasExplicitStk = a["stk"] is JToken explicitStkTok &&
+                            explicitStkTok.Type is JTokenType.Integer or JTokenType.Float &&
+                            explicitStkTok.Value<double>() > 0;
+                        bool hasPrev = dict.TryGetValue(nam, out JObject? prev) && !IsAuraExpired(prev, nowMs);
+
+                        if (hasExplicitStk)
                         {
+                            clone["_stk"] = Math.Max(1, (int)Math.Round(a["stk"]!.Value<double>()));
+                        }
+                        else if (aCmd == "aura++")
+                        {
+                            clone["_stk"] = hasPrev ? (GetAuraStackCount(prev!) + 1) : 1;
                             float addVal = clone["val"]?.Value<float>() ?? 1f;
                             if (addVal <= 0f) addVal = 1f;
-                            if (dict.TryGetValue(nam, out JObject? prev) && !IsAuraExpired(prev, nowMs))
+                            if (hasPrev)
                             {
-                                float prevVal = prev["val"]?.Value<float>() ?? 1f;
+                                float prevVal = prev!["val"]?.Value<float>() ?? 1f;
                                 clone["val"] = prevVal + addVal;
                             }
                             else
@@ -1095,6 +1183,15 @@ public sealed class RawTcpFlashUtil : IFlashUtil
                                 clone["val"] = addVal;
                             }
                         }
+                        else if (a["isNew"]?.Value<bool>() == false && hasPrev)
+                        {
+                            clone["_stk"] = GetAuraStackCount(prev!);
+                        }
+                        else
+                        {
+                            clone["_stk"] = 1;
+                        }
+
                         dict[nam] = clone;
                     }
                 }
@@ -1221,6 +1318,119 @@ public sealed class RawTcpFlashUtil : IFlashUtil
         }
     }
 
+    private void UpsertInventoryItemLocked(int id, JObject itemData, bool isTemp, bool isHouse, int? qtyOverride = null)
+    {
+        if (id <= 0) return;
+        Dictionary<int, JObject> target = isTemp ? _tempItems : (isHouse ? _houseItems : _inventory);
+        if (target.TryGetValue(id, out JObject? existing))
+        {
+            int nowQty = qtyOverride
+                ?? itemData["iQtyNow"]?.Value<int>()
+                ?? ((existing["iQty"]?.Value<int>() ?? 0) + (itemData["iQty"]?.Value<int>() ?? 1));
+            if (nowQty <= 0)
+            {
+                target.Remove(id);
+                if (!isTemp && !isHouse && _equippedConsumableItemId == id)
+                    _equippedConsumableItemId = 0;
+            }
+            else
+            {
+                existing["iQty"] = nowQty;
+            }
+        }
+        else
+        {
+            int initQty = qtyOverride ?? itemData["iQtyNow"]?.Value<int>() ?? itemData["iQty"]?.Value<int>() ?? 1;
+            if (initQty <= 0) return;
+            JObject clone = (JObject)itemData.DeepClone();
+            clone["ItemID"] = id;
+            clone["iQty"] = initQty;
+            target[id] = clone;
+        }
+    }
+
+    private void ConsumeInventoryItemLocked(int itemId, int qty, bool includeTemp = true, bool includeHouse = false)
+    {
+        if (itemId <= 0 || qty <= 0) return;
+
+        if (_inventory.TryGetValue(itemId, out JObject? inv))
+        {
+            int rem = (inv["iQty"]?.Value<int>() ?? 1) - qty;
+            if (rem <= 0)
+            {
+                _inventory.Remove(itemId);
+                if (_equippedConsumableItemId == itemId)
+                    _equippedConsumableItemId = 0;
+            }
+            else
+            {
+                inv["iQty"] = rem;
+            }
+            return;
+        }
+
+        if (includeTemp && _tempItems.TryGetValue(itemId, out JObject? tmp))
+        {
+            int rem = (tmp["iQty"]?.Value<int>() ?? 1) - qty;
+            if (rem <= 0) _tempItems.Remove(itemId);
+            else tmp["iQty"] = rem;
+            return;
+        }
+
+        if (includeHouse && _houseItems.TryGetValue(itemId, out JObject? house))
+        {
+            int rem = (house["iQty"]?.Value<int>() ?? 1) - qty;
+            if (rem <= 0) _houseItems.Remove(itemId);
+            else house["iQty"] = rem;
+        }
+    }
+
+    private void ConsumeByCharItemIdLocked(int charItemId, int qty)
+    {
+        if (charItemId <= 0) return;
+        foreach (Dictionary<int, JObject> bucket in new[] { _inventory, _houseItems })
+        {
+            JObject? match = bucket.Values.FirstOrDefault(i => i["CharItemID"]?.Value<int>() == charItemId);
+            if (match is null) continue;
+            int id = match["ItemID"]?.Value<int>() ?? 0;
+            int dec = qty > 0 ? qty : (match["iQty"]?.Value<int>() ?? 1);
+            int rem = (match["iQty"]?.Value<int>() ?? 1) - dec;
+            if (rem <= 0)
+            {
+                bucket.Remove(id);
+                if (ReferenceEquals(bucket, _inventory) && _equippedConsumableItemId == id)
+                    _equippedConsumableItemId = 0;
+            }
+            else
+            {
+                match["iQty"] = rem;
+            }
+            return;
+        }
+    }
+
+    /// <summary>
+    /// Self-healing inventory resync: if the server rejects any inventory-dependent operation
+    /// (buy, craft, quest turn-in, bank transfer, or missing-item warning), request a fresh
+    /// loadInventoryBig snapshot from AQW (debounced to once per 3s to avoid packet spam).
+    /// </summary>
+    private void RequestInventoryResyncIfNeeded(string reason)
+    {
+        if (!_isLoggedIn || _uid <= 0)
+            return;
+
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        lock (_stateLock)
+        {
+            if ((now - _lastInventoryResyncUtc).TotalMilliseconds < 3000.0)
+                return;
+            _lastInventoryResyncUtc = now;
+        }
+
+        EmitLog($"[InventorySync] Resyncing inventory from server ({reason})...");
+        SendRawFireAndForget($"%xt%zm%retrieveInventory%{_roomId}%{_uid}%");
+    }
+
     private void ParseAddItems(JObject o)
     {
         lock (_stateLock)
@@ -1233,33 +1443,16 @@ public sealed class RawTcpFlashUtil : IFlashUtil
                     int id = it["ItemID"]?.Value<int>() ?? (int.TryParse(prop.Name, out int pId) ? pId : 0);
                     if (id <= 0) continue;
                     bool isTemp = it["bTemp"]?.Value<int>() == 1 || it["bTemp"]?.Value<bool>() == true;
-                    Dictionary<int, JObject> target = isTemp ? _tempItems : _inventory;
-                    if (target.TryGetValue(id, out JObject? existing))
-                    {
-                        int nowQty = it["iQtyNow"]?.Value<int>() ?? ((existing["iQty"]?.Value<int>() ?? 0) + (it["iQty"]?.Value<int>() ?? 1));
-                        existing["iQty"] = nowQty;
-                    }
-                    else
-                    {
-                        target[id] = (JObject)it.DeepClone();
-                    }
+                    bool isHouse = it["bHouse"]?.Value<int>() == 1 || it["bHouse"]?.Value<bool>() == true;
+                    UpsertInventoryItemLocked(id, it, isTemp, isHouse);
                 }
             }
             else if (o["ItemID"] is not null)
             {
                 int id = o["ItemID"]!.Value<int>();
-                if (id > 0)
-                {
-                    if (_inventory.TryGetValue(id, out JObject? existing))
-                        existing["iQty"] = o["iQtyNow"]?.Value<int>() ?? ((existing["iQty"]?.Value<int>() ?? 0) + (o["iQty"]?.Value<int>() ?? 1));
-                    else
-                    {
-                        JObject added = (JObject)o.DeepClone();
-                        if (added["iQty"] is null)
-                            added["iQty"] = o["iQtyNow"]?.Value<int>() ?? 1;
-                        _inventory[id] = added;
-                    }
-                }
+                bool isTemp = o["bTemp"]?.Value<int>() == 1 || o["bTemp"]?.Value<bool>() == true;
+                bool isHouse = o["bHouse"]?.Value<int>() == 1 || o["bHouse"]?.Value<bool>() == true;
+                UpsertInventoryItemLocked(id, o, isTemp, isHouse);
             }
         }
     }
@@ -1267,25 +1460,63 @@ public sealed class RawTcpFlashUtil : IFlashUtil
     private void ParseBuyItem(JObject o)
     {
         bool ok = o["bitSuccess"]?.Value<int>() == 1 || o["bSuccess"]?.Value<int>() == 1;
-        if (!ok) return;
+        if (!ok)
+        {
+            RequestInventoryResyncIfNeeded("buyItem rejected");
+            return;
+        }
         int id = o["ItemID"]?.Value<int>() ?? 0;
-        int qty = o["iQty"]?.Value<int>() ?? 1;
+        int qty = Math.Max(1, o["iQty"]?.Value<int>() ?? 1);
+        int shopItemId = o["ShopItemID"]?.Value<int>() ?? 0;
         lock (_stateLock)
         {
-            if (_inventory.TryGetValue(id, out JObject? existing))
+            JObject? shopMatch = null;
+            if (_shopInfo?["items"] is JArray shopItems)
+            {
+                if (shopItemId > 0)
+                    shopMatch = shopItems.OfType<JObject>().FirstOrDefault(i => i["ShopItemID"]?.Value<int>() == shopItemId);
+                shopMatch ??= shopItems.OfType<JObject>().FirstOrDefault(i => i["ItemID"]?.Value<int>() == id);
+            }
+
+            bool isHouse = (shopMatch?["bHouse"]?.Value<int>() == 1 || shopMatch?["bHouse"]?.Value<bool>() == true) ||
+                           (o["bHouse"]?.Value<int>() == 1 || o["bHouse"]?.Value<bool>() == true);
+            Dictionary<int, JObject> target = isHouse ? _houseItems : _inventory;
+
+            if (target.TryGetValue(id, out JObject? existing))
             {
                 existing["iQty"] = o["iQtyNow"]?.Value<int>() ?? ((existing["iQty"]?.Value<int>() ?? 0) + qty);
             }
-            else if (_shopInfo?["items"] is JArray shopItems)
+            else if (shopMatch is not null)
             {
-                JObject? match = shopItems.OfType<JObject>().FirstOrDefault(i => i["ItemID"]?.Value<int>() == id);
-                if (match is not null)
+                JObject clone = (JObject)shopMatch.DeepClone();
+                clone["CharItemID"] = o["CharItemID"] ?? 0;
+                clone["iQty"] = o["iQtyNow"]?.Value<int>() ?? qty;
+                clone["bEquip"] = 0;
+                target[id] = clone;
+            }
+
+            // Deduct merge-shop turn-in ingredients (universal for all AQW merge shops)
+            if (shopMatch?["turnIn"] is JArray turnIns)
+            {
+                foreach (JToken tok in turnIns)
                 {
-                    JObject clone = (JObject)match.DeepClone();
-                    clone["CharItemID"] = o["CharItemID"] ?? 0;
-                    clone["iQty"] = qty;
-                    clone["bEquip"] = 0;
-                    _inventory[id] = clone;
+                    if (tok is not JObject req) continue;
+                    int reqId = req["ItemID"]?.Value<int>() ?? 0;
+                    int reqQty = Math.Max(1, req["iQty"]?.Value<int>() ?? 1);
+                    if (reqId > 0)
+                        ConsumeInventoryItemLocked(reqId, reqQty * qty, includeTemp: true, includeHouse: true);
+                }
+            }
+
+            // Deduct Gold / AC cost when known
+            if (shopMatch is not null)
+            {
+                int cost = shopMatch["iCost"]?.Value<int>() ?? 0;
+                if (cost > 0)
+                {
+                    bool isCoins = shopMatch["bCoins"]?.Value<int>() == 1 || shopMatch["bCoins"]?.Value<bool>() == true;
+                    if (isCoins) _coins = Math.Max(0, _coins - cost * qty);
+                    else _gold = Math.Max(0, _gold - cost * qty);
                 }
             }
         }
@@ -1302,12 +1533,85 @@ public sealed class RawTcpFlashUtil : IFlashUtil
                 if (o["bCoins"]?.Value<int>() == 1) _coins += o["intAmount"]!.Value<int>();
                 else _gold += o["intAmount"]!.Value<int>();
             }
-            JObject? match = _inventory.Values.FirstOrDefault(i => i["CharItemID"]?.Value<int>() == charItemId);
-            if (match is not null)
+            ConsumeByCharItemIdLocked(charItemId, qty);
+        }
+    }
+
+    private void ParseRemoveItem(JObject o)
+    {
+        int id = o["ItemID"]?.Value<int>() ?? 0;
+        int charItemId = o["CharItemID"]?.Value<int>() ?? 0;
+        int qty = o["iQty"]?.Value<int>() ?? 1;
+        lock (_stateLock)
+        {
+            if (charItemId > 0)
+                ConsumeByCharItemIdLocked(charItemId, qty);
+            else if (id > 0)
+                ConsumeInventoryItemLocked(id, qty, includeTemp: true, includeHouse: true);
+        }
+    }
+
+    private void ParseEnhanceItem(JObject o)
+    {
+        bool ok = o["bitSuccess"]?.Value<int>() == 1 || o["bSuccess"]?.Value<int>() == 1;
+        if (!ok) return;
+        int id = o["ItemID"]?.Value<int>() ?? 0;
+        int charItemId = o["CharItemID"]?.Value<int>() ?? 0;
+        lock (_stateLock)
+        {
+            JObject? target = id > 0 && _inventory.TryGetValue(id, out JObject? byId)
+                ? byId
+                : (charItemId > 0 ? _inventory.Values.FirstOrDefault(i => i["CharItemID"]?.Value<int>() == charItemId) : null);
+            if (target is null) return;
+            foreach (string field in new[] { "EnhID", "EnhPatternID", "EnhLvl", "EnhRty", "EnhDPS", "iEnh" })
             {
-                int rem = (match["iQty"]?.Value<int>() ?? 1) - qty;
-                if (rem <= 0) _inventory.Remove(match["ItemID"]?.Value<int>() ?? 0);
-                else match["iQty"] = rem;
+                if (o[field] is not null)
+                    target[field] = o[field]!.DeepClone();
+            }
+        }
+    }
+
+    private void ParseCrafting(JObject o)
+    {
+        bool ok = o["bSuccess"]?.Value<int>() == 1 || o["bitSuccess"]?.Value<int>() == 1;
+        string sMsg = o["sMsg"]?.Value<string>() ?? string.Empty;
+
+        if (!ok)
+        {
+            lock (_stateLock)
+                _pendingCraftInputs.Clear();
+            if (sMsg.Contains("do not have", StringComparison.OrdinalIgnoreCase) ||
+                sMsg.Contains("don't have", StringComparison.OrdinalIgnoreCase) ||
+                sMsg.Contains("required", StringComparison.OrdinalIgnoreCase) ||
+                sMsg.Contains("Rune", StringComparison.OrdinalIgnoreCase))
+            {
+                RequestInventoryResyncIfNeeded($"crafting rejected: {sMsg}");
+            }
+            return;
+        }
+
+        if (sMsg.Contains("Ready", StringComparison.OrdinalIgnoreCase))
+        {
+            _lastAlchStartUtc = DateTimeOffset.UtcNow;
+            return;
+        }
+
+        // Craft completed (alchDone / spellComplete): deduct consumed inputs and upsert any returned items
+        lock (_stateLock)
+        {
+            foreach ((int inputId, int inputQty) in _pendingCraftInputs)
+                ConsumeInventoryItemLocked(inputId, inputQty, includeTemp: true, includeHouse: false);
+            _pendingCraftInputs.Clear();
+
+            if (o["oItems"] is JObject outItems)
+            {
+                foreach (JProperty prop in outItems.Properties())
+                {
+                    if (prop.Value is not JObject it) continue;
+                    int id = it["ItemID"]?.Value<int>() ?? (int.TryParse(prop.Name, out int pId) ? pId : 0);
+                    if (id > 0)
+                        UpsertInventoryItemLocked(id, it, isTemp: false, isHouse: false);
+                }
             }
         }
     }
@@ -1342,11 +1646,30 @@ public sealed class RawTcpFlashUtil : IFlashUtil
 
     private void ParseCompleteQuest(JObject o)
     {
+        if (o["bSuccess"]?.Value<int>() == 0 || o["bitSuccess"]?.Value<int>() == 0)
+        {
+            RequestInventoryResyncIfNeeded("ccqr rejected");
+            return;
+        }
         int qid = o["QuestID"]?.Value<int>() ?? 0;
         lock (_stateLock)
         {
+            int turnIns = _pendingQuestTurnIns.Remove(qid, out int pendingCount) ? Math.Max(1, pendingCount) : 1;
             if (qid > 0 && _questTree.TryGetValue(qid, out JObject? q))
+            {
                 q["status"] = null;
+                if (q["turnin"] is JArray reqs)
+                {
+                    foreach (JToken tok in reqs)
+                    {
+                        if (tok is not JObject req) continue;
+                        int reqId = req["ItemID"]?.Value<int>() ?? 0;
+                        int reqQty = Math.Max(1, req["iQty"]?.Value<int>() ?? 1);
+                        if (reqId > 0)
+                            ConsumeInventoryItemLocked(reqId, reqQty * turnIns, includeTemp: true, includeHouse: false);
+                    }
+                }
+            }
         }
     }
 
@@ -1501,6 +1824,41 @@ public sealed class RawTcpFlashUtil : IFlashUtil
             case "setGameObjectKey":
                 SetGameObjectValue($"{ArgStr(args, 0)}[\"{ArgStr(args, 1)}\"]", args.Length > 2 ? args[2] : null);
                 return null;
+
+            case "clickServer":
+            {
+                string serverName = ArgStr(args, 0);
+                if (string.IsNullOrWhiteSpace(serverName))
+                    serverName = string.IsNullOrWhiteSpace(_serverName) ? "Twilly" : _serverName;
+                if (!string.IsNullOrWhiteSpace(_username) && !string.IsNullOrWhiteSpace(_password))
+                {
+                    _ = Task.Run(() => ConnectAsync(_username, _password, serverName, ct: CancellationToken.None));
+                    return true;
+                }
+                return false;
+            }
+
+            case "connectToServer":
+            {
+                string serverJson = ArgStr(args, 0);
+                string serverName = _serverName;
+                try
+                {
+                    if (!string.IsNullOrWhiteSpace(serverJson))
+                    {
+                        JObject srvObj = JObject.Parse(serverJson);
+                        string? parsed = srvObj["sName"]?.Value<string>() ?? srvObj["Name"]?.Value<string>();
+                        if (!string.IsNullOrWhiteSpace(parsed))
+                            serverName = parsed;
+                    }
+                }
+                catch { }
+                if (string.IsNullOrWhiteSpace(serverName))
+                    serverName = "Twilly";
+                if (!string.IsNullOrWhiteSpace(_username) && !string.IsNullOrWhiteSpace(_password))
+                    _ = Task.Run(() => ConnectAsync(_username, _password, serverName, ct: CancellationToken.None));
+                return null;
+            }
 
             case "getArrayObject":
             {
@@ -1813,15 +2171,30 @@ public sealed class RawTcpFlashUtil : IFlashUtil
                         pkt.Contains("%getAlchWait%", StringComparison.OrdinalIgnoreCase))
                     {
                         _lastAlchStartUtc = DateTimeOffset.UtcNow;
+                        // %xt%zm%crafting%1%alchStart%{reagent1}%{reagent2}%{rune}%...
+                        string[] cp = pkt.Split('%', StringSplitOptions.RemoveEmptyEntries);
+                        if (cp.Length >= 7 &&
+                            cp[4].Equals("alchStart", StringComparison.OrdinalIgnoreCase) &&
+                            int.TryParse(cp[5], out int r1) &&
+                            int.TryParse(cp[6], out int r2))
+                        {
+                            lock (_stateLock)
+                            {
+                                _pendingCraftInputs.Clear();
+                                if (r1 > 0) _pendingCraftInputs.Add((r1, 1));
+                                if (r2 > 0) _pendingCraftInputs.Add((r2, 1));
+                                _pendingCraftInputs.Add((7132, 1)); // Dragon Runestone catalyst
+                            }
+                        }
                     }
                     else if ((pkt.Contains("%alchDone%", StringComparison.OrdinalIgnoreCase) ||
                               pkt.Contains("%checkAlchComplete%", StringComparison.OrdinalIgnoreCase)) &&
                              _lastAlchStartUtc != DateTimeOffset.MinValue)
                     {
                         double elapsedMs = (DateTimeOffset.UtcNow - _lastAlchStartUtc).TotalMilliseconds;
-                        if (elapsedMs < 18500.0)
+                        if (elapsedMs < 16000.0)
                         {
-                            int waitMs = Math.Min((int)Math.Ceiling(18500.0 - elapsedMs), 5000);
+                            int waitMs = Math.Min((int)Math.Ceiling(16000.0 - elapsedMs), 4000);
                             if (waitMs > 0)
                                 Thread.Sleep(waitMs);
                         }
@@ -1834,6 +2207,25 @@ public sealed class RawTcpFlashUtil : IFlashUtil
             case "logout":
                 _ = DisconnectInternalAsync();
                 return null;
+
+            case "login":
+            {
+                string u = ArgStr(args, 0);
+                string p = ArgStr(args, 1);
+                if (!string.IsNullOrWhiteSpace(u)) _username = u;
+                if (!string.IsNullOrWhiteSpace(p)) _password = p;
+                return null;
+            }
+
+            case "connectTo":
+            {
+                string serverName = ArgStr(args, 0);
+                if (string.IsNullOrWhiteSpace(serverName))
+                    serverName = string.IsNullOrWhiteSpace(_serverName) ? "Twilly" : _serverName;
+                if (!string.IsNullOrWhiteSpace(_username) && !string.IsNullOrWhiteSpace(_password))
+                    _ = Task.Run(() => ConnectAsync(_username, _password, serverName, ct: CancellationToken.None));
+                return null;
+            }
 
             case "world.moveToCell":
             {
@@ -1943,7 +2335,32 @@ public sealed class RawTcpFlashUtil : IFlashUtil
             {
                 int itemId = ExtractItemIdFromArg(args.FirstOrDefault());
                 if (itemId > 0)
+                {
+                    string? forcedClass = _forcedClassOverride;
+                    if (!string.IsNullOrWhiteSpace(forcedClass))
+                    {
+                        string? blockedClassName = null;
+                        lock (_stateLock)
+                        {
+                            if (_inventory.TryGetValue(itemId, out JObject? invObj) &&
+                                string.Equals(invObj["sType"]?.Value<string>(), "Class", StringComparison.OrdinalIgnoreCase))
+                            {
+                                string reqName = invObj["sName"]?.Value<string>() ?? string.Empty;
+                                if (!string.IsNullOrWhiteSpace(reqName) &&
+                                    !string.Equals(reqName, forcedClass, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    blockedClassName = reqName;
+                                }
+                            }
+                        }
+                        if (blockedClassName is not null)
+                        {
+                            LogEmitted?.Invoke($"[SKADI] Class override '{forcedClass}' active — keeping user class instead of '{blockedClassName}'.");
+                            return null;
+                        }
+                    }
                     SendRawFireAndForget($"%xt%zm%equipItem%{_roomId}%{itemId}%");
+                }
                 return null;
             }
 
@@ -2058,6 +2475,8 @@ public sealed class RawTcpFlashUtil : IFlashUtil
                 string specialStr = args.Length > 2 && args[2] is bool sb && sb ? "true" : "false";
                 int turnIns = ArgInt(args, 3, 1);
                 if (turnIns < 1) turnIns = 1;
+                lock (_stateLock)
+                    _pendingQuestTurnIns[qid] = turnIns;
                 SendRawFireAndForget($"%xt%zm%tryQuestComplete%{_roomId}%{qid}%{itemPart}%{specialStr}%{turnIns}%wvz%");
                 return null;
             }
@@ -2189,6 +2608,7 @@ public sealed class RawTcpFlashUtil : IFlashUtil
         {
             "world" or "world.myAvatar" or "sfc" => !_isLoggedIn,
             "mcConnDetail.stage" => true, // Not showing loading modal
+            "mcLogin.sl" or "mcLogin.sl.iList" => _isLoggedIn, // Non-null (ready) when logged out so Auto Re-Login can reconnect
             "world.shopinfo" => _shopInfo is null,
             "world.myAvatar.target" => _targetMonMapId <= 0,
             _ => string.IsNullOrEmpty(ResolveGameObjectJson(path)) || ResolveGameObjectJson(path) == "null"
@@ -2296,7 +2716,8 @@ public sealed class RawTcpFlashUtil : IFlashUtil
                 "world.myAvatar.target.dataLeaf.intHP" or "world.myAvatar.target.objData.intHP" => GetTargetField("intHP", "0"),
                 "world.myAvatar.target.dataLeaf.intHPMax" or "world.myAvatar.target.objData.intHPMax" => GetTargetField("intHPMax", "0"),
                 "world.myAvatar.target.dataLeaf.strMonName" or "world.myAvatar.target.objData.strMonName" => GetTargetField("strMonName", "\"\""),
-                "mcLogin.visible" => "false",
+                "mcLogin.visible" => _isLoggedIn ? "false" : "true",
+                "mcLogin.sl.iList.numChildren" => _isLoggedIn ? "0" : "13",
                 "mcConnDetail.txtDetail.text" => "\"\"",
                 "ui.mcPopup.currentLabel" => "\"\"",
                 "world.ui.mcDropMenu.numChildren" => "0",
@@ -2395,10 +2816,15 @@ public sealed class RawTcpFlashUtil : IFlashUtil
             string? cat = a["cat"]?.Value<string>();
             if (cat is not ("stun" or "stone" or "disable"))
                 continue;
+            // CSS / CSH "Rounds Empty" uses cat="disable" to lock gunshots until Reload (a1) is cast;
+            // it must NOT block Reload or skill execution.
+            string nam = a["nam"]?.Value<string>() ?? string.Empty;
+            if (nam.Equals("Rounds Empty", StringComparison.OrdinalIgnoreCase))
+                continue;
             int dur = a["dur"]?.Value<int>() ?? 0;
             long ts = a["ts"]?.Value<long>() ?? 0;
             if (dur <= 0 || ts == 0 || (nowMs - ts) < (dur * 1000L))
-                return $"{a["nam"]?.Value<string>()}:{cat}";
+                return $"{nam}:{cat}";
         }
         return null;
     }
@@ -2431,16 +2857,23 @@ public sealed class RawTcpFlashUtil : IFlashUtil
             if (IsSelfIncapacitatedLocked(nowMs))
                 return false;
 
-            if (index is >= 1 and <= 4 && (now - _lastGcdUtc).TotalMilliseconds < GetGcdMsLocked())
-                return false;
+            int cd = sk["cd"]?.Value<int>() ?? 2000;
+            double effectiveCd = GetEffectiveCooldownMsLocked(index, cd);
+            if (index is >= 1 and <= 4)
+            {
+                double effectiveGcd = Math.Max(250.0, Math.Min(GetGcdMsLocked(), effectiveCd));
+                if ((now - _lastGcdUtc).TotalMilliseconds < effectiveGcd)
+                    return false;
+            }
 
             int mpCost = sk["mp"]?.Value<int>() ?? 0;
-            if (_maxMp > 0 && _mp < mpCost)
+            // CSS / CSH "Gunslinger Stance" makes Fire! (aa / index 0) free (0 MP) for 2 seconds.
+            bool freeGunslingerShot = index == 0 && TryGetActiveAura(_selfAuras, "Gunslinger Stance", out _);
+            if (!freeGunslingerShot && _maxMp > 0 && _mp < mpCost)
                 return false;
 
             long lastTs = sk["ts"]?.Value<long>() ?? 0;
-            int cd = sk["cd"]?.Value<int>() ?? 2000;
-            return (nowMs - lastTs) >= GetEffectiveCooldownMsLocked(index, cd);
+            return (nowMs - lastTs) >= effectiveCd;
         }
     }
 
@@ -2463,16 +2896,23 @@ public sealed class RawTcpFlashUtil : IFlashUtil
             if (IsSelfIncapacitatedLocked(nowMs))
                 return false;
 
-            if (index is >= 1 and <= 4 && (now - _lastGcdUtc).TotalMilliseconds < GetGcdMsLocked())
-                return false;
+            int cd = sk["cd"]?.Value<int>() ?? 2000;
+            double effectiveCd = GetEffectiveCooldownMsLocked(index, cd);
+            if (index is >= 1 and <= 4)
+            {
+                double effectiveGcd = Math.Max(250.0, Math.Min(GetGcdMsLocked(), effectiveCd));
+                if ((now - _lastGcdUtc).TotalMilliseconds < effectiveGcd)
+                    return false;
+            }
 
             long lastTs = sk["ts"]?.Value<long>() ?? 0;
-            int cd = sk["cd"]?.Value<int>() ?? 2000;
-            if ((nowMs - lastTs) < GetEffectiveCooldownMsLocked(index, cd))
+            if ((nowMs - lastTs) < effectiveCd)
                 return false;
 
             int mpCost = sk["mp"]?.Value<int>() ?? 0;
-            if (_maxMp > 0 && _mp < mpCost)
+            // CSS / CSH "Gunslinger Stance" makes Fire! (aa / index 0) free (0 MP) for 2 seconds.
+            bool freeGunslingerShot = index == 0 && TryGetActiveAura(_selfAuras, "Gunslinger Stance", out _);
+            if (!freeGunslingerShot && _maxMp > 0 && _mp < mpCost)
                 return false;
 
             string skillRef = sk["ref"]?.Value<string>() ?? (index == 0 ? "aa" : index == 5 ? "i1" : $"a{index}");
@@ -2601,7 +3041,62 @@ public sealed class RawTcpFlashUtil : IFlashUtil
             ? $"%xt%zm%gar%1%{actId}%{actionPayload}%{consumableItemId}%wvz%"
             : $"%xt%zm%gar%1%{actId}%{actionPayload}%wvz%";
         SendRawFireAndForget(garPacket);
+
+        if (index == 5 && consumableItemId > 0)
+        {
+            lock (_stateLock)
+                ConsumeInventoryItemLocked(consumableItemId, 1, includeTemp: false, includeHouse: false);
+        }
+
+        if (index == 0)
+        {
+            bool inGunslinger;
+            lock (_stateLock)
+                inGunslinger = TryGetActiveAura(_selfAuras, "Gunslinger Stance", out _);
+            if (inGunslinger)
+                TriggerGunslingerRapidFireIfNeeded();
+        }
         return true;
+    }
+
+    private void TriggerGunslingerRapidFireIfNeeded()
+    {
+        if (Interlocked.CompareExchange(ref _gunslingerBurstActive, 1, 0) != 0)
+            return;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                DateTimeOffset deadline = DateTimeOffset.UtcNow.AddMilliseconds(2100);
+                while (DateTimeOffset.UtcNow < deadline && _isLoggedIn)
+                {
+                    bool stillInStance;
+                    int monId;
+                    double shotDelayMs;
+                    lock (_stateLock)
+                    {
+                        stillInStance = TryGetActiveAura(_selfAuras, "Gunslinger Stance", out _);
+                        monId = _targetMonMapId;
+                        int rawCd = _activeSkills.Count > 0 && _activeSkills[0] is JObject sk0
+                            ? (sk0["cd"]?.Value<int>() ?? 200)
+                            : 200;
+                        // With 50% Haste, CSS Fire! (200ms base) is 100ms effective -> chases 6-7 server-accepted shots in 2s.
+                        shotDelayMs = Math.Max(95.0, GetEffectiveCooldownMsLocked(0, rawCd) + 4.0);
+                    }
+                    if (!stillInStance || monId <= 0)
+                        break;
+
+                    await Task.Delay((int)shotDelayMs).ConfigureAwait(false);
+                    UseSkill(0);
+                }
+            }
+            catch { }
+            finally
+            {
+                Interlocked.Exchange(ref _gunslingerBurstActive, 0);
+            }
+        });
     }
 
     private bool EvaluateInventoryHasSpaceFor(object? itemArg)
@@ -2738,6 +3233,15 @@ public sealed class RawTcpFlashUtil : IFlashUtil
         return arr.ToString(Formatting.None);
     }
 
+    private static int GetAuraStackCount(JObject a)
+    {
+        if (a["_stk"] is JToken s1 && s1.Type is JTokenType.Integer or JTokenType.Float)
+            return Math.Max(1, (int)Math.Round(s1.Value<double>()));
+        if (a["stk"] is JToken s2 && s2.Type is JTokenType.Integer or JTokenType.Float)
+            return Math.Max(1, (int)Math.Round(s2.Value<double>()));
+        return 1;
+    }
+
     private static string SerializeAuraSnapshots(Dictionary<string, JObject> dict)
     {
         long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
@@ -2752,7 +3256,7 @@ public sealed class RawTcpFlashUtil : IFlashUtil
             double remaining = dur > 0 && ts > 0
                 ? Math.Max(0.0, dur - (nowMs - ts) / 1000.0)
                 : 0.0;
-            int stacks = Math.Max(1, (int)Math.Round(a["val"]?.Value<double>() ?? 1.0));
+            int stacks = GetAuraStackCount(a);
             arr.Add(new JObject
             {
                 ["nam"] = a["nam"]?.Value<string>() ?? string.Empty,

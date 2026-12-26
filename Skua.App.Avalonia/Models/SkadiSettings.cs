@@ -96,6 +96,8 @@ public sealed class SkadiSettings
     public string Server { get; set; } = "Twilly";
     public string Leader { get; set; } = string.Empty;
     public SkadiAssistPreset AssistPreset { get; set; } = SkadiAssistPreset.Follow;
+    public string DefaultClassOverride { get; set; } = string.Empty;
+    public string DefaultSkillPreset { get; set; } = "Auto (Optimized)";
 
     public SkadiFollowSettings Follow { get; set; } = new();
     public SkadiMaidSettings Maid { get; set; } = new();
