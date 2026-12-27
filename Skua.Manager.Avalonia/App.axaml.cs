@@ -52,9 +52,9 @@ public partial class App : Application
                 vm.IsActive = true;
                 var win = new global::Avalonia.Controls.Window
                 {
-                    Title = "About MacSkua v2.1.0",
-                    Width = 560,
-                    Height = 560,
+                    Title = $"About MacSkua × SKADI v{vm.AppVersion}",
+                    Width = 600,
+                    Height = 620,
                     Topmost = true,
                     WindowStartupLocation = global::Avalonia.Controls.WindowStartupLocation.CenterScreen,
                     Content = new Skua.Shared.Avalonia.Views.AboutView { DataContext = vm }

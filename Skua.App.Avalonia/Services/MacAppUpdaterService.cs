@@ -35,8 +35,11 @@ public static class MacAppUpdaterService
 
     private static HttpClient CreateClient()
     {
-        HttpClient client = new() { Timeout = TimeSpan.FromMinutes(10) };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("MacSkua-Updater/2.4.0");
+        HttpClient client = new(new Skua.Core.Utils.HostAllowlistHandler(new HttpClientHandler()))
+        {
+            Timeout = TimeSpan.FromMinutes(10)
+        };
+        client.DefaultRequestHeaders.UserAgent.ParseAdd($"MacSkua-Updater/{CurrentVersionString}");
         client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
         return client;
     }

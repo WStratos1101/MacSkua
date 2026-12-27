@@ -53,6 +53,10 @@ public class SkillRuleJson
     [JsonPropertyName("isPercentage")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? IsPercentage { get; set; }
+
+    [JsonPropertyName("useSeconds")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? UseSeconds { get; set; }
 }
 
 public class SkillModeJson

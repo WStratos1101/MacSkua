@@ -98,10 +98,13 @@
               <TextBlock Text="Manager" FontSize="11.5" FontWeight="Medium" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
-          <Button Click="OpenRawTcp_Click" Classes="top-nav-item" Height="24" Padding="8,0" ToolTip.Tip="Open SKADI Assistant (Follow &amp; Assist up to 7 Raw TCP accounts)">
+          <Button Click="OpenRawTcp_Click" Classes="top-nav-item" Height="24" Padding="8,0" ToolTip.Tip="Open SKADI Assistant (MacSkua x SKADI Assistant — Follow &amp; Assist up to 7 Raw TCP accounts)">
             <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
               <Border Width="16" Height="16" CornerRadius="8" ClipToBounds="True" VerticalAlignment="Center">
-                <Image Source="avares://MacSkua/Assets/skadi-icon.png" Stretch="UniformToFill" />
+                <Panel>
+                  <materialIcons:MaterialIcon x:Name="SkadiFallbackIcon" Kind="RobotOutline" Width="13" Height="13" Foreground="{DynamicResource SkuaMutedTextBrush}" />
+                  <Image x:Name="SkadiToolbarIcon" Stretch="UniformToFill" IsVisible="False" />
+                </Panel>
               </Border>
               <TextBlock Text="SKADI" FontSize="11.5" FontWeight="Medium" VerticalAlignment="Center" />
             </StackPanel>
@@ -210,12 +213,17 @@
               <TextBlock Text="Abyssal" FontSize="11.5" FontWeight="Medium" VerticalAlignment="Center" />
             </StackPanel>
           </ToggleButton>
-          <Button Click="ActiveAutoAttack_Click" Classes="top-nav-item" Height="24" Padding="7,0" ToolTip.Tip="Toggle Auto Attack">
+          <ToggleButton x:Name="ActiveAutoToggle"
+                        Click="ActiveAutoAttack_Click"
+                        Classes="top-nav-item"
+                        Height="24"
+                        Padding="7,0"
+                        ToolTip.Tip="Toggle Auto Autopilot (SKADI Combo · Smart Heal · Anti-Counter)">
             <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
               <materialIcons:MaterialIcon Kind="RobotOutline" Width="13" Height="13" Foreground="{DynamicResource SkuaMutedTextBrush}" />
               <TextBlock Text="Auto" FontSize="11.5" FontWeight="Medium" VerticalAlignment="Center" />
             </StackPanel>
-          </Button>
+          </ToggleButton>
           <Button Click="ActiveOpenJump_Click" Classes="top-nav-item" Height="24" Padding="7,0" ToolTip.Tip="Map &amp; Cell Fast Jump">
             <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
               <materialIcons:MaterialIcon Kind="RunFast" Width="13" Height="13" Foreground="{DynamicResource SkuaMutedTextBrush}" />
@@ -278,6 +286,7 @@
             <MenuItem Header="Logs" Click="MenuOpenWindow_Click" Tag="Logs" />
             <MenuItem Header="Console" Click="MenuOpenWindow_Click" Tag="Console" />
             <MenuItem Header="Diagnostics" Click="MenuOpenWindow_Click" Tag="Diagnostics" />
+            <MenuItem Header="Copy Safe Diagnostic Report" Click="CopySafeDiagnosticReport_Click" />
             <Separator />
             <MenuItem Header="Packet Spammer" Click="MenuOpenWindow_Click" Tag="Spammer" />
             <MenuItem Header="Packet Logger" Click="MenuOpenWindow_Click" Tag="Logger" />
@@ -291,9 +300,21 @@
       </DockPanel>
     </Border>
 
-    <!-- Row 2: Unified Single-Window OSR Game Viewport -->
+    <!-- Row 2: Unified Single-Window Metal IOSurface Game Viewport -->
     <Grid Grid.Row="2" Background="#141414">
-      <Border x:Name="ViewportContainer" Background="#141414" />
+      <Border x:Name="ViewportContainer"
+              Background="#141414"
+              Focusable="True"
+              PointerPressed="Viewport_PointerPressed"
+              PointerMoved="Viewport_PointerMoved"
+              PointerReleased="Viewport_PointerReleased"
+              PointerExited="Viewport_PointerExited"
+              PointerWheelChanged="Viewport_PointerWheelChanged"
+              KeyDown="Viewport_KeyDown"
+              KeyUp="Viewport_KeyUp"
+              TextInput="Viewport_TextInput">
+        <controls:MacGameSurfaceHost x:Name="GameSurfaceHost" IsVisible="False" />
+      </Border>
 
       <StackPanel x:Name="LoadingOverlay"
                   HorizontalAlignment="Center"

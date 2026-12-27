@@ -41,6 +41,16 @@ public interface IScriptOption : INotifyPropertyChanged
     bool AcceptACDrops { get; set; }
 
     /// <summary>
+    /// When enabled will pick up any AC item that drops and automatically bank it once out of combat.
+    /// </summary>
+    bool AutoBankACDrops { get; set; }
+
+    /// <summary>
+    /// When enabled prevents scripts from rejecting non-whitelisted drops via <c>Drops.RejectElse</c>.
+    /// </summary>
+    bool IgnoreScriptRejectElse { get; set; }
+
+    /// <summary>
     /// When enabled will pick up any item that drops.
     /// </summary>
     bool AcceptAllDrops { get; set; }

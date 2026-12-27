@@ -60,7 +60,8 @@ internal static class Program
 
     private static void WriteCrashLog(string appTag, string kind, string details)
     {
-        string entry = $"[{DateTimeOffset.Now:O}] PID={Environment.ProcessId} | {kind}{Environment.NewLine}{details}{Environment.NewLine}{new string('-', 60)}{Environment.NewLine}";
+        string safeDetails = Skua.Core.Utils.CredentialRedactor.Redact(details);
+        string entry = $"[{DateTimeOffset.Now:O}] PID={Environment.ProcessId} | {kind}{Environment.NewLine}{safeDetails}{Environment.NewLine}{new string('-', 60)}{Environment.NewLine}";
         try
         {
             string logDir = Path.Combine(ClientFileSources.SkuaDIR, "crash_logs");
@@ -196,11 +197,20 @@ internal static class Program
         try
         {
             ClientFileSources.EnsureInitialized();
-            System.Threading.Tasks.Task.Run(() => Skua.App.Avalonia.Flash.FlashUtil.PreloadSwf());
-            VelopackApp.Build().Run();
-            if (Skua.Shared.Avalonia.Utils.AppShortcutHelper.IsInstalled())
+            bool isMacChildTab = !OperatingSystem.IsWindows() &&
+                args.Any(a => string.Equals(a, "--mac-tab", StringComparison.OrdinalIgnoreCase) ||
+                              string.Equals(a, "--raw-tcp", StringComparison.OrdinalIgnoreCase));
+
+            if (!isMacChildTab)
             {
-                Skua.Shared.Avalonia.Utils.AppShortcutHelper.CreateOrUpdateShortcuts(createIfMissing: false);
+                if (OperatingSystem.IsWindows())
+                    System.Threading.Tasks.Task.Run(() => Skua.App.Avalonia.Flash.FlashUtil.PreloadSwf());
+
+                VelopackApp.Build().Run();
+                if (Skua.Shared.Avalonia.Utils.AppShortcutHelper.IsInstalled())
+                {
+                    Skua.Shared.Avalonia.Utils.AppShortcutHelper.CreateOrUpdateShortcuts(createIfMissing: false);
+                }
             }
             Environment.CurrentDirectory = AppContext.BaseDirectory;
             BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
@@ -208,7 +218,10 @@ internal static class Program
         catch (Exception ex)
         {
             WriteCrashLog("client", "MainFatalException", ex.ToString());
-            try { File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "crash_program.txt"), ex.ToString()); } catch { }
+            if (OperatingSystem.IsWindows())
+            {
+                try { File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "crash_program.txt"), ex.ToString()); } catch { }
+            }
         }
     }
 

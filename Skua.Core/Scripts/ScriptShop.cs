@@ -98,23 +98,70 @@ public partial class ScriptShop : IScriptShop
             && Inventory.HasSpaceFor(item, quantity == -1 ? Math.Max(1, item.Quantity) : quantity);
     }
 
+    private ShopItem? ResolveBuyCandidate(string? name, int id, int shopItemId, int quantity)
+    {
+        List<ShopItem> items = Items;
+        if (items.Count == 0)
+            return null;
+
+        if (shopItemId > 0)
+        {
+            ShopItem? exact = items.FirstOrDefault(i => i.ShopItemID == shopItemId && (id <= 0 || i.ID == id));
+            if (exact is not null)
+                return CanBuy(exact, quantity) ? exact : null;
+        }
+
+        List<ShopItem> candidates = items.Where(i =>
+            (id > 0 && i.ID == id)
+            || (!string.IsNullOrWhiteSpace(name) && i.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+            .ToList();
+
+        if (candidates.Count == 0)
+            return null;
+
+        if (candidates.Count == 1)
+            return CanBuy(candidates[0], quantity) ? candidates[0] : null;
+
+        // Disambiguate duplicate shop items (e.g. "Dragon Runestone x10" vs "Dragon Runestone x1"):
+        // Prefer an affordable entry whose bundle size cleanly divides the requested quantity.
+        ShopItem? firstBuyable = null;
+        ShopItem? exactBundleBuyable = null;
+        foreach (ShopItem cand in candidates)
+        {
+            if (!CanBuy(cand, quantity))
+                continue;
+            firstBuyable ??= cand;
+            int bundle = Math.Max(1, cand.Quantity);
+            bool exactBundle = quantity <= 0 || (quantity % bundle == 0);
+            if (exactBundle && (exactBundleBuyable is null || bundle == 1))
+                exactBundleBuyable = cand;
+        }
+
+        return exactBundleBuyable ?? firstBuyable;
+    }
+
     public void BuyItem(string name, int quantity = -1)
     {
-        if (!CanBuy(Items.FirstOrDefault(i => i.Name.Equals(name, StringComparison.OrdinalIgnoreCase)), quantity))
+        ShopItem? chosen = ResolveBuyCandidate(name, -1, -1, quantity);
+        if (chosen is null)
             return;
 
         Wait.ForActionCooldown(GameActions.BuyItem);
-        Flash.Call("buyItemByName", name, quantity);
+        if (chosen.ShopItemID > 0)
+            Flash.Call("buyItemByID", chosen.ID, chosen.ShopItemID, quantity);
+        else
+            Flash.Call("buyItemByName", name, quantity);
         Wait.ForItemBuy();
     }
 
     public void BuyItem(int id, int shopItemId = -1, int quantity = -1)
     {
-        if (!CanBuy(Items.FirstOrDefault(i => i.ID == id && (shopItemId == -1 || i.ShopItemID == shopItemId)), quantity))
+        ShopItem? chosen = ResolveBuyCandidate(null, id, shopItemId, quantity);
+        if (chosen is null)
             return;
 
         Wait.ForActionCooldown(GameActions.BuyItem);
-        Flash.Call("buyItemByID", id, shopItemId, quantity);
+        Flash.Call("buyItemByID", chosen.ID, chosen.ShopItemID > 0 ? chosen.ShopItemID : shopItemId, quantity);
         Wait.ForItemBuy();
     }
 
@@ -123,10 +170,14 @@ public partial class ScriptShop : IScriptShop
         Flash.CallGameFunction("world.sendLoadShopRequest", shopId);
         Wait.ForActionCooldown(GameActions.LoadShop);
         Wait.ForTrue(() => IsLoaded && ID == shopId, 20);
-        if (!CanBuy(Items.FirstOrDefault(i => i.Name.Equals(itemName, StringComparison.OrdinalIgnoreCase)), quantity))
+        ShopItem? chosen = ResolveBuyCandidate(itemName, -1, -1, quantity);
+        if (chosen is null)
             return;
 
-        Flash.Call("buyItemByName", itemName, quantity);
+        if (chosen.ShopItemID > 0)
+            Flash.Call("buyItemByID", chosen.ID, chosen.ShopItemID, quantity);
+        else
+            Flash.Call("buyItemByName", itemName, quantity);
         Wait.ForActionCooldown(GameActions.BuyItem);
         Wait.ForItemBuy();
     }
@@ -136,11 +187,12 @@ public partial class ScriptShop : IScriptShop
         Wait.ForActionCooldown(GameActions.LoadShop);
         Flash.CallGameFunction("world.sendLoadShopRequest", shopId);
         Wait.ForTrue(() => IsLoaded && ID == shopId, 20);
-        if (!CanBuy(Items.FirstOrDefault(i => i.ID == itemId && (shopItemId == -1 || i.ShopItemID == shopItemId)), quantity))
+        ShopItem? chosen = ResolveBuyCandidate(null, itemId, shopItemId, quantity);
+        if (chosen is null)
             return;
 
         Wait.ForActionCooldown(GameActions.BuyItem);
-        Flash.Call("buyItemByID", itemId, shopItemId, quantity);
+        Flash.Call("buyItemByID", chosen.ID, chosen.ShopItemID > 0 ? chosen.ShopItemID : shopItemId, quantity);
         Wait.ForItemBuy();
     }
 

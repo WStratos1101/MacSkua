@@ -593,18 +593,62 @@ public class UnifiedSettingsService
                     _root = loaded;
                     if (CleanupDeprecatedKeys())
                         SaveSettings();
-                }
-                else
-                {
-                    _root = SettingsRoot.CreateDefaults();
+                    return;
                 }
             }
+
+            if (TryRestoreFromBackup(out SettingsRoot? restored) && restored != null)
+            {
+                _root = restored;
+                return;
+            }
+
+            _root = SettingsRoot.CreateDefaults();
         }
         catch (Exception ex)
         {
             Console.WriteLine($"Error loading settings: {ex.Message}");
             BackupCorruptFile();
-            _root = SettingsRoot.CreateDefaults();
+            if (TryRestoreFromBackup(out SettingsRoot? restored) && restored != null)
+            {
+                Console.WriteLine("[Settings] Recovered settings (including ManagedAccounts) from .bak backup.");
+                _root = restored;
+                try { SaveSettings(); } catch { }
+            }
+            else
+            {
+                _root = SettingsRoot.CreateDefaults();
+            }
+        }
+    }
+
+    private bool TryRestoreFromBackup(out SettingsRoot? restored)
+    {
+        restored = null;
+        string bakFile = ClientFileSources.SkuaSettingsDIR + ".bak";
+        if (!File.Exists(bakFile))
+            return false;
+
+        try
+        {
+            string json = File.ReadAllText(bakFile);
+            SettingsRoot? loaded = JsonSerializer.Deserialize<SettingsRoot>(json, GetJsonOptions());
+            if (loaded == null)
+                return false;
+            if (loaded.FormatVersion == 0)
+                loaded.FormatVersion = 1;
+            loaded.Shared ??= new SharedSettings();
+            loaded.Client ??= new ClientSettings();
+            loaded.Manager ??= new ManagerSettings();
+            loaded.Shared.InitializeDefaults();
+            loaded.Client.InitializeDefaults();
+            loaded.Manager.InitializeDefaults();
+            restored = loaded;
+            return true;
+        }
+        catch
+        {
+            return false;
         }
     }
 
@@ -640,10 +684,23 @@ public class UnifiedSettingsService
             mutexAcquired = AcquireFileMutex();
 
             string tempFile = ClientFileSources.SkuaSettingsDIR + ".tmp";
+            string bakFile = ClientFileSources.SkuaSettingsDIR + ".bak";
 
             JsonSerializerOptions options = GetJsonOptions();
             string json = JsonSerializer.Serialize(_root, options);
             File.WriteAllText(tempFile, json);
+
+            // Preserve the previous last-known-good settings file as .bak before atomic replacement.
+            if (File.Exists(ClientFileSources.SkuaSettingsDIR))
+            {
+                try
+                {
+                    var fi = new FileInfo(ClientFileSources.SkuaSettingsDIR);
+                    if (fi.Length > 2)
+                        File.Copy(ClientFileSources.SkuaSettingsDIR, bakFile, overwrite: true);
+                }
+                catch { }
+            }
 
             // Replace the destination directly so a failed write does not delete the last good settings file.
             File.Move(tempFile, ClientFileSources.SkuaSettingsDIR, overwrite: true);

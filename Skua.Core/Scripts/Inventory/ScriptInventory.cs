@@ -17,6 +17,8 @@ public partial class ScriptInventory : IScriptInventory
     private readonly Lazy<IScriptMap> _lazyMap;
     private readonly Lazy<IScriptManager> _lazyManager;
     private readonly Lazy<IScriptPlayer> _lazyPlayer;
+    private readonly ISettingsService _settingsService;
+    private bool? _protectFavoritesOverride;
     private IFlashUtil Flash => _lazyFlash.Value;
     private IScriptOption Options => _lazyOptions.Value;
     private IScriptWait Wait => _lazyWait.Value;
@@ -32,7 +34,8 @@ public partial class ScriptInventory : IScriptInventory
         Lazy<IScriptWait> wait,
         Lazy<IScriptMap> map,
         Lazy<IScriptManager> manager,
-        Lazy<IScriptPlayer> player)
+        Lazy<IScriptPlayer> player,
+        ISettingsService settingsService)
     {
         _lazyFlash = flash;
         _lazySend = send;
@@ -41,6 +44,7 @@ public partial class ScriptInventory : IScriptInventory
         _lazyMap = map;
         _lazyManager = manager;
         _lazyPlayer = player;
+        _settingsService = settingsService;
         _lookup = new(flash, ItemsPath, () => Items);
     }
 
@@ -74,7 +78,15 @@ public partial class ScriptInventory : IScriptInventory
     public bool HasSpaceFor(ItemBase item, int quantity = 1) =>
         Flash.Call<bool>("inventoryHasSpaceFor", JsonConvert.SerializeObject(item), quantity, item is ShopItem);
 
-    public bool CanBank(InventoryItem item) => item.Category != ItemCategory.Class || !HasCategories;
+    public bool ProtectFavorites
+    {
+        get => _protectFavoritesOverride ?? _settingsService.Get("ProtectFavoritesFromBank", true);
+        set => _protectFavoritesOverride = value;
+    }
+
+    public bool CanBank(InventoryItem item) =>
+        (item.Category != ItemCategory.Class || !HasCategories)
+        && (!ProtectFavorites || !IsFavorited(item.ID));
 
     public bool IsFavorited(int itemId) => Flash.Call<bool>("isFavoriteItem", itemId);
 

@@ -239,6 +239,9 @@ public class ClientSettings
     [JsonPropertyName("ReloginWatchdog")]
     public bool ReloginWatchdog { get; set; } = true;
 
+    [JsonPropertyName("ProtectFavoritesFromBank")]
+    public bool ProtectFavoritesFromBank { get; set; } = true;
+
     [JsonPropertyName("ShowUsernameInTitle")]
     public bool ShowUsernameInTitle { get; set; } = true;
 

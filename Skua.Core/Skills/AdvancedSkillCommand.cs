@@ -95,7 +95,8 @@ public class AdvancedSkillCommand
                                 AuraName = useRule.AuraName,
                                 AuraTarget = useRule.AuraTarget,
                                 Greater = useRule.Greater,
-                                StackCount = useRule.Value
+                                StackCount = useRule.Value,
+                                UseSeconds = useRule.UseSeconds
                             }
                         };
                     shouldUse = AuraUseRule(player, self, target, singleCheck);
@@ -216,8 +217,8 @@ public class AdvancedSkillCommand
 
         foreach (AuraCheck check in checks)
         {
-            float stacks = GetAuraStacks(player, self, target, check.AuraTarget, check.AuraName);
-            if (!(check.Greater ? stacks >= check.StackCount : stacks <= check.StackCount))
+            float metric = GetAuraMetric(player, self, target, check);
+            if (!(check.Greater ? metric >= check.StackCount : metric <= check.StackCount))
                 return false;
         }
         return true;
@@ -232,8 +233,8 @@ public class AdvancedSkillCommand
         {
             foreach (AuraCheck check in checks)
             {
-                float stacks = GetAuraStacks(player, self, target, check.AuraTarget, check.AuraName);
-                if (check.Greater ? stacks >= check.StackCount : stacks <= check.StackCount)
+                float metric = GetAuraMetric(player, self, target, check);
+                if (check.Greater ? metric >= check.StackCount : metric <= check.StackCount)
                     return true;
             }
             return false;
@@ -242,12 +243,40 @@ public class AdvancedSkillCommand
         {
             foreach (AuraCheck check in checks)
             {
-                float stacks = GetAuraStacks(player, self, target, check.AuraTarget, check.AuraName);
-                if (!(check.Greater ? stacks >= check.StackCount : stacks <= check.StackCount))
+                float metric = GetAuraMetric(player, self, target, check);
+                if (!(check.Greater ? metric >= check.StackCount : metric <= check.StackCount))
                     return false;
             }
             return true;
         }
+    }
+
+    private float GetAuraMetric(IScriptPlayer player, IScriptSelfAuras self, IScriptTargetAuras target, AuraCheck check)
+    {
+        if (check.UseSeconds)
+            return GetAuraSecondsRemaining(player, self, target, check.AuraTarget, check.AuraName);
+        return GetAuraStacks(player, self, target, check.AuraTarget, check.AuraName);
+    }
+
+    private float GetAuraSecondsRemaining(IScriptPlayer player, IScriptSelfAuras self, IScriptTargetAuras target, string auraTarget, string auraName)
+    {
+        if (auraTarget.Equals("self", StringComparison.OrdinalIgnoreCase))
+        {
+            var snap = self.GetAuraSnapshot(auraName);
+            if (snap is not null)
+                return (float)Math.Max(0, snap.RemainingTime);
+            return self.GetAura(auraName)?.RemainingTime ?? 0f;
+        }
+
+        if (auraTarget.Equals("target", StringComparison.OrdinalIgnoreCase) && player.HasTarget)
+        {
+            var snap = target.GetAuraSnapshot(auraName);
+            if (snap is not null)
+                return (float)Math.Max(0, snap.RemainingTime);
+            return target.GetAura(auraName)?.RemainingTime ?? 0f;
+        }
+
+        return 0f;
     }
 
     private float GetAuraStacks(IScriptPlayer player, IScriptSelfAuras self, IScriptTargetAuras target, string auraTarget, string auraName)
@@ -284,6 +313,7 @@ public struct AuraCheck
     public float StackCount { get; set; }
     public bool Greater { get; set; }
     public string AuraTarget { get; set; }
+    public bool UseSeconds { get; set; }
 
     public AuraCheck()
     {
@@ -291,6 +321,7 @@ public struct AuraCheck
         StackCount = 0;
         Greater = true;
         AuraTarget = "self";
+        UseSeconds = false;
     }
 }
 
@@ -310,6 +341,7 @@ public struct UseRule
     public string AuraName { get; set; }
     public int PartyMemberIndex { get; set; }
     public bool IsPercentage { get; set; }
+    public bool UseSeconds { get; set; }
     public List<AuraCheck> MultiAuraChecks { get; set; }
     public MultiAuraOperator MultiAuraOperator { get; set; }
     public bool IsMultiAura { get; set; }
@@ -389,7 +421,7 @@ public struct UseRule
         IsMultiAura = false;
     }
 
-    public UseRule(SkillRule rule, bool shouldSkip, string auraName, string auraTarget, bool greater, float stackCount, bool isPercentage = false)
+    public UseRule(SkillRule rule, bool shouldSkip, string auraName, string auraTarget, bool greater, float stackCount, bool isPercentage = false, bool useSeconds = false)
     {
         Rule = rule;
         Greater = greater;
@@ -399,6 +431,7 @@ public struct UseRule
         AuraName = auraName;
         PartyMemberIndex = -1;
         IsPercentage = isPercentage;
+        UseSeconds = useSeconds;
         MultiAuraChecks = new();
         MultiAuraOperator = MultiAuraOperator.And;
         IsMultiAura = false;

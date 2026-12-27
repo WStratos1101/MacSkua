@@ -177,6 +177,9 @@ public partial class ScriptServers : ObservableRecipient, IScriptServers
             if (servers == null || servers.Count == 0)
                 return new();
 
+            foreach (Server server in servers)
+                Skua.Core.Utils.HostAllowlist.AllowHost(server.IP);
+
             CachedServers = servers;
             return CachedServers;
         }
@@ -772,42 +775,58 @@ public partial class ScriptServers : ObservableRecipient, IScriptServers
                 else
                     Login();
 
-                ReloginLog($"Attempt {tries}/{Options.ReloginTries}: waiting for server list screen.");
-                if (!await WaitForServerListReady(token))
+                bool isRawTcp = Flash.GetType().Name.Contains("RawTcp", StringComparison.OrdinalIgnoreCase);
+                if (isRawTcp)
                 {
-                    ReloginLog($"Attempt {tries}/{Options.ReloginTries}: server list screen not ready.");
-                    if (ReloginFallbackEnabled)
-                        preferredServerName = null;
-                    if (tries < Options.ReloginTries)
-                        await WaitReloginDelay(token);
-                    continue;
-                }
-
-                token.ThrowIfCancellationRequested();
-
-                // Pre-connection security policy & modal cleanup
-                int port = targetServer.Port > 0 ? targetServer.Port : 5588;
-                try { Flash.Call("loadPolicyFile", targetServer.IP, port); } catch { }
-                try { Flash.Call("killLoginModals"); } catch { }
-
-                bool clicked = Flash.Call<bool>("clickServer", targetServer.Name);
-                if (!clicked)
-                {
-                    ReloginLog($"Server {targetServer.Name} button not clickable in UI, initiating direct bridge connection to {targetServer.IP}:{port}...");
-                    bool connectedDirect = false;
-                    try
+                    ReloginLog($"Attempt {tries}/{Options.ReloginTries}: Raw TCP direct reconnect to {targetServer.Name}...");
+                    bool initiated = Flash.Call<bool>("clickServer", targetServer.Name);
+                    if (!initiated)
                     {
-                        Flash.Call("connectToServer", JsonConvert.SerializeObject(targetServer));
-                        connectedDirect = true;
+                        ReloginLog($"Attempt {tries}/{Options.ReloginTries}: Raw TCP credentials not set.");
+                        if (tries < Options.ReloginTries)
+                            await WaitReloginDelay(token);
+                        continue;
                     }
-                    catch { }
-
-                    if (!connectedDirect)
+                }
+                else
+                {
+                    ReloginLog($"Attempt {tries}/{Options.ReloginTries}: waiting for server list screen.");
+                    if (!await WaitForServerListReady(token))
                     {
-                        if (targetServer.Port > 0)
-                            ConnectIP(targetServer.IP, targetServer.Port);
-                        else
-                            ConnectIP(targetServer.IP);
+                        ReloginLog($"Attempt {tries}/{Options.ReloginTries}: server list screen not ready.");
+                        if (ReloginFallbackEnabled)
+                            preferredServerName = null;
+                        if (tries < Options.ReloginTries)
+                            await WaitReloginDelay(token);
+                        continue;
+                    }
+
+                    token.ThrowIfCancellationRequested();
+
+                    // Pre-connection security policy & modal cleanup
+                    int port = targetServer.Port > 0 ? targetServer.Port : 5588;
+                    try { Flash.Call("loadPolicyFile", targetServer.IP, port); } catch { }
+                    try { Flash.Call("killLoginModals"); } catch { }
+
+                    bool clicked = Flash.Call<bool>("clickServer", targetServer.Name);
+                    if (!clicked)
+                    {
+                        ReloginLog($"Server {targetServer.Name} button not clickable in UI, initiating direct bridge connection to {targetServer.IP}:{port}...");
+                        bool connectedDirect = false;
+                        try
+                        {
+                            Flash.Call("connectToServer", JsonConvert.SerializeObject(targetServer));
+                            connectedDirect = true;
+                        }
+                        catch { }
+
+                        if (!connectedDirect)
+                        {
+                            if (targetServer.Port > 0)
+                                ConnectIP(targetServer.IP, targetServer.Port);
+                            else
+                                ConnectIP(targetServer.IP);
+                        }
                     }
                 }
 

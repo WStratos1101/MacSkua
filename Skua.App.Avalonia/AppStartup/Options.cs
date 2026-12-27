@@ -316,6 +316,8 @@ internal class Options
         { "Magnetise", "Pulls item drops directly to the player." },
         { "SafeTimings", "Enforces a safety buffer on game actions to prevent disconnects." },
         { "AcceptACDrops", "Automatically accepts any AdventureCoin (AC) item that drops." },
+        { "AutoBankACDrops", "Automatically picks up AC drops and sends them to Bank once out of combat." },
+        { "IgnoreScriptRejectElse", "Prevents scripts from rejecting non-whitelisted drops via Drops.RejectElse." },
         { "AcceptAllDrops", "Automatically picks up every dropped item." },
         { "RejectAllDrops", "Automatically declines all non-AC item drops." },
         { "AutoRelogin", "Automatically logs back in and resumes if disconnected from the server." },
@@ -370,7 +372,13 @@ internal class Options
         static RelayCommand<bool> CreateBoolCommand(Action<bool> action) => new(action);
         static BindingOptionItemViewModel<T, ScriptOption> CreateOptionItem<T>(IServiceProvider s, string binding, string tag, IRelayCommand command) => new(Label(s, binding), GetGameOptionDescription(binding), tag, binding, (ScriptOption)s.GetRequiredService<IScriptOption>(), command);
         // The decamelizer keeps "ACDrops" together
-        static string Label(IServiceProvider s, string binding) => binding == nameof(IScriptOption.AcceptACDrops) ? "Accept AC Drops" : s.GetRequiredService<IDecamelizer>().Decamelize(binding, null);
+        static string Label(IServiceProvider s, string binding) => binding switch
+        {
+            nameof(IScriptOption.AcceptACDrops) => "Accept AC Drops",
+            nameof(IScriptOption.AutoBankACDrops) => "Auto Bank AC Drops",
+            nameof(IScriptOption.IgnoreScriptRejectElse) => "Ignore Script Reject Else",
+            _ => s.GetRequiredService<IDecamelizer>().Decamelize(binding, null)
+        };
         static BindingOptionItemViewModel<T, ScriptOption> CreateOptionItemWithSuffix<T>(IServiceProvider s, string binding, string tag, string? suffixText, IRelayCommand command)
         {
             BindingOptionItemViewModel<T, ScriptOption> item = new(s.GetRequiredService<IDecamelizer>().Decamelize(binding, null), GetGameOptionDescription(binding), tag, binding, (ScriptOption)s.GetRequiredService<IScriptOption>(), command)
@@ -464,6 +472,7 @@ internal class Options
                 Ioc.Default.GetRequiredService<ISettingsService>().Set("ServerLatencyNearThresholdPercent", result);
             }), s.GetRequiredService<ISettingsService>().Get<int>("ServerLatencyNearThresholdPercent", 75)),
             CreateSettingOptionItem<bool>("Relogin Watchdog", "Watch for unexpected disconnections, even with no script running, and relog when Auto Relogin (Game Options) is on. Off leaves relogs to kicks and server logouts", "ReloginWatchdog"),
+            CreateSettingOptionItem<bool>("Protect Favorite Items from Banking", "Prevent bots from moving AQW favorited items to the bank when cleaning inventory (on by default; turn off if your bag is full)", "ProtectFavoritesFromBank"),
             new CommandOptionItemViewModel<IRelayCommand>("Clear Flash Cache", "ClearFlashCache", new RelayCommand(() =>
             {
                 string flash = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Adobe", "Flash Player");

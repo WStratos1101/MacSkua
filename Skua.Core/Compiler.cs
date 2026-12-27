@@ -480,35 +480,48 @@ public class Compiler : CSharpScriptExecution
         if (SaveGeneratedCode)
             GeneratedClassCode = source;
 
-        using FileStream codeStream = new(outputPath, FileMode.Create, FileAccess.Write);
+        string tempPath = $"{outputPath}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
         EmitResult? compilationResult = null;
-        if (CompileWithDebug)
+        try
         {
-            const DebugInformationFormat debugOptions = DebugInformationFormat.Embedded;
-            compilationResult = compilation.Emit(codeStream, options: new EmitOptions(debugInformationFormat: debugOptions));
-        }
-        else
-        {
-            compilationResult = compilation.Emit(codeStream);
-        }
-
-        if (!compilationResult.Success)
-        {
-            StringBuilder sb = new();
-            foreach (Diagnostic diag in
-                compilationResult.Diagnostics
-                    .Where(diagnostic => diagnostic.IsWarningAsError || diagnostic.Severity == DiagnosticSeverity.Error))
+            using (FileStream codeStream = new(tempPath, FileMode.Create, FileAccess.Write, FileShare.None))
             {
-                sb.AppendLine(diag.ToString());
+                if (CompileWithDebug)
+                {
+                    const DebugInformationFormat debugOptions = DebugInformationFormat.Embedded;
+                    compilationResult = compilation.Emit(codeStream, options: new EmitOptions(debugInformationFormat: debugOptions));
+                }
+                else
+                {
+                    compilationResult = compilation.Emit(codeStream);
+                }
             }
 
-            ErrorType = ExecutionErrorTypes.Compilation;
-            ErrorMessage = sb.ToString();
-            SetErrors(new ApplicationException(ErrorMessage));
-            return false;
-        }
+            if (!compilationResult.Success)
+            {
+                try { File.Delete(tempPath); } catch { }
+                StringBuilder sb = new();
+                foreach (Diagnostic diag in
+                    compilationResult.Diagnostics
+                        .Where(diagnostic => diagnostic.IsWarningAsError || diagnostic.Severity == DiagnosticSeverity.Error))
+                {
+                    sb.AppendLine(diag.ToString());
+                }
 
-        return true;
+                ErrorType = ExecutionErrorTypes.Compilation;
+                ErrorMessage = sb.ToString();
+                SetErrors(new ApplicationException(ErrorMessage));
+                return false;
+            }
+
+            File.Move(tempPath, outputPath, overwrite: true);
+            return true;
+        }
+        catch
+        {
+            try { File.Delete(tempPath); } catch { }
+            throw;
+        }
     }
 
     private static void TryRunCleanup()
@@ -575,7 +588,9 @@ public class Compiler : CSharpScriptExecution
                     FileInfo newest = kvp.Value.MaxBy(f => f.LastWriteTimeUtc)!;
                     foreach (FileInfo file in kvp.Value)
                     {
-                        if (file != newest)
+                        // Protect DLLs younger than 6 hours so concurrent MacSkua / SKADI processes
+                        // sharing Cached-Scripts never have an in-use assembly deleted mid-load.
+                        if (file != newest && (now - file.LastWriteTimeUtc) > TimeSpan.FromHours(6))
                             filesToDelete.Add(file);
                     }
                 }
@@ -626,6 +641,7 @@ public class Compiler : CSharpScriptExecution
             if (!Directory.Exists(_cacheDirectory))
                 return;
 
+            DateTime cutoffUtc = DateTime.UtcNow - TimeSpan.FromHours(6);
             foreach (string file in Directory.GetFiles(_cacheDirectory, $"*-{scriptName}.dll"))
             {
                 string fileName = Path.GetFileName(file);
@@ -641,6 +657,8 @@ public class Compiler : CSharpScriptExecution
                 {
                     try
                     {
+                        if (File.GetLastWriteTimeUtc(file) > cutoffUtc)
+                            continue;
                         File.Delete(file);
                     }
                     catch

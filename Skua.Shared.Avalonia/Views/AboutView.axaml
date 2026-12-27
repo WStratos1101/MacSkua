@@ -46,7 +46,7 @@
                         Margin="16,4"
                         Background="{DynamicResource SkuaBorderBrush}" />
 
-                <!-- Right: Skadi Assistant (Abyssal System) -->
+                <!-- Right: SKADI Assistant (Proprietary Partner Module) -->
                 <StackPanel Grid.Column="2"
                             Orientation="Horizontal"
                             Spacing="12"
@@ -63,7 +63,7 @@
                         <TextBlock FontSize="16"
                                    FontWeight="SemiBold"
                                    Foreground="{DynamicResource SkuaTextBrush}"
-                                   Text="Skadi Assistant" />
+                                   Text="SKADI Assistant" />
                         <TextBlock FontSize="12"
                                    Foreground="{DynamicResource SkuaMutedTextBrush}"
                                    Text="{Binding SkadiSubtitle}" />

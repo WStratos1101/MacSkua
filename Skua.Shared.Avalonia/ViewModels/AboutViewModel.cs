@@ -14,8 +14,8 @@ public class AboutViewModel : BotControlViewModelBase
     {
         _processService = processService;
         AppVersion = ResolveAppVersion();
-        MacSkuaSubtitle = $"Version {AppVersion} · Metal";
-        SkadiSubtitle = $"Version {AppVersion} · Abyssal System";
+        MacSkuaSubtitle = $"v{AppVersion} · Metal · Open-Source (MIT)";
+        SkadiSubtitle = $"v{AppVersion} · Partner Module (All Rights Reserved)";
         _markDownContent = BuildAboutContent(AppVersion);
 
         NavigateCommand = new RelayCommand<string>(NavigateToUrl);
@@ -50,7 +50,7 @@ public class AboutViewModel : BotControlViewModelBase
         if (ver is not null)
             return $"{ver.Major}.{ver.Minor}.{Math.Max(0, ver.Build)}";
 
-        return "2.2.0";
+        return "2.5.0";
     }
 
     private void NavigateToUrl(string? url)
@@ -77,28 +77,49 @@ public class AboutViewModel : BotControlViewModelBase
 
     private static string BuildAboutContent(string version)
     {
-        return $@"MacSkua v{version}
-Skua for Universal Mac Users — A native macOS (arm64 + Metal primary; untested Intel x86_64 build available) multi-account AQW client and automation toolkit built on the Skua & VibeSkua framework, featuring Skadi Assistant.
+        return $@"MacSkua × SKADI Assistant v{version}
+Two independent projects distributed together under strict module-level license separation.
 
-What's New in v{version}
-• Skadi Assistant v2.4: Aura-aware skill presets (SkadiAuraSkillCatalog), global Class Override priority with automatic Bank withdrawal, and smoother Bot/Assistant companion sessions at 0% GPU.
-• Upgraded Metal Player (MacSkuaPlayer): Ruffle 0.8.0 stable runtime with GPU allocator tuning, profile-guided optimization, and live two-way player settings (FPS limit, Memory limit, Show FPS, Performance mode) in Application Options.
-• Multi-Account Performance & Security: Targeted item lookups, ~78% lower background polling overhead, Member relogin fix, AES-256-GCM (enc2:) account password encryption, and environment-based startup secrets.
-• 1-Click Self-Update & Rollback: Check for updates, back up your current bundle, replace /Applications/MacSkua.app with automatic xattr -cr, or roll back to the previous version directly from Options.
+────────────────────────────────────────
+1. MacSkua (Open-Source Host — MIT)
+────────────────────────────────────────
+Native macOS port of Skua & VibeSkua (Apple Silicon arm64 + Metal IOSurface primary; Intel x86_64 build available, untested on real hardware).
 
-Unofficial Fork & Note
-• This port was built independently under the open-source MIT License without prior permission from the owners or authors of VibeSkua and Skua.
-• Engineered and live-tested on 8 GB RAM macOS systems by Wstratos & Nguyen Gia Bao (NGB).
+What's New in MacSkua v{version}
+• True Single-Window Metal IOSurface: Replaced the 2-window overlay with a triple-buffer IOSurface pipeline — no toolbar flicker, window drift, or black backdrop flashes.
+• Mugetsu 3.0.0-skua.1 Core (Ruffle 0.8.0): Cleaner MacSkuaPlayer patch set, no-sharp-snapshots for crisp aura icons, and Abyssal Zero-Render mode (~0.3–0.4% CPU/tab hidden) with proactive VRAM/heap cleanup.
+• Native .gbot Runner: Built-in Grimoire .gbot parser and runner alongside Skua .cs scripts.
+• Bundled Cosmetics Plugin: Skua.Plugin.Cosmetics.dll ships inside MacSkua.app with client-side Override Preview and CustomCosmetics support.
+• Multi-Tab Stability & Security: Persistent loopback TCP IPC, log credential redaction, Hardened Runtime signing, and automated release audit (12/12 PASS).
 
-Credits & Copyright
-• Skadi Assistant: © 2026 Wstratos & Nguyen Gia Bao (NGB). All rights reserved.
-• auqw/skua — Original Skua framework, AS3 bridge, and community script ecosystem.
-• ArrowDev123/Skua — Cross-platform Avalonia UI foundation.
-• NinjaXz / VibeSkua — Multi-tab workspace, OMNISCOPE, Manager, and Army Scheduler.
-• Ruffle & skua-mugetsu — Native Rust/Metal Flash engine powering MacSkuaPlayer.
-• Wstratos & Nguyen Gia Bao (NGB) — Native macOS port, Skadi Assistant, and live testing.
+Open-Source Scope & Upstream Credits
+• auqw/skua — Original Skua framework, AS3 bridge, and community script ecosystem (MIT).
+• ArrowDev123/Skua — Cross-platform Avalonia UI foundation (MIT).
+• NinjaXz/VibeSkua — Multi-tab workspace, OMNISCOPE, Manager, and Army Scheduler (MIT).
+• Ruffle & skua-mugetsu — Flash runtime core inside MacSkuaPlayer (MIT/Apache-2.0 & GPL-3.0).
+• Wstratos & Nguyen Gia Bao — macOS port, IOSurface host, .gbot engine, 1-click updater, and testing.
+• Bridge Interfaces: Skua.App.Avalonia/Bridges/Skadi/ (MIT).
 
-License & Disclaimer
-Distributed ""as is"" under the upstream MIT License (MacSkuaPlayer follows Ruffle MIT/Apache-2.0 and skua-mugetsu GPL-3.0). Educational and personal use only; use at your own risk.";
+────────────────────────────────────────
+2. SKADI Assistant (Proprietary Partner Module — All Rights Reserved)
+────────────────────────────────────────
+© 2026 Wstratos & Nguyen Gia Bao. All rights reserved.
+Canonical Repository: https://github.com/WStratos1101/SKADI
+
+Module Highlights
+• Independent binary loaded dynamically at runtime via the thin MIT host bridge (Modules/SKADI/MacSkua.Skadi.dll).
+• Does NOT link into MacSkuaPlayer (GPL-3.0) and contains no open-source MIT/GPL-3.0 grant.
+• Launcher Autopilot (Auto combat, aura-aware skill rotation, Anti-Counter, Smart Heal) and dedicated Ultra Boss core (Ultra Speaker strategy).
+• Multi-account Raw-TCP companion engine (Bot .cs & Assistant Follow/Leech modes at 0% GPU).
+
+License Boundary
+• Governed exclusively by LICENSE-SKADI (All Rights Reserved).
+• The MIT License of MacSkua grants zero rights to copy, fork, modify, redistribute, or reverse engineer SKADI Assistant.
+
+────────────────────────────────────────
+Unofficial Fork & Disclaimer
+• MacSkua was ported independently under the open-source MIT License without prior permission from the upstream authors of VibeSkua and Skua.
+• AdventureQuest Worlds (AQW) and all game assets belong to Artix Entertainment, LLC.
+• Software is provided ""as is"" without warranty, for personal and educational use only; use at your own risk.";
     }
 }

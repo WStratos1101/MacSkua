@@ -39,39 +39,61 @@ public class ScriptLoadContext : AssemblyLoadContext
         if (_isUnloading)
             return null;
 
-        if (_knownAssemblyPaths.TryGetValue(assemblyName.Name, out string? knownPath) && File.Exists(knownPath))
+        if (_knownAssemblyPaths.TryGetValue(assemblyName.Name, out string? knownPath))
         {
-            try
-            {
-                using FileStream stream = File.OpenRead(knownPath);
-                return LoadFromStream(stream);
-            }
-            catch
-            {
-            }
+            Assembly? loaded = TryLoadSharedWithRetry(knownPath, maxAttempts: 8, delayMs: 250);
+            if (loaded is not null)
+                return loaded;
         }
 
         if (!Directory.Exists(_cacheDirectory))
             return null;
 
-        string[] matchingFiles = Directory.GetFiles(_cacheDirectory, $"*-{assemblyName.Name}.dll");
-
-        if (matchingFiles.Length > 0)
+        // Retry briefly in case a sibling MacSkua / SKADI process is atomically replacing a cached include DLL.
+        for (int waitAttempt = 0; waitAttempt < 8 && !_isUnloading; waitAttempt++)
         {
-            string latestFile = matchingFiles.OrderByDescending(f => File.GetLastWriteTimeUtc(f)).First();
-
-            if (!File.Exists(latestFile))
-                return null;
-
-            try
+            string[] matchingFiles = Directory.GetFiles(_cacheDirectory, $"*-{assemblyName.Name}.dll");
+            if (matchingFiles.Length > 0)
             {
-                using FileStream stream = File.OpenRead(latestFile);
-                return LoadFromStream(stream);
+                string latestFile = matchingFiles.OrderByDescending(f => File.GetLastWriteTimeUtc(f)).First();
+                Assembly? loaded = TryLoadSharedWithRetry(latestFile, maxAttempts: 8, delayMs: 250);
+                if (loaded is not null)
+                    return loaded;
             }
-            catch
+
+            if (waitAttempt < 7)
+                Thread.Sleep(250);
+        }
+
+        return null;
+    }
+
+    private Assembly? TryLoadSharedWithRetry(string path, int maxAttempts, int delayMs)
+    {
+        for (int attempt = 0; attempt < maxAttempts && !_isUnloading; attempt++)
+        {
+            if (File.Exists(path))
             {
-                return null;
+                try
+                {
+                    using FileStream stream = new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    if (stream.Length > 0)
+                        return LoadFromStream(stream);
+                }
+                catch (IOException)
+                {
+                }
+                catch (BadImageFormatException)
+                {
+                }
+                catch
+                {
+                    return null;
+                }
             }
+
+            if (attempt + 1 < maxAttempts)
+                Thread.Sleep(delayMs);
         }
 
         return null;

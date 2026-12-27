@@ -36,42 +36,45 @@ public class LogService : ObservableRecipient, ILogService, IDisposable
         if (string.IsNullOrWhiteSpace(message) || message.Contains("PlatformImpl is null"))
             return;
 
+        string safeMessage = Skua.Core.Utils.CredentialRedactor.Redact(message);
         lock (_debugLock)
         {
             if (_debugLogs.Count >= MaxLogEntries)
                 _debugLogs.RemoveAt(0);
-            _debugLogs.Add(message);
+            _debugLogs.Add(safeMessage);
         }
         Messenger.Send(new LogsChangedMessage(LogType.Debug));
-        Messenger.Send(new AddLogMessage(LogType.Debug, message));
+        Messenger.Send(new AddLogMessage(LogType.Debug, safeMessage));
     }
 
     public void FlashLog(string? message)
     {
         if (message is null)
             return;
+        string safeMessage = Skua.Core.Utils.CredentialRedactor.Redact(message);
         lock (_flashLock)
         {
             if (_flashLogs.Count >= MaxLogEntries)
                 _flashLogs.RemoveAt(0);
-            _flashLogs.Add(message);
+            _flashLogs.Add(safeMessage);
         }
         Messenger.Send(new LogsChangedMessage(LogType.Flash));
-        Messenger.Send(new AddLogMessage(LogType.Flash, message));
+        Messenger.Send(new AddLogMessage(LogType.Flash, safeMessage));
     }
 
     public void ScriptLog(string? message)
     {
         if (message is null)
             return;
+        string safeMessage = Skua.Core.Utils.CredentialRedactor.Redact(message);
         lock (_scriptLock)
         {
             if (_scriptLogs.Count >= MaxLogEntries)
                 _scriptLogs.RemoveAt(0);
-            _scriptLogs.Add(message);
+            _scriptLogs.Add(safeMessage);
         }
         Messenger.Send(new LogsChangedMessage(LogType.Script));
-        Messenger.Send(new AddLogMessage(LogType.Script, message));
+        Messenger.Send(new AddLogMessage(LogType.Script, safeMessage));
     }
 
     public void ClearLog(LogType logType)
@@ -98,13 +101,20 @@ public class LogService : ObservableRecipient, ILogService, IDisposable
 
     public List<string> GetLogs(LogType logType)
     {
-        return logType switch
+        switch (logType)
         {
-            LogType.Debug => new List<string>(_debugLogs),
-            LogType.Script => new List<string>(_scriptLogs),
-            LogType.Flash => new List<string>(_flashLogs),
-            _ => new()
-        };
+            case LogType.Debug:
+                lock (_debugLock)
+                    return new List<string>(_debugLogs);
+            case LogType.Script:
+                lock (_scriptLock)
+                    return new List<string>(_scriptLogs);
+            case LogType.Flash:
+                lock (_flashLock)
+                    return new List<string>(_flashLogs);
+            default:
+                return new();
+        }
     }
 
     private bool _disposed = false;

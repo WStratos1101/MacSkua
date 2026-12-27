@@ -438,8 +438,8 @@ public class FlashUtil : IFlashUtil
     }
 }
 #else
-// MacSkua macOS Native Flash Bridge
-// macOS Port Credits: Wstratos & Nguyen Gia Bao (MIT License, based on auqw/skua & VibeSkua)
+// © 2026 Wstratos & Nguyen Gia Bao. All rights reserved.
+// MacSkua Native Metal Flash Bridge (MacSkuaPlayer / Ruffle)
 using CommunityToolkit.Mvvm.Messaging;
 using Skua.Core.Flash;
 using Skua.Core.Messaging;
@@ -454,8 +454,6 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
-using System.Net.WebSockets;
-using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
@@ -470,120 +468,97 @@ public class FlashUtil : IFlashUtil
     private readonly SemaphoreSlim _sendLock = new(1, 1);
     private Channel<byte[]>? _controlOutbound;
     private long _nextCallId;
-    private HttpListener? _listener;
-    private WebSocket? _webSocket;
     private TcpListener? _ruffleListener;
     private TcpClient? _ruffleClient;
     private NetworkStream? _ruffleStream;
-    private bool _useRuffle;
-    private bool _ruffleShownOnce;
-    private (int x, int y, int w, int h)? _lastRuffleFrame;
-    private bool? _lastRuffleVisible;
-    private bool? _lastRuffleLevel;
     private Process? _hostProcess;
     private CancellationTokenSource? _cts;
-    private (int x, int y, int width, int height, bool visible, bool raise, long hostWindowNumber)? _lastWindowSync;
+    private (int x, int y, int width, int height, bool visible, bool raise, long hostWindowNumber, double scale)? _lastWindowSync;
 
-    public bool UseOsrMode { get; set; } = true;
-    public int OsrPort { get; private set; }
-    public bool IsRuffleBackend => _useRuffle;
-    public string ActiveBackendName => _useRuffle ? "Metal" : "Flash";
+    public static bool UseIosurfaceMode =>
+        OperatingSystem.IsMacOS()
+        && !string.Equals(Environment.GetEnvironmentVariable("MACSKUA_LEGACY_OVERLAY"), "1", StringComparison.Ordinal);
 
-    public static string BackendPreferenceFile => Path.Combine(ClientFileSources.SkuaDIR, "mac_flash_backend.txt");
+    public string ActiveBackendName => UseIosurfaceMode ? "Metal-IOSurface" : "Metal";
 
-    public static string GetConfiguredBackend()
+    public FlashUtil(IMessenger messenger, Lazy<IScriptManager> manager)
     {
-        string? env = Environment.GetEnvironmentVariable("MACSKUA_FLASH_BACKEND")?.Trim();
-        if (string.Equals(env, "pepper", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(env, "flash", StringComparison.OrdinalIgnoreCase))
-            return "pepper";
-        if (string.Equals(env, "ruffle", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(env, "metal", StringComparison.OrdinalIgnoreCase))
-            return "ruffle";
-
-        try
-        {
-            if (File.Exists(BackendPreferenceFile))
-            {
-                string pref = File.ReadAllText(BackendPreferenceFile).Trim();
-                if (string.Equals(pref, "pepper", StringComparison.OrdinalIgnoreCase))
-                    return "pepper";
-                if (string.Equals(pref, "ruffle", StringComparison.OrdinalIgnoreCase))
-                    return "ruffle";
-            }
-        }
-        catch { }
-
-        // Default to native MacSkuaPlayer (Ruffle/Metal) when present; fallback to PepperFlash otherwise.
-        return ResolveRufflePlayerPath() is not null ? "ruffle" : "pepper";
+        _messenger = messenger;
+        _lazyManager = manager;
     }
 
-    public static void SetConfiguredBackend(string backend)
+    public event FlashCallHandler? FlashCall;
+    public event Action<string, string, bool, bool, bool, bool>? HostKeyDown;
+    public event Action<uint, int, int>? SurfaceFrameReady;
+
+    public static void PreloadSwf()
     {
-        try
-        {
-            Directory.CreateDirectory(ClientFileSources.SkuaDIR);
-            File.WriteAllText(BackendPreferenceFile, backend.Trim().ToLowerInvariant());
-        }
-        catch { }
     }
 
     public void SetAbyssal(bool enabled)
     {
-        if (_useRuffle)
-        {
-            if (_lastWindowSync is { } s)
-                SendRuffleWindowSync(s.x, s.y, s.width, s.height, !enabled && s.visible, s.hostWindowNumber);
-            else
-                EnqueueRuffleCommand("macSkuaSync", new object[] { 0, 0, 960, 550, !enabled, 0 });
-            return;
-        }
-        string payload = JsonSerializer.Serialize(new { type = "windowSync", abyssal = enabled, headless = enabled });
-        EnqueueControlMessage(Encoding.UTF8.GetBytes(payload));
+        if (_lastWindowSync is { } s)
+            SendRuffleWindowSync(s.x, s.y, s.width, s.height, !enabled && s.visible, s.hostWindowNumber, s.scale);
+        else
+            EnqueueRuffleCommand("macSkuaSync", new object[] { 0, 0, 960, 550, !enabled, 0, 2.0 });
     }
 
-    public void SyncHostWindow(int x, int y, int width, int height, bool visible, bool raise = false, long hostWindowNumber = 0)
+    public void SyncHostWindow(int x, int y, int width, int height, bool visible, bool raise = false, long hostWindowNumber = 0, double scale = 0)
     {
-        _lastWindowSync = (x, y, width, height, visible, raise, hostWindowNumber);
-        SendWindowSyncAsync(x, y, width, height, visible, raise, hostWindowNumber);
+        double resolvedScale = scale is >= 0.5 and <= 4.0 ? scale : (_lastWindowSync?.scale ?? 2.0);
+        _lastWindowSync = (x, y, width, height, visible, raise, hostWindowNumber, resolvedScale);
+        SendRuffleWindowSync(x, y, width, height, visible, hostWindowNumber, resolvedScale);
     }
 
-    private void SendWindowSyncAsync(int x, int y, int width, int height, bool visible, bool raise, long hostWindowNumber)
-    {
-        if (_useRuffle)
-        {
-            SendRuffleWindowSync(x, y, width, height, visible, hostWindowNumber);
-            return;
-        }
-        string payload = JsonSerializer.Serialize(new
-        {
-            type = "windowSync",
-            x,
-            y,
-            width,
-            height,
-            visible,
-            raise,
-            hostWindowNumber
-        });
-        EnqueueControlMessage(Encoding.UTF8.GetBytes(payload));
-    }
-
-    private void SendRuffleWindowSync(int x, int y, int width, int height, bool visible, long hostWindowNumber)
+    private void SendRuffleWindowSync(int x, int y, int width, int height, bool visible, long hostWindowNumber, double scale)
     {
         int w = Math.Max(100, width);
         int h = Math.Max(100, height);
-        _lastRuffleFrame = (x, y, w, h);
-        _lastRuffleVisible = visible;
-        EnqueueRuffleCommand("macSkuaSync", new object[] { x, y, w, h, visible, hostWindowNumber });
+        EnqueueRuffleCommand("macSkuaSync", new object[] { x, y, w, h, visible, hostWindowNumber, scale });
+    }
+
+    public void SendRuffleRawInput(string jsonLine)
+    {
+        if (string.IsNullOrWhiteSpace(jsonLine))
+            return;
+        EnqueueControlMessage(Encoding.UTF8.GetBytes(jsonLine.EndsWith('\n') ? jsonLine : jsonLine + "\n"));
     }
 
     public void SendMugetsuSetting(string name, string value)
     {
-        if (!_useRuffle)
-            return;
         string line = JsonSerializer.Serialize(new { input = "mugetsu_setting", name, value }) + "\n";
         EnqueueControlMessage(Encoding.UTF8.GetBytes(line));
+    }
+
+    private string _lastMapHint = string.Empty;
+    private bool? _lastBusyHint;
+
+    public void NotifyMapState(string mapName, bool busy)
+    {
+        if (!OperatingSystem.IsMacOS())
+            return;
+        string normalized = mapName?.Trim() ?? string.Empty;
+        if (string.Equals(_lastMapHint, normalized, StringComparison.OrdinalIgnoreCase) && _lastBusyHint == busy)
+            return;
+        _lastMapHint = normalized;
+        _lastBusyHint = busy;
+        try
+        {
+            EnqueueRuffleCommand("macSkuaMapHint", new object[] { normalized, busy });
+        }
+        catch { }
+    }
+
+    public void SetHostProcessPriority(bool highPriority)
+    {
+        if (!OperatingSystem.IsMacOS())
+            return;
+        try
+        {
+            // Switch MacSkuaPlayer thread QoS reversibly (P-cores USER_INTERACTIVE vs E-cores UTILITY).
+            EnqueueRuffleCommand("macSkuaQos", new object[] { highPriority });
+        }
+        catch { }
     }
 
     private void EnqueueRuffleCommand(string name, object[] args)
@@ -604,74 +579,34 @@ public class FlashUtil : IFlashUtil
         {
             await foreach (byte[] bytes in reader.ReadAllAsync(ct).ConfigureAwait(false))
             {
-                if (_useRuffle)
-                {
-                    NetworkStream? stream = _ruffleStream;
-                    if (stream is null || !stream.CanWrite)
-                        continue;
-
-                    bool locked = false;
-                    try
-                    {
-                        using CancellationTokenSource sendCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                        sendCts.CancelAfter(TimeSpan.FromSeconds(5));
-                        locked = await _sendLock.WaitAsync(5000, sendCts.Token).ConfigureAwait(false);
-                        if (!locked)
-                            continue;
-
-                        if (stream.CanWrite)
-                        {
-                            await stream.WriteAsync(bytes, 0, bytes.Length, sendCts.Token).ConfigureAwait(false);
-                            await stream.FlushAsync(sendCts.Token).ConfigureAwait(false);
-                        }
-                    }
-                    catch { }
-                    finally
-                    {
-                        if (locked)
-                            _sendLock.Release();
-                    }
-                    continue;
-                }
-
-                WebSocket? ws = _webSocket;
-                if (ws is null || ws.State != WebSocketState.Open)
+                NetworkStream? stream = _ruffleStream;
+                if (stream is null || !stream.CanWrite)
                     continue;
 
-                bool wsLocked = false;
+                bool locked = false;
                 try
                 {
                     using CancellationTokenSource sendCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                     sendCts.CancelAfter(TimeSpan.FromSeconds(5));
-                    wsLocked = await _sendLock.WaitAsync(5000, sendCts.Token).ConfigureAwait(false);
-                    if (!wsLocked)
+                    locked = await _sendLock.WaitAsync(5000, sendCts.Token).ConfigureAwait(false);
+                    if (!locked)
                         continue;
 
-                    if (ws.State == WebSocketState.Open)
-                        await ws.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, sendCts.Token).ConfigureAwait(false);
+                    if (stream.CanWrite)
+                    {
+                        await stream.WriteAsync(bytes, 0, bytes.Length, sendCts.Token).ConfigureAwait(false);
+                        await stream.FlushAsync(sendCts.Token).ConfigureAwait(false);
+                    }
                 }
                 catch { }
                 finally
                 {
-                    if (wsLocked)
+                    if (locked)
                         _sendLock.Release();
                 }
             }
         }
         catch { }
-    }
-
-    public FlashUtil(IMessenger messenger, Lazy<IScriptManager> manager)
-    {
-        _messenger = messenger;
-        _lazyManager = manager;
-    }
-
-    public event FlashCallHandler? FlashCall;
-    public event Action<string, string, bool, bool, bool, bool>? HostKeyDown;
-
-    public static void PreloadSwf()
-    {
     }
 
     public void InitializeFlash()
@@ -685,98 +620,18 @@ public class FlashUtil : IFlashUtil
             return;
         }
 
-        string preferred = GetConfiguredBackend();
         string? rufflePlayer = ResolveRufflePlayerPath();
-        if (string.Equals(preferred, "ruffle", StringComparison.OrdinalIgnoreCase) && rufflePlayer is not null)
+        if (rufflePlayer is null)
         {
-            InitializeRuffleHost(rufflePlayer, swfPath);
+            Console.Error.WriteLine("[MacFlashUtil] Native MacSkuaPlayer binary not found.");
             return;
         }
 
-        _useRuffle = false;
-
-        string? hostDir = ResolveMacFlashHostDir();
-        if (hostDir is null)
-        {
-            Console.Error.WriteLine("[MacFlashUtil] MacFlashHost directory not found.");
-            return;
-        }
-
-        string electronBin = Path.Combine(hostDir, "node_modules", "electron", "dist", "Electron.app", "Contents", "MacOS", "Electron");
-        string mainJs = Path.Combine(hostDir, "main.js");
-        if (!File.Exists(electronBin) || !File.Exists(mainJs))
-        {
-            Console.Error.WriteLine($"[MacFlashUtil] Electron host binary missing at: {electronBin}");
-            return;
-        }
-
-        int port = GetFreeTcpPort();
-        _cts = new CancellationTokenSource();
-        _controlOutbound = Channel.CreateUnbounded<byte[]>(new UnboundedChannelOptions { SingleReader = true, SingleWriter = false });
-        _ = Task.Run(() => ControlWriteLoopAsync(_controlOutbound.Reader, _cts.Token));
-
-        _listener = new HttpListener();
-        _listener.Prefixes.Add($"http://127.0.0.1:{port}/");
-        _listener.Start();
-
-        _ = Task.Run(() => AcceptLoopAsync(_listener, _cts.Token));
-
-        EnsureDefaultMacSmoothPerformance();
-        ProcessStartInfo psi = new()
-        {
-            FileName = electronBin,
-            WorkingDirectory = hostDir,
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true
-        };
-        psi.ArgumentList.Add(mainJs);
-        psi.ArgumentList.Add($"--ws-port={port}");
-        psi.ArgumentList.Add($"--swf={swfPath}");
-        if (UseOsrMode)
-        {
-            OsrPort = GetFreeTcpPort();
-            psi.ArgumentList.Add("--osr=1");
-            psi.ArgumentList.Add($"--osr-port={OsrPort}");
-        }
-        else
-        {
-            psi.ArgumentList.Add("--docked=1");
-            if (_lastWindowSync is { } initBounds)
-            {
-                psi.ArgumentList.Add($"--x={initBounds.x}");
-                psi.ArgumentList.Add($"--y={initBounds.y}");
-                psi.ArgumentList.Add($"--w={initBounds.width}");
-                psi.ArgumentList.Add($"--h={initBounds.height}");
-            }
-        }
-
-        _hostProcess = Process.Start(psi);
-        if (_hostProcess is not null)
-        {
-            _hostProcess.OutputDataReceived += (_, e) =>
-            {
-                if (!string.IsNullOrEmpty(e.Data))
-                    Console.WriteLine(e.Data);
-            };
-            _hostProcess.ErrorDataReceived += (_, e) =>
-            {
-                if (!string.IsNullOrEmpty(e.Data))
-                    Console.Error.WriteLine(e.Data);
-            };
-            _hostProcess.BeginOutputReadLine();
-            _hostProcess.BeginErrorReadLine();
-        }
+        InitializeRuffleHost(rufflePlayer, swfPath);
     }
 
     private void InitializeRuffleHost(string playerPath, string swfPath)
     {
-        _useRuffle = true;
-        _ruffleShownOnce = false;
-        _lastRuffleFrame = null;
-        _lastRuffleVisible = null;
-        _lastRuffleLevel = null;
-
         _cts = new CancellationTokenSource();
         _controlOutbound = Channel.CreateUnbounded<byte[]>(new UnboundedChannelOptions { SingleReader = true, SingleWriter = false });
         _ = Task.Run(() => ControlWriteLoopAsync(_controlOutbound.Reader, _cts.Token));
@@ -800,29 +655,157 @@ public class FlashUtil : IFlashUtil
         psi.ArgumentList.Add("--no-gui");
         psi.ArgumentList.Add("--scale");
         psi.ArgumentList.Add("show-all");
+        string? accountSaveDir = ResolvePerAccountSaveDirectory();
+        if (!string.IsNullOrWhiteSpace(accountSaveDir))
+        {
+            psi.ArgumentList.Add("--save-directory");
+            psi.ArgumentList.Add(accountSaveDir);
+        }
         psi.ArgumentList.Add(swfPath);
         psi.Environment["MACSKUA_MAC_GLUE"] = "1";
-        // Spread new vector shape uploads across frames so showing all 4 players at HIGH quality
-        // never causes a multi-hundred-ms main-thread hitch on room entry or respawn.
+        if (UseIosurfaceMode)
+            psi.Environment["MACSKUA_IOSURFACE"] = "1";
         psi.Environment["RUFFLE_SHAPE_BUDGET"] = "1";
 
         Console.WriteLine($"[MacFlashUtil] Launching native MacSkuaPlayer (Metal): {playerPath} (port {port})");
+        _intentionalShutdown = false;
         _hostProcess = Process.Start(psi);
         if (_hostProcess is not null)
         {
-            _hostProcess.OutputDataReceived += (_, e) =>
+            Process launchedProc = _hostProcess;
+            launchedProc.EnableRaisingEvents = true;
+            launchedProc.Exited += (_, _) =>
+            {
+                if (!_intentionalShutdown && ReferenceEquals(_hostProcess, launchedProc))
+                {
+                    Console.Error.WriteLine($"[MacFlashUtil] MacSkuaPlayer (PID {launchedProc.Id}) exited unexpectedly (code={SafeExitCode(launchedProc)}).");
+                    HostProcessCrashed?.Invoke();
+                }
+            };
+            launchedProc.OutputDataReceived += (_, e) =>
             {
                 if (!string.IsNullOrEmpty(e.Data))
                     Console.WriteLine($"[MacSkuaPlayer] {e.Data}");
             };
-            _hostProcess.ErrorDataReceived += (_, e) =>
+            launchedProc.ErrorDataReceived += (_, e) =>
             {
                 if (!string.IsNullOrEmpty(e.Data))
                     Console.Error.WriteLine($"[MacSkuaPlayer] {e.Data}");
             };
-            _hostProcess.BeginOutputReadLine();
-            _hostProcess.BeginErrorReadLine();
+            launchedProc.BeginOutputReadLine();
+            launchedProc.BeginErrorReadLine();
         }
+    }
+
+    public event Action? HostProcessCrashed;
+    private volatile bool _intentionalShutdown;
+
+    public int HostProcessId
+    {
+        get
+        {
+            try { return _hostProcess is { HasExited: false } p ? p.Id : 0; }
+            catch { return 0; }
+        }
+    }
+
+    public double GetHostProcessRssMb()
+    {
+        int pid = HostProcessId;
+        if (pid <= 0)
+            return 0;
+        try
+        {
+            if (OperatingSystem.IsMacOS())
+            {
+                using Process p = Process.Start(new ProcessStartInfo
+                {
+                    FileName = "/bin/ps",
+                    ArgumentList = { "-o", "rss=", "-p", pid.ToString(CultureInfo.InvariantCulture) },
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    CreateNoWindow = true
+                })!;
+                string output = p.StandardOutput.ReadToEnd().Trim();
+                p.WaitForExit(1500);
+                if (long.TryParse(output, NumberStyles.Integer, CultureInfo.InvariantCulture, out long kb) && kb > 0)
+                    return kb / 1024.0;
+            }
+            else if (_hostProcess is { HasExited: false } hp)
+            {
+                hp.Refresh();
+                return hp.WorkingSet64 / (1024.0 * 1024.0);
+            }
+        }
+        catch { }
+        return 0;
+    }
+
+    private static int SafeExitCode(Process p)
+    {
+        try { return p.ExitCode; } catch { return -1; }
+    }
+
+    private static string? ResolvePerAccountSaveDirectory()
+    {
+        if (!OperatingSystem.IsMacOS())
+            return null;
+        try
+        {
+            string[] args = StartupSecrets.CommandLine;
+            string? username = null;
+            for (int i = 1; i < args.Length - 1; i++)
+            {
+                if (args[i] is "-u" or "--user" or "--username")
+                {
+                    username = args[i + 1]?.Trim();
+                    break;
+                }
+            }
+            if (string.IsNullOrWhiteSpace(username))
+                return null;
+
+            string safeUser = new string(username.ToLowerInvariant().Select(c => char.IsLetterOrDigit(c) || c == '_' || c == '-' ? c : '_').ToArray()).Trim('_');
+            if (string.IsNullOrEmpty(safeUser))
+                return null;
+
+            string accountDir = Path.Combine(ClientFileSources.SkuaDIR, "SharedObjects", safeUser);
+            bool alreadySeeded = Directory.Exists(accountDir)
+                && Directory.EnumerateFiles(accountDir, "*.sol", SearchOption.AllDirectories).Any();
+            Directory.CreateDirectory(accountDir);
+
+            if (!alreadySeeded)
+            {
+                string legacyDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ruffle", "SharedObjects");
+                if (Directory.Exists(legacyDir))
+                    CopyDirectoryIfMissing(legacyDir, accountDir);
+            }
+
+            return accountDir;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static void CopyDirectoryIfMissing(string sourceDir, string destDir)
+    {
+        try
+        {
+            Directory.CreateDirectory(destDir);
+            foreach (string file in Directory.GetFiles(sourceDir))
+            {
+                string target = Path.Combine(destDir, Path.GetFileName(file));
+                if (!File.Exists(target))
+                    File.Copy(file, target, overwrite: false);
+            }
+            foreach (string subDir in Directory.GetDirectories(sourceDir))
+            {
+                CopyDirectoryIfMissing(subDir, Path.Combine(destDir, Path.GetFileName(subDir)));
+            }
+        }
+        catch { }
     }
 
     private static void EnsureDefaultMacSmoothPerformance()
@@ -840,8 +823,6 @@ public class FlashUtil : IFlashUtil
             string perfFile = Path.Combine(playerCfgDir, "mugetsu-performance.txt");
             if (!File.Exists(perfFile))
                 File.WriteAllText(perfFile, "balanced\n");
-            // Enable Mugetsu's built-in 60 Hz frame interpolation so walking & animations render smoothly
-            // at monitor refresh rate while keeping AQW's SWF logic at native speed (auto-pauses at 0% GPU when hidden).
             string interpFile = Path.Combine(playerCfgDir, "mugetsu-interpolation.txt");
             if (!File.Exists(interpFile))
                 File.WriteAllText(interpFile, "on\n");
@@ -870,6 +851,26 @@ public class FlashUtil : IFlashUtil
         return null;
     }
 
+    private static string? ResolveSwfPath()
+    {
+        string direct = Path.Combine(AppContext.BaseDirectory, "skua.swf");
+        if (File.Exists(direct))
+            return direct;
+
+        string? dir = AppContext.BaseDirectory;
+        for (int i = 0; i < 6 && !string.IsNullOrEmpty(dir); i++)
+        {
+            string candidate1 = Path.Combine(dir, "Skua.AS3", "skua", "bin", "skua.swf");
+            if (File.Exists(candidate1))
+                return candidate1;
+            string candidate2 = Path.Combine(dir, "VibeSkua-win-Portable", "current", "skua.swf");
+            if (File.Exists(candidate2))
+                return candidate2;
+            dir = Directory.GetParent(dir)?.FullName;
+        }
+        return null;
+    }
+
     private async Task RuffleAcceptLoopAsync(TcpListener listener, CancellationToken ct)
     {
         try
@@ -881,7 +882,7 @@ public class FlashUtil : IFlashUtil
             _ruffleStream = stream;
 
             if (_lastWindowSync is { } pendingBounds)
-                SendRuffleWindowSync(pendingBounds.x, pendingBounds.y, pendingBounds.width, pendingBounds.height, pendingBounds.visible, pendingBounds.hostWindowNumber);
+                SendRuffleWindowSync(pendingBounds.x, pendingBounds.y, pendingBounds.width, pendingBounds.height, pendingBounds.visible, pendingBounds.hostWindowNumber, pendingBounds.scale);
 
             using StreamReader reader = new(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, bufferSize: 65536, leaveOpen: true);
             while (!ct.IsCancellationRequested)
@@ -964,11 +965,26 @@ public class FlashUtil : IFlashUtil
                 if (name == "grimoireFocused")
                     return;
 
+                if (name == "macSurfaceFrame")
+                {
+                    if (root.TryGetProperty("args", out JsonElement fArgs) && fArgs.ValueKind == JsonValueKind.Array)
+                    {
+                        var items = fArgs.EnumerateArray().ToArray();
+                        if (items.Length >= 3 &&
+                            items[0].TryGetUInt32(out uint sid) &&
+                            items[1].TryGetInt32(out int fw) &&
+                            items[2].TryGetInt32(out int fh))
+                        {
+                            SurfaceFrameReady?.Invoke(sid, fw, fh);
+                        }
+                    }
+                    return;
+                }
+
                 object[] args = Array.Empty<object>();
                 if (root.TryGetProperty("args", out JsonElement argsEl) && argsEl.ValueKind == JsonValueKind.Array)
                 {
                     JsonElement[] outer = argsEl.EnumerateArray().ToArray();
-                    // Externalizer.as calls ExternalInterface.call(name, rest) where rest is an Array
                     if (outer.Length == 1 && outer[0].ValueKind == JsonValueKind.Array)
                     {
                         args = outer[0].EnumerateArray().Select(e => FromJsonElement(e)!).ToArray();
@@ -995,208 +1011,6 @@ public class FlashUtil : IFlashUtil
         catch (Exception ex)
         {
             Trace.WriteLine($"[MacFlashUtil] Failed to parse Ruffle message: {ex.Message}");
-        }
-    }
-
-    private static int GetFreeTcpPort()
-    {
-        using TcpListener tcp = new(IPAddress.Loopback, 0);
-        tcp.Start();
-        return ((IPEndPoint)tcp.LocalEndpoint).Port;
-    }
-
-    private static string? ResolveSwfPath()
-    {
-        string direct = Path.Combine(AppContext.BaseDirectory, "skua.swf");
-        if (File.Exists(direct))
-            return direct;
-
-        string? dir = AppContext.BaseDirectory;
-        for (int i = 0; i < 6 && !string.IsNullOrEmpty(dir); i++)
-        {
-            string candidate1 = Path.Combine(dir, "Skua.AS3", "skua", "bin", "skua.swf");
-            if (File.Exists(candidate1))
-                return candidate1;
-            string candidate2 = Path.Combine(dir, "VibeSkua-win-Portable", "current", "skua.swf");
-            if (File.Exists(candidate2))
-                return candidate2;
-            dir = Directory.GetParent(dir)?.FullName;
-        }
-        return null;
-    }
-
-    private static string? ResolveMacFlashHostDir()
-    {
-        string? dir = AppContext.BaseDirectory;
-        for (int i = 0; i < 7 && !string.IsNullOrEmpty(dir); i++)
-        {
-            string candidate = Path.Combine(dir, "MacFlashHost");
-            if (File.Exists(Path.Combine(candidate, "main.js")))
-                return candidate;
-            dir = Directory.GetParent(dir)?.FullName;
-        }
-        string cwdCandidate = Path.Combine(Environment.CurrentDirectory, "MacFlashHost");
-        if (File.Exists(Path.Combine(cwdCandidate, "main.js")))
-            return cwdCandidate;
-        return null;
-    }
-
-    private async Task AcceptLoopAsync(HttpListener listener, CancellationToken ct)
-    {
-        try
-        {
-            while (!ct.IsCancellationRequested && listener.IsListening)
-            {
-                HttpListenerContext ctx = await listener.GetContextAsync().ConfigureAwait(false);
-                if (!ctx.Request.IsWebSocketRequest)
-                {
-                    ctx.Response.StatusCode = 400;
-                    ctx.Response.Close();
-                    continue;
-                }
-
-                HttpListenerWebSocketContext wsCtx = await ctx.AcceptWebSocketAsync(null).ConfigureAwait(false);
-                WebSocket? previousWs = Interlocked.Exchange(ref _webSocket, wsCtx.WebSocket);
-                if (previousWs is not null && !ReferenceEquals(previousWs, wsCtx.WebSocket))
-                {
-                    try { previousWs.Dispose(); } catch { }
-                }
-                if (_lastWindowSync is { } pendingBounds)
-                    SendWindowSyncAsync(pendingBounds.x, pendingBounds.y, pendingBounds.width, pendingBounds.height, pendingBounds.visible, pendingBounds.raise, pendingBounds.hostWindowNumber);
-                await ReceiveLoopAsync(wsCtx.WebSocket, ct).ConfigureAwait(false);
-            }
-        }
-        catch (Exception ex) when (ct.IsCancellationRequested || ex is HttpListenerException || ex is ObjectDisposedException)
-        {
-        }
-        catch (Exception ex)
-        {
-            Trace.WriteLine($"[MacFlashUtil] AcceptLoop error: {ex}");
-        }
-    }
-
-    private async Task ReceiveLoopAsync(WebSocket ws, CancellationToken ct)
-    {
-        byte[] buffer = new byte[64 * 1024];
-        using MemoryStream ms = new();
-
-        try
-        {
-            while (ws.State == WebSocketState.Open && !ct.IsCancellationRequested)
-            {
-                ms.SetLength(0);
-                WebSocketReceiveResult result;
-                do
-                {
-                    result = await ws.ReceiveAsync(new ArraySegment<byte>(buffer), ct).ConfigureAwait(false);
-                    if (result.MessageType == WebSocketMessageType.Close)
-                    {
-                        await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, string.Empty, CancellationToken.None).ConfigureAwait(false);
-                        return;
-                    }
-                    ms.Write(buffer, 0, result.Count);
-                }
-                while (!result.EndOfMessage);
-
-                if (result.MessageType != WebSocketMessageType.Text)
-                    continue;
-
-                string json = Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length);
-                HandleIncomingMessage(json);
-            }
-        }
-        catch (Exception ex) when (ct.IsCancellationRequested || ex is OperationCanceledException || ex is WebSocketException)
-        {
-        }
-        finally
-        {
-            Interlocked.CompareExchange(ref _webSocket, null, ws);
-            try { ws.Dispose(); } catch { }
-            foreach (var kvp in _pendingCalls)
-            {
-                if (_pendingCalls.TryRemove(kvp.Key, out var tcs))
-                    tcs.TrySetResult(null);
-            }
-        }
-    }
-
-    public void SetHostProcessPriority(bool highPriority)
-    {
-        if (!OperatingSystem.IsMacOS())
-            return;
-        try
-        {
-            // Switch MacSkuaPlayer thread QoS reversibly (P-cores USER_INTERACTIVE vs E-cores UTILITY).
-            // Do NOT call setpriority(PRIO_PROCESS, ..., +10): on macOS a non-root process can raise
-            // nice but can never lower it back to 0 (EACCES), permanently lagging the game after one switch.
-            if (_useRuffle)
-                EnqueueRuffleCommand("macSkuaQos", new object[] { highPriority });
-        }
-        catch { }
-    }
-
-    private void HandleIncomingMessage(string json)
-    {
-        try
-        {
-            using JsonDocument doc = JsonDocument.Parse(json);
-            JsonElement root = doc.RootElement;
-            string? type = root.TryGetProperty("type", out JsonElement typeEl) ? typeEl.GetString() : null;
-
-            if (type == "call")
-            {
-                string? name = root.TryGetProperty("name", out JsonElement nameEl) ? nameEl.GetString() : null;
-                if (string.IsNullOrEmpty(name))
-                    return;
-
-                object[] args = Array.Empty<object>();
-                if (root.TryGetProperty("args", out JsonElement argsEl) && argsEl.ValueKind == JsonValueKind.Array)
-                {
-                    List<object> list = new();
-                    foreach (JsonElement item in argsEl.EnumerateArray())
-                        list.Add(FromJsonElement(item)!);
-                    args = list.ToArray();
-                }
-
-                // Dispatch off the receive loop so handlers calling Flash.Call() do not deadlock.
-                Task.Run(() =>
-                {
-                    try
-                    {
-                        FlashCall?.Invoke(name, args);
-                    }
-                    catch (Exception ex)
-                    {
-                        Trace.WriteLine($"[MacFlashUtil] FlashCall '{name}' handler error: {ex}");
-                    }
-                });
-            }
-            else if (type == "hotkey")
-            {
-                string key = root.TryGetProperty("key", out JsonElement kEl) ? (kEl.GetString() ?? string.Empty) : string.Empty;
-                string code = root.TryGetProperty("code", out JsonElement cEl) ? (cEl.GetString() ?? string.Empty) : string.Empty;
-                bool ctrl = root.TryGetProperty("control", out JsonElement ctrlEl) && ctrlEl.GetBoolean();
-                bool alt = root.TryGetProperty("alt", out JsonElement altEl) && altEl.GetBoolean();
-                bool shift = root.TryGetProperty("shift", out JsonElement shiftEl) && shiftEl.GetBoolean();
-                bool meta = root.TryGetProperty("meta", out JsonElement metaEl) && metaEl.GetBoolean();
-                HostKeyDown?.Invoke(key, code, ctrl, alt, shift, meta);
-            }
-            else if (type == "result")
-            {
-                if (root.TryGetProperty("id", out JsonElement idEl) && idEl.TryGetInt64(out long id)
-                    && _pendingCalls.TryRemove(id, out var tcs))
-                {
-                    bool ok = root.TryGetProperty("ok", out JsonElement okEl) && okEl.GetBoolean();
-                    if (ok && root.TryGetProperty("value", out JsonElement valEl))
-                        tcs.TrySetResult(valEl.Clone());
-                    else
-                        tcs.TrySetResult(null);
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            Trace.WriteLine($"[MacFlashUtil] Failed to parse message: {ex.Message}");
         }
     }
 
@@ -1231,111 +1045,54 @@ public class FlashUtil : IFlashUtil
 
         try
         {
-            if (_useRuffle)
-            {
-                NetworkStream? stream = _ruffleStream;
-                if (stream is null || !stream.CanWrite)
-                    return DefaultProvider.GetDefault(type)!;
-
-                long rId = Interlocked.Increment(ref _nextCallId);
-                TaskCompletionSource<JsonElement?> rTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
-                _pendingCalls[rId] = rTcs;
-
-                try
-                {
-                    string rPayload = JsonSerializer.Serialize(new
-                    {
-                        id = rId,
-                        name = function,
-                        args = args ?? Array.Empty<object>()
-                    }) + "\n";
-                    byte[] rBytes = Encoding.UTF8.GetBytes(rPayload);
-                    if (!_sendLock.Wait(TimeSpan.FromSeconds(5)))
-                    {
-                        _pendingCalls.TryRemove(rId, out _);
-                        return DefaultProvider.GetDefault(type)!;
-                    }
-                    try
-                    {
-                        stream.Write(rBytes, 0, rBytes.Length);
-                        stream.Flush();
-                    }
-                    finally
-                    {
-                        _sendLock.Release();
-                    }
-
-                    if (!rTcs.Task.Wait(TimeSpan.FromSeconds(15)))
-                    {
-                        _pendingCalls.TryRemove(rId, out _);
-                        return DefaultProvider.GetDefault(type)!;
-                    }
-
-                    JsonElement? rResult = rTcs.Task.Result;
-                    if (!rResult.HasValue)
-                        return DefaultProvider.GetDefault(type)!;
-
-                    object? rRaw = FromJsonElement(rResult.Value);
-                    return ConvertParsedValue(rRaw, type) ?? DefaultProvider.GetDefault(type)!;
-                }
-                catch
-                {
-                    _pendingCalls.TryRemove(rId, out _);
-                    throw;
-                }
-            }
-
-            WebSocket? ws = _webSocket;
-            if (ws is null || ws.State != WebSocketState.Open)
+            NetworkStream? stream = _ruffleStream;
+            if (stream is null || !stream.CanWrite)
                 return DefaultProvider.GetDefault(type)!;
 
-            long id = Interlocked.Increment(ref _nextCallId);
-            TaskCompletionSource<JsonElement?> tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
-            _pendingCalls[id] = tcs;
+            long rId = Interlocked.Increment(ref _nextCallId);
+            TaskCompletionSource<JsonElement?> rTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            _pendingCalls[rId] = rTcs;
 
             try
             {
-                string payload = JsonSerializer.Serialize(new
+                string rPayload = JsonSerializer.Serialize(new
                 {
-                    type = "invoke",
-                    id,
-                    fn = function,
+                    id = rId,
+                    name = function,
                     args = args ?? Array.Empty<object>()
-                });
-
-                byte[] bytes = Encoding.UTF8.GetBytes(payload);
+                }) + "\n";
+                byte[] rBytes = Encoding.UTF8.GetBytes(rPayload);
                 if (!_sendLock.Wait(TimeSpan.FromSeconds(5)))
                 {
-                    _pendingCalls.TryRemove(id, out _);
+                    _pendingCalls.TryRemove(rId, out _);
                     return DefaultProvider.GetDefault(type)!;
                 }
                 try
                 {
-                    using CancellationTokenSource sendCts = new(TimeSpan.FromSeconds(5));
-                    ws.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, sendCts.Token)
-                        .GetAwaiter().GetResult();
+                    stream.Write(rBytes, 0, rBytes.Length);
+                    stream.Flush();
                 }
                 finally
                 {
                     _sendLock.Release();
                 }
 
-                if (!tcs.Task.Wait(TimeSpan.FromSeconds(15)))
+                if (!rTcs.Task.Wait(TimeSpan.FromSeconds(15)))
                 {
-                    _pendingCalls.TryRemove(id, out _);
+                    _pendingCalls.TryRemove(rId, out _);
                     return DefaultProvider.GetDefault(type)!;
                 }
 
-                JsonElement? resultEl = tcs.Task.Result;
-                if (!resultEl.HasValue)
+                JsonElement? rResult = rTcs.Task.Result;
+                if (!rResult.HasValue)
                     return DefaultProvider.GetDefault(type)!;
 
-                object? rawValue = FromJsonElement(resultEl.Value);
-                return ConvertParsedValue(rawValue, type) ?? DefaultProvider.GetDefault(type)!;
+                object? rRaw = FromJsonElement(rResult.Value);
+                return ConvertParsedValue(rRaw, type) ?? DefaultProvider.GetDefault(type)!;
             }
             catch
             {
-                _pendingCalls.TryRemove(id, out _);
+                _pendingCalls.TryRemove(rId, out _);
                 throw;
             }
         }
@@ -1483,23 +1240,16 @@ public class FlashUtil : IFlashUtil
 
     private void CleanupHost()
     {
+        _intentionalShutdown = true;
         try { _controlOutbound?.Writer.TryComplete(); } catch { }
         _controlOutbound = null;
         try { _cts?.Cancel(); } catch { }
-        WebSocket? ws = Interlocked.Exchange(ref _webSocket, null);
-        try { ws?.Dispose(); } catch { }
-        try { _listener?.Stop(); _listener?.Close(); } catch { }
-        _listener = null;
         try { _ruffleStream?.Dispose(); } catch { }
         _ruffleStream = null;
         try { _ruffleClient?.Dispose(); } catch { }
         _ruffleClient = null;
         try { _ruffleListener?.Stop(); } catch { }
         _ruffleListener = null;
-        _ruffleShownOnce = false;
-        _lastRuffleFrame = null;
-        _lastRuffleVisible = null;
-        _lastRuffleLevel = null;
         try
         {
             if (_hostProcess is not null && !_hostProcess.HasExited)

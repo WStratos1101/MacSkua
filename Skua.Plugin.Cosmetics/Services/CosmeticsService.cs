@@ -27,8 +27,33 @@ public class CosmeticsService : IDisposable
     private readonly string _catalogFile;
     private readonly string _favoritesFile;
     private readonly string _setsFile;
+    private readonly string _settingsFile;
 
     private readonly HashSet<string> _favoriteKeys = new(StringComparer.OrdinalIgnoreCase);
+
+    private sealed class OriginalInventoryItemSnapshot
+    {
+        public int Index { get; init; }
+        public int ItemId { get; init; }
+        public string Name { get; init; } = string.Empty;
+        public string Desc { get; init; } = string.Empty;
+        public string File { get; init; } = string.Empty;
+        public string Link { get; init; } = string.Empty;
+        public string Meta { get; init; } = string.Empty;
+        public string Type { get; init; } = string.Empty;
+        public int Rarity { get; init; }
+    }
+
+    private sealed class CosmeticsSettingsDto
+    {
+        [JsonProperty("overrideInventoryPreview")]
+        public bool OverrideInventoryPreview { get; set; } = true;
+    }
+
+    private readonly Dictionary<string, OriginalInventoryItemSnapshot> _originalInventorySnapshots = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, int> _rarityIdCache = new(StringComparer.OrdinalIgnoreCase);
+
+    public bool OverrideInventoryPreview { get; private set; } = true;
 
     public List<CosmeticItem> AllItems { get; private set; } = new();
     public List<CosmeticItem> FavoriteItems { get; private set; } = new();
@@ -74,6 +99,7 @@ public class CosmeticsService : IDisposable
         _catalogFile = Path.Combine(_storageDir, "CosmeticsCatalog.json");
         _favoritesFile = Path.Combine(_storageDir, "FavoritedItems.json");
         _setsFile = Path.Combine(_storageDir, "SavedSets.json");
+        _settingsFile = Path.Combine(_storageDir, "CosmeticsSettings.json");
 
         LoadLightweightState();
     }
@@ -113,10 +139,318 @@ public class CosmeticsService : IDisposable
                         SavedSets.Add(s);
                 }
             }
+
+            if (File.Exists(_settingsFile))
+            {
+                var settings = JsonConvert.DeserializeObject<CosmeticsSettingsDto>(File.ReadAllText(_settingsFile));
+                if (settings != null)
+                    OverrideInventoryPreview = settings.OverrideInventoryPreview;
+            }
         }
         catch (Exception ex)
         {
             _bot.Log($"[CosmeticsService] Error loading favorites/sets: {ex.Message}");
+        }
+    }
+
+    public void SetOverrideInventoryPreview(bool enabled)
+    {
+        OverrideInventoryPreview = enabled;
+        try
+        {
+            File.WriteAllText(_settingsFile, JsonConvert.SerializeObject(new CosmeticsSettingsDto
+            {
+                OverrideInventoryPreview = enabled
+            }, Formatting.Indented));
+        }
+        catch (Exception ex)
+        {
+            _bot.Log($"[CosmeticsService] Error saving settings: {ex.Message}");
+        }
+
+        if (!_bot.Player.LoggedIn)
+            return;
+
+        if (!enabled)
+        {
+            RestoreAllInventoryPreviewOverrides();
+            return;
+        }
+
+        if (CurrentVisualSet.Armor != null) ApplyInventoryPreviewOverride("co", CurrentVisualSet.Armor);
+        if (CurrentVisualSet.Helm != null) ApplyInventoryPreviewOverride("he", CurrentVisualSet.Helm);
+        if (CurrentVisualSet.Cape != null) ApplyInventoryPreviewOverride("ba", CurrentVisualSet.Cape);
+        if (CurrentVisualSet.Weapon != null) ApplyInventoryPreviewOverride("Weapon", CurrentVisualSet.Weapon);
+        if (CurrentVisualSet.Pet != null) ApplyInventoryPreviewOverride("pe", CurrentVisualSet.Pet);
+        if (CurrentVisualSet.Misc != null) ApplyInventoryPreviewOverride("mi", CurrentVisualSet.Misc);
+    }
+
+    private int ResolveRarityId(string rarityName, JArray? inventoryItems)
+    {
+        if (string.IsNullOrWhiteSpace(rarityName))
+            return 0;
+
+        string target = rarityName.Trim();
+        if (_rarityIdCache.TryGetValue(target, out int cached))
+            return cached;
+
+        // 1. Check live rarity table on root/world (e.g. rarities / world.rarities)
+        foreach (string tablePath in new[] { "rarities", "world.rarities" })
+        {
+            try
+            {
+                string raw = _bot.Flash.GetGameObject(tablePath) ?? string.Empty;
+                if (string.IsNullOrWhiteSpace(raw) || raw == "null")
+                    continue;
+                var token = JToken.Parse(raw);
+                if (token is JObject obj)
+                {
+                    foreach (var prop in obj.Properties())
+                    {
+                        string val = prop.Value.Type == JTokenType.Object
+                            ? (prop.Value["sRty"]?.Value<string>() ?? prop.Value["sName"]?.Value<string>() ?? prop.Value["name"]?.Value<string>() ?? string.Empty)
+                            : prop.Value.ToString();
+                        if (string.Equals(val.Trim(), target, StringComparison.OrdinalIgnoreCase) && int.TryParse(prop.Name, out int id))
+                        {
+                            _rarityIdCache[target] = id;
+                            return id;
+                        }
+                    }
+                }
+                else if (token is JArray arr)
+                {
+                    for (int i = 0; i < arr.Count; i++)
+                    {
+                        var el = arr[i];
+                        if (el == null || el.Type == JTokenType.Null)
+                            continue;
+                        string val = el.Type == JTokenType.Object
+                            ? (el["sRty"]?.Value<string>() ?? el["sName"]?.Value<string>() ?? el["name"]?.Value<string>() ?? string.Empty)
+                            : el.ToString();
+                        int id = el.Type == JTokenType.Object ? (el["iRty"]?.Value<int>() ?? el["id"]?.Value<int>() ?? i) : i;
+                        if (string.Equals(val.Trim(), target, StringComparison.OrdinalIgnoreCase) && id > 0)
+                        {
+                            _rarityIdCache[target] = id;
+                            return id;
+                        }
+                    }
+                }
+            }
+            catch { }
+        }
+
+        // 2. Fallback: probe distinct iRty values already present in inventory via getRarityString(iRty)
+        var candidates = new HashSet<int>();
+        if (inventoryItems != null)
+        {
+            foreach (var tok in inventoryItems)
+            {
+                int r = tok["iRty"]?.Value<int>() ?? 0;
+                if (r > 0) candidates.Add(r);
+            }
+        }
+        // Also include common AQW rarity IDs
+        for (int r = 1; r <= 120; r++) candidates.Add(r);
+
+        foreach (int r in candidates)
+        {
+            try
+            {
+                string label = (_bot.Flash.CallGameFunction("getRarityString", r) ?? string.Empty).Trim('"', ' ', '\'');
+                if (string.Equals(label, target, StringComparison.OrdinalIgnoreCase))
+                {
+                    _rarityIdCache[target] = r;
+                    return r;
+                }
+            }
+            catch { break; }
+        }
+
+        return 0;
+    }
+
+    private void ApplyInventoryPreviewOverride(string itemGroup, CosmeticItem item, string? prevEqpFile = null, string? prevEqpLink = null)
+    {
+        if (!OverrideInventoryPreview || !_bot.Player.LoggedIn)
+            return;
+
+        try
+        {
+            string rawItems = _bot.Flash.GetGameObject("world.myAvatar.items") ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(rawItems) || rawItems == "null")
+                return;
+
+            var items = JArray.Parse(rawItems);
+            if (items.Count == 0)
+                return;
+
+            string targetGroup = string.Equals(itemGroup, "ar", StringComparison.OrdinalIgnoreCase) ? "co" : itemGroup;
+
+            // If we already backed up a snapshot for this slot, prefer updating that exact same inventory item
+            // (so swapping cosmetics multiple times keeps targeting the same row cleanly).
+            int foundIndex = -1;
+            int foundItemId = 0;
+            JObject? foundObj = null;
+
+            if (_originalInventorySnapshots.TryGetValue(targetGroup, out var prevSnap))
+            {
+                for (int i = 0; i < items.Count; i++)
+                {
+                    if (items[i] is JObject obj && (obj["ItemID"]?.Value<int>() ?? 0) == prevSnap.ItemId)
+                    {
+                        foundIndex = i;
+                        foundItemId = prevSnap.ItemId;
+                        foundObj = obj;
+                        break;
+                    }
+                }
+            }
+
+            // Otherwise, find the currently Shown (cosmetic) or Equipped item for this slot.
+            if (foundIndex < 0)
+            {
+                int shownMatchIdx = -1;
+                int equipMatchIdx = -1;
+
+                for (int i = 0; i < items.Count; i++)
+                {
+                    if (items[i] is not JObject obj)
+                        continue;
+
+                    string sES = obj["sES"]?.Value<string>() ?? string.Empty;
+                    bool groupMatch = string.Equals(sES, targetGroup, StringComparison.OrdinalIgnoreCase)
+                        || (string.Equals(targetGroup, "co", StringComparison.OrdinalIgnoreCase) && string.Equals(sES, "ar", StringComparison.OrdinalIgnoreCase));
+                    if (!groupMatch)
+                        continue;
+
+                    int bEquip = obj["bEquip"]?.Value<int>() ?? 0;
+                    int bShow = obj["bShow"]?.Value<int>() ?? 0;
+                    string sFile = obj["sFile"]?.Value<string>() ?? string.Empty;
+                    string sLink = obj["sLink"]?.Value<string>() ?? string.Empty;
+
+                    bool matchesPrevEqp = !string.IsNullOrWhiteSpace(prevEqpFile)
+                        && string.Equals(sFile, prevEqpFile, StringComparison.OrdinalIgnoreCase)
+                        && (string.IsNullOrWhiteSpace(prevEqpLink) || string.Equals(sLink, prevEqpLink, StringComparison.OrdinalIgnoreCase));
+
+                    if (shownMatchIdx < 0 && (bShow == 1 || matchesPrevEqp))
+                        shownMatchIdx = i;
+
+                    if (equipMatchIdx < 0 && bEquip == 1)
+                        equipMatchIdx = i;
+                }
+
+                foundIndex = shownMatchIdx >= 0 ? shownMatchIdx : equipMatchIdx;
+                if (foundIndex >= 0 && items[foundIndex] is JObject matchedObj)
+                {
+                    foundObj = matchedObj;
+                    foundItemId = matchedObj["ItemID"]?.Value<int>() ?? 0;
+                }
+            }
+
+            if (foundIndex < 0 || foundObj == null)
+                return;
+
+            // Backup original item fields once per (slot, ItemID)
+            if (!_originalInventorySnapshots.TryGetValue(targetGroup, out var existing) || existing.ItemId != foundItemId)
+            {
+                _originalInventorySnapshots[targetGroup] = new OriginalInventoryItemSnapshot
+                {
+                    Index = foundIndex,
+                    ItemId = foundItemId,
+                    Name = foundObj["sName"]?.Value<string>() ?? string.Empty,
+                    Desc = foundObj["sDesc"]?.Value<string>() ?? string.Empty,
+                    File = foundObj["sFile"]?.Value<string>() ?? string.Empty,
+                    Link = foundObj["sLink"]?.Value<string>() ?? string.Empty,
+                    Meta = foundObj["sMeta"]?.Value<string>() ?? string.Empty,
+                    Type = foundObj["sType"]?.Value<string>() ?? string.Empty,
+                    Rarity = foundObj["iRty"]?.Value<int>() ?? 0,
+                };
+            }
+
+            // IMPORTANT: skua.swf splits paths on '.' (NOT '[i]'), so array elements MUST use '.{index}.'
+            // Never touch ItemID, sMeta (item boost icons!), enhancement, DPS, or server stats.
+            string p = $"world.myAvatar.items.{foundIndex}";
+            string displayType = (item.Category == ItemCategory.Armor || item.Category == ItemCategory.Class) ? "Armor" : item.CategoryString;
+            if (!string.IsNullOrWhiteSpace(item.Name))
+                _bot.Flash.SetGameObject($"{p}.sName", item.Name);
+            if (!string.IsNullOrWhiteSpace(item.Description))
+                _bot.Flash.SetGameObject($"{p}.sDesc", item.Description);
+            if (!string.IsNullOrWhiteSpace(item.Path))
+                _bot.Flash.SetGameObject($"{p}.sFile", item.Path);
+            if (!string.IsNullOrWhiteSpace(item.Link))
+                _bot.Flash.SetGameObject($"{p}.sLink", item.Link);
+            if (!string.IsNullOrWhiteSpace(displayType))
+                _bot.Flash.SetGameObject($"{p}.sType", displayType);
+
+            int targetRarity = item.Rarity.HasValue && item.Rarity.Value > 0
+                ? item.Rarity.Value
+                : (!string.IsNullOrWhiteSpace(item.RarityName) ? ResolveRarityId(item.RarityName, items) : 0);
+            if (targetRarity > 0)
+                _bot.Flash.SetGameObject($"{p}.iRty", targetRarity);
+        }
+        catch (Exception ex)
+        {
+            _bot.Log($"[Cosmetics] Preview override error ({itemGroup}): {ex.Message}");
+        }
+    }
+
+    private void RestoreAllInventoryPreviewOverrides()
+    {
+        if (_originalInventorySnapshots.Count == 0 || !_bot.Player.LoggedIn)
+        {
+            _originalInventorySnapshots.Clear();
+            return;
+        }
+
+        try
+        {
+            string rawItems = _bot.Flash.GetGameObject("world.myAvatar.items") ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(rawItems) || rawItems == "null")
+                return;
+
+            var items = JArray.Parse(rawItems);
+            foreach (var snap in _originalInventorySnapshots.Values)
+            {
+                int idx = -1;
+                if (snap.Index >= 0 && snap.Index < items.Count
+                    && items[snap.Index] is JObject directObj
+                    && (directObj["ItemID"]?.Value<int>() ?? 0) == snap.ItemId)
+                {
+                    idx = snap.Index;
+                }
+
+                if (idx < 0)
+                {
+                    for (int i = 0; i < items.Count; i++)
+                    {
+                        if (items[i] is JObject obj && (obj["ItemID"]?.Value<int>() ?? 0) == snap.ItemId)
+                        {
+                            idx = i;
+                            break;
+                        }
+                    }
+                }
+
+                if (idx < 0)
+                    continue;
+
+                string p = $"world.myAvatar.items.{idx}";
+                _bot.Flash.SetGameObject($"{p}.sName", snap.Name);
+                _bot.Flash.SetGameObject($"{p}.sDesc", snap.Desc);
+                _bot.Flash.SetGameObject($"{p}.sFile", snap.File);
+                _bot.Flash.SetGameObject($"{p}.sLink", snap.Link);
+                _bot.Flash.SetGameObject($"{p}.sType", snap.Type);
+                if (snap.Rarity > 0)
+                    _bot.Flash.SetGameObject($"{p}.iRty", snap.Rarity);
+            }
+        }
+        catch (Exception ex)
+        {
+            _bot.Log($"[Cosmetics] Restore preview error: {ex.Message}");
+        }
+        finally
+        {
+            _originalInventorySnapshots.Clear();
         }
     }
 
@@ -416,8 +750,23 @@ public class CosmeticsService : IDisposable
             val.sMeta = item.Meta ?? string.Empty;
             string itemGroup = (item.ItemGroup == "ar") ? "co" : item.ItemGroup;
 
-            _bot.Flash.SetGameObject($"world.myAvatar.objData.eqp[{itemGroup}]", val);
+            // Capture currently active (Shown or Equipped) file/link for this slot BEFORE overwriting eqp
+            string? prevEqpFile = null;
+            string? prevEqpLink = null;
+            if (OverrideInventoryPreview)
+            {
+                try
+                {
+                    prevEqpFile = _bot.Flash.GetGameObject<string>($"world.myAvatar.objData.eqp.{itemGroup}.sFile");
+                    prevEqpLink = _bot.Flash.GetGameObject<string>($"world.myAvatar.objData.eqp.{itemGroup}.sLink");
+                }
+                catch { }
+            }
+
+            _bot.Flash.SetGameObject($"world.myAvatar.objData.eqp.{itemGroup}", val);
             _bot.Flash.CallGameFunction("world.myAvatar.loadMovieAtES", itemGroup, val.sFile, val.sLink);
+
+            ApplyInventoryPreviewOverride(itemGroup, item, prevEqpFile, prevEqpLink);
 
             switch (itemGroup.ToLowerInvariant())
             {
@@ -588,6 +937,7 @@ public class CosmeticsService : IDisposable
             var activeSlots = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "co", "he", "ba", "Weapon", "pe", "mi" };
 
             CurrentVisualSet.Clear();
+            RestoreAllInventoryPreviewOverrides();
 
             // 1. Revert gender back to original player gender
             char realGender = OriginalGender ?? GetRealServerGender();

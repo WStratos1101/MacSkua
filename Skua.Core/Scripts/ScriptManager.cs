@@ -7,6 +7,7 @@ using Skua.Core.Interfaces;
 using Skua.Core.Interfaces.Services;
 using Skua.Core.Messaging;
 using Skua.Core.Models;
+using Skua.Core.Scripts.Gbot;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
@@ -67,6 +68,7 @@ public partial class ScriptManager : ObservableObject, IScriptManager, IDisposab
     private bool _runScriptStoppingBool;
     private readonly object _configuredLock = new();
     private readonly Dictionary<string, bool> _configured = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _approvedExternalScripts = new(StringComparer.Ordinal);
     private readonly object _refCacheLock = new();
     private readonly List<string> _refCache = new();
     private readonly ReaderWriterLockSlim _includedFilesLock = new();
@@ -239,40 +241,57 @@ public partial class ScriptManager : ObservableObject, IScriptManager, IDisposab
             UnloadPreviousScript();
 
             string scriptContent = File.ReadAllText(LoadedScript);
-            object? script = await Task.Run(() => Compile(scriptContent));
+            bool isGbot = LoadedScript.EndsWith(".gbot", StringComparison.OrdinalIgnoreCase);
+            GbotConfig? gbotConfig = null;
+            object? script = null;
+            IScriptOptionContainer? config = null;
 
-            // Use this start's own container throughout: Config is shared and another configuration task (e.g. the
-            // Army Queue) can replace it while this start awaits.
-            IScriptOptionContainer? config = BuildScriptConfig(script, overrideStorage);
-            if (config is not null)
-                Config = config;
-
-            bool hasOptions = config != null && (config.Options.Count > 0 || config.MultipleOptions.Count > 0);
-            bool needsConfig;
-            lock (_configuredLock)
+            if (isGbot)
             {
-                needsConfig = hasOptions && _configured.TryGetValue(config!.Storage, out bool b) && !b;
+                gbotConfig = GbotParser.Parse(scriptContent);
             }
-
-            // A saved enum choice the script no longer has was reset to its default on load: show the options
-            // window with the explanation before the script runs, even if the script skips its own options window.
-            bool hasResets = config != null && config.ResetNotices.Count > 0;
-
-            if (needsConfig || hasResets)
+            else
             {
-                if (!SilentConfig)
-                    await Task.Run(() => config!.Configure());
-                else if (hasResets)
+                if (!ConfirmScriptNetworkSafety(LoadedScript, scriptContent))
                 {
-                    foreach (string notice in config!.ResetNotices)
-                        _logger.ScriptLog($"[Options] {notice}");
+                    _logger.ScriptLog($"[Security] Blocked start of '{Path.GetFileName(LoadedScript)}' by user after network/process warning.");
+                    return null;
+                }
+                script = await Task.Run(() => Compile(scriptContent));
+
+                // Use this start's own container throughout: Config is shared and another configuration task (e.g. the
+                // Army Queue) can replace it while this start awaits.
+                config = BuildScriptConfig(script, overrideStorage);
+                if (config is not null)
+                    Config = config;
+
+                bool hasOptions = config != null && (config.Options.Count > 0 || config.MultipleOptions.Count > 0);
+                bool needsConfig;
+                lock (_configuredLock)
+                {
+                    needsConfig = hasOptions && _configured.TryGetValue(config!.Storage, out bool b) && !b;
                 }
 
-                if (needsConfig)
+                // A saved enum choice the script no longer has was reset to its default on load: show the options
+                // window with the explanation before the script runs, even if the script skips its own options window.
+                bool hasResets = config != null && config.ResetNotices.Count > 0;
+
+                if (needsConfig || hasResets)
                 {
-                    lock (_configuredLock)
+                    if (!SilentConfig)
+                        await Task.Run(() => config!.Configure());
+                    else if (hasResets)
                     {
-                        _configured[config!.Storage] = true;
+                        foreach (string notice in config!.ResetNotices)
+                            _logger.ScriptLog($"[Options] {notice}");
+                    }
+
+                    if (needsConfig)
+                    {
+                        lock (_configuredLock)
+                        {
+                            _configured[config!.Storage] = true;
+                        }
                     }
                 }
             }
@@ -292,6 +311,7 @@ public partial class ScriptManager : ObservableObject, IScriptManager, IDisposab
             // before this run has a thread, or in a failed start or the last run's teardown. Start unpaused.
             ResetPauseState(stopping: false);
 
+            string runPath = LoadedScript;
             Thread scriptThread = new(() =>
             {
                 Exception? exception = null;
@@ -300,7 +320,10 @@ public partial class ScriptManager : ObservableObject, IScriptManager, IDisposab
 
                 try
                 {
-                    script?.GetType().GetMethod("ScriptMain")?.Invoke(script, new object[] { _lazyBot.Value });
+                    if (isGbot && gbotConfig is not null)
+                        GbotRunner.Run(gbotConfig, runPath, _lazyBot.Value, _logger, ScriptPauseEvent, ScriptCts.Token);
+                    else
+                        script?.GetType().GetMethod("ScriptMain")?.Invoke(script, new object[] { _lazyBot.Value });
                 }
                 catch (Exception e)
                 {
@@ -505,6 +528,42 @@ public partial class ScriptManager : ObservableObject, IScriptManager, IDisposab
         }
 
         OnPropertyChanged(nameof(ScriptRunning));
+    }
+
+    private bool ConfirmScriptNetworkSafety(string scriptPath, string source)
+    {
+        Skua.Core.Utils.ScriptNetworkScanResult scan = Skua.Core.Utils.HostAllowlist.ScanScriptSource(source);
+        if (!scan.RequiresConfirmation)
+            return true;
+
+        string hashHex = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(source)));
+        string approvalKey = $"{scriptPath}|{hashHex}";
+        if (_approvedExternalScripts.ContainsKey(approvalKey))
+            return true;
+
+        string apis = scan.DetectedApis.Count > 0 ? string.Join(", ", scan.DetectedApis) : "External network";
+        string hosts = scan.DisallowedHosts.Count > 0
+            ? $"\nExternal hosts: {string.Join(", ", scan.DisallowedHosts)}"
+            : "\nTarget host: dynamic or outside HOST_ALLOWLIST";
+
+        _logger.ScriptLog($"[Security] Script '{Path.GetFileName(scriptPath)}' uses external API ({apis}).{hosts.Replace('\n', ' ')}");
+
+        if (SilentConfig || Skua.Core.Options.OptionContainer.SuppressDialogs)
+            return true;
+
+        IDialogService? dialog = Ioc.Default.GetService<IDialogService>();
+        if (dialog is null)
+            return true;
+
+        string prompt =
+            $"Script '{Path.GetFileName(scriptPath)}' contains external network or process calls outside MacSkua's HOST_ALLOWLIST:\n\n" +
+            $"APIs: {apis}{hosts}\n\n" +
+            "Do you trust this script and want to compile & run it?";
+
+        bool approved = dialog.ShowMessageBox(prompt, "Script Network Warning", yesAndNo: true) == true;
+        if (approved)
+            _approvedExternalScripts.TryAdd(approvalKey, 0);
+        return approved;
     }
 
     [RequiresUnreferencedCode("This method may require code that cannot be statically analyzed for trimming. Use with caution.")]

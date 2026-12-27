@@ -22,6 +22,7 @@ public class DiscordWebhookService : IDiscordWebhookService, IDisposable
     private readonly IServiceProvider _serviceProvider;
     private readonly HttpClient _httpClient;
     private System.Threading.Timer? _pingTimer;
+    private System.Threading.Timer? _nexusPingTimer;
     private bool _initialized;
     private DateTime? _scriptStartTime;
     public bool SuppressDefaultNotifications { get; set; }
@@ -285,18 +286,55 @@ public class DiscordWebhookService : IDiscordWebhookService, IDisposable
             return;
         }
 
-        int intervalMinutes = settings.WebhookPingInterval > 0 
-            ? settings.WebhookPingInterval 
-            : (sendDiscord ? 10 : 1);
+        // Skua Nexus local relay expects near-realtime 5s snapshots when WebhookPingInterval <= 0,
+        // while Discord stays at 10 minutes by default to avoid flooding channels.
+        if (hasNexus)
+        {
+            int nexusMs = settings.WebhookPingInterval > 0
+                ? (int)TimeSpan.FromMinutes(settings.WebhookPingInterval).TotalMilliseconds
+                : 5000;
+            _nexusPingTimer?.Dispose();
+            _nexusPingTimer = new System.Threading.Timer(OnNexusPingTimerElapsed, null, nexusMs, nexusMs);
+        }
+        else
+        {
+            _nexusPingTimer?.Change(Timeout.Infinite, Timeout.Infinite);
+        }
 
-        _pingTimer?.Dispose();
-        int intervalMs = (int)TimeSpan.FromMinutes(intervalMinutes).TotalMilliseconds;
-        _pingTimer = new System.Threading.Timer(OnPingTimerElapsed, null, intervalMs, intervalMs);
+        if (sendDiscord)
+        {
+            int discordMinutes = settings.WebhookPingInterval > 0 ? settings.WebhookPingInterval : 10;
+            int discordMs = (int)TimeSpan.FromMinutes(discordMinutes).TotalMilliseconds;
+            _pingTimer?.Dispose();
+            _pingTimer = new System.Threading.Timer(OnPingTimerElapsed, null, discordMs, discordMs);
+        }
+        else
+        {
+            _pingTimer?.Change(Timeout.Infinite, Timeout.Infinite);
+        }
     }
 
     private void StopPingTimer()
     {
         _pingTimer?.Change(Timeout.Infinite, Timeout.Infinite);
+        _nexusPingTimer?.Change(Timeout.Infinite, Timeout.Infinite);
+    }
+
+    private void OnNexusPingTimerElapsed(object? state)
+    {
+        var settings = _settingsService.GetClient();
+        if (settings == null || string.IsNullOrWhiteSpace(settings.NexusWebhookUrl))
+        {
+            _nexusPingTimer?.Change(Timeout.Infinite, Timeout.Infinite);
+            return;
+        }
+
+        string nexusUrl = settings.NexusWebhookUrl.Trim();
+        EnqueueAction(async () =>
+        {
+            List<object> fields = BuildDashboardSnapshotFields();
+            await SendEmbedToUrlAsync(nexusUrl, "Health Ping", $"**{GetBotName()}** is running flawlessly.", 0x808080, fields);
+        });
     }
 
     private void OnPingTimerElapsed(object? state)
@@ -308,28 +346,18 @@ public class DiscordWebhookService : IDiscordWebhookService, IDisposable
             return;
         }
 
-        bool hasNexus = !string.IsNullOrWhiteSpace(settings.NexusWebhookUrl);
         bool sendDiscord = !string.IsNullOrWhiteSpace(settings.DiscordWebhookUrl) && settings.WebhookNotifyHealthPing;
-
-        if (!hasNexus && !sendDiscord)
+        if (!sendDiscord)
         {
-            StopPingTimer();
+            _pingTimer?.Change(Timeout.Infinite, Timeout.Infinite);
             return;
         }
 
+        string discordUrl = settings.DiscordWebhookUrl!.Trim();
         EnqueueAction(async () =>
         {
             List<object> fields = BuildDashboardSnapshotFields();
-
-            if (sendDiscord && !string.IsNullOrWhiteSpace(settings.DiscordWebhookUrl))
-            {
-                await SendEmbedToUrlAsync(settings.DiscordWebhookUrl.Trim(), "Health Ping", $"**{GetBotName()}** is running flawlessly.", 0x808080, fields);
-            }
-
-            if (hasNexus && !string.IsNullOrWhiteSpace(settings.NexusWebhookUrl))
-            {
-                await SendEmbedToUrlAsync(settings.NexusWebhookUrl.Trim(), "Health Ping", $"**{GetBotName()}** is running flawlessly.", 0x808080, fields);
-            }
+            await SendEmbedToUrlAsync(discordUrl, "Health Ping", $"**{GetBotName()}** is running flawlessly.", 0x808080, fields);
         });
     }
 
@@ -408,9 +436,17 @@ public class DiscordWebhookService : IDiscordWebhookService, IDisposable
         if (clientSettings != null)
         {
             if (!string.IsNullOrWhiteSpace(clientSettings.DiscordWebhookUrl))
-                list.Add(clientSettings.DiscordWebhookUrl.Trim());
+            {
+                string u = clientSettings.DiscordWebhookUrl.Trim();
+                Skua.Core.Utils.HostAllowlist.AllowUrl(u);
+                list.Add(u);
+            }
             if (!string.IsNullOrWhiteSpace(clientSettings.NexusWebhookUrl))
-                list.Add(clientSettings.NexusWebhookUrl.Trim());
+            {
+                string u = clientSettings.NexusWebhookUrl.Trim();
+                Skua.Core.Utils.HostAllowlist.AllowUrl(u);
+                list.Add(u);
+            }
         }
         return list;
     }
@@ -512,31 +548,44 @@ public class DiscordWebhookService : IDiscordWebhookService, IDisposable
 
     private async Task PostJsonToUrlAsync(string url, string json)
     {
-        try
+        for (int attempt = 0; attempt < 4; attempt++)
         {
-            for (int attempt = 0; attempt < 3; attempt++)
+            try
             {
                 using var content = new StringContent(json, Encoding.UTF8, "application/json");
                 using var response = await _httpClient.PostAsync(url, content);
                 if (response.IsSuccessStatusCode)
-                    break;
+                    return;
 
-                if ((int)response.StatusCode == 429)
+                int status = (int)response.StatusCode;
+                if (status == 408 || status == 429 || status >= 500)
                 {
-                    await Task.Delay(1500 * (attempt + 1));
+                    await Task.Delay(1000 * (attempt + 1), _cts.Token);
                     continue;
                 }
-                break;
+                return;
             }
-        }
-        catch (Exception ex)
-        {
-            System.Diagnostics.Trace.WriteLine($"Webhook PostJsonToUrlAsync failed for {url}: {ex.Message}");
+            catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception ex) when (attempt < 3)
+            {
+                System.Diagnostics.Trace.WriteLine($"Webhook transient error for {url} (attempt {attempt + 1}): {ex.Message}");
+                try { await Task.Delay(1000 * (attempt + 1), _cts.Token); }
+                catch (OperationCanceledException) { return; }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.WriteLine($"Webhook PostJsonToUrlAsync failed for {url}: {ex.Message}");
+                return;
+            }
         }
     }
 
     private async Task SendEmbedToUrlAsync(string url, string title, string description, int color, List<object>? fields = null)
     {
+        Skua.Core.Utils.HostAllowlist.AllowUrl(url);
         var embed = new
         {
             title = title,
@@ -552,6 +601,7 @@ public class DiscordWebhookService : IDiscordWebhookService, IDisposable
 
     private async Task PostMultipartToUrlAsync(string url, string payloadJson, byte[]? screenshotBytes)
     {
+        Skua.Core.Utils.HostAllowlist.AllowUrl(url);
         try
         {
             for (int attempt = 0; attempt < 3; attempt++)
@@ -614,6 +664,8 @@ public class DiscordWebhookService : IDiscordWebhookService, IDisposable
         StrongReferenceMessenger.Default.UnregisterAll(this);
         _pingTimer?.Dispose();
         _pingTimer = null;
+        _nexusPingTimer?.Dispose();
+        _nexusPingTimer = null;
         _cts.Cancel();
 
         // Let an in-flight webhook finish before disposing resources it may still use.

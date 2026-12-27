@@ -66,6 +66,8 @@ public partial class CosmeticsWindow : Window
         try
         {
             _service.CaptureOriginalStateIfEmpty();
+            if (ChkOverridePreview != null)
+                ChkOverridePreview.IsChecked = _service.OverrideInventoryPreview;
             RefreshSetsList();
             RefreshCcTabFromAvatar();
 
@@ -155,6 +157,17 @@ public partial class CosmeticsWindow : Window
         await _service.RevertToRealGearAsync();
         RefreshCcTabFromAvatar();
         QuickActionBarStatus.Text = "Reverted to actual equipped gear & colors!";
+    }
+
+    private void ChkOverridePreview_Changed(object? sender, RoutedEventArgs e)
+    {
+        if (_service == null || !IsVisible)
+            return;
+        bool enabled = ChkOverridePreview?.IsChecked == true;
+        _service.SetOverrideInventoryPreview(enabled);
+        QuickActionBarStatus.Text = enabled
+            ? "Inventory Preview override ON (reopen Inventory to refresh)."
+            : "Inventory Preview override OFF (real item info restored).";
     }
 
     private void RefreshCcTabFromAvatar()

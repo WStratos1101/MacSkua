@@ -36,7 +36,7 @@ public class AdvancedSkillProvider : ISkillProvider
     public void Load(string skills)
     {
         int index = 0;
-        foreach (string command in skills.ToLower().Split('|'))
+        foreach (string command in skills.Split('|'))
         {
             string trimmed = command.Trim();
             if (trimmed.Length > 0 && int.TryParse(trimmed.AsSpan(0, 1), out int skill))
@@ -56,7 +56,12 @@ public class AdvancedSkillProvider : ISkillProvider
         List<UseRule> rules = new();
         List<AuraCheck> multiAuraChecks = new();
         int multiAuraOp = 0;
-        bool shouldSkip = useRule.Length > 0 && useRule[^1] == 's';
+        // Uppercase trailing 'S' always means SkipOnMatch (e.g. "3S", "3sS").
+        // Lowercase trailing 's' only means SkipOnMatch when NOT immediately following a digit (e.g. "3s" = 3 seconds).
+        bool shouldSkip = useRule.Length > 0 && (
+            useRule[^1] == 'S' ||
+            (useRule[^1] == 's' && (useRule.Length == 1 || !char.IsDigit(useRule[^2])))
+        );
 
         int pos = 0;
         while (pos < useRule.Length)
@@ -67,7 +72,7 @@ public class AdvancedSkillProvider : ISkillProvider
                 continue;
             }
 
-            if (pos + 1 < useRule.Length && useRule[pos] == 'm' && useRule[pos + 1] == 'a')
+            if (pos + 1 < useRule.Length && useRule[pos] is 'm' or 'M' && useRule[pos + 1] is 'a' or 'A')
             {
                 pos += 2;
                 bool isGreater = false;
@@ -107,8 +112,17 @@ public class AdvancedSkillProvider : ISkillProvider
                 int numStart = pos;
                 while (pos < useRule.Length && (char.IsDigit(useRule[pos]) || useRule[pos] == '.'))
                     pos++;
-                if (pos > numStart && float.TryParse(useRule[numStart..pos], out float parsed))
+                if (pos > numStart && float.TryParse(useRule[numStart..pos], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float parsed))
                     auraValue = parsed;
+
+                // Lowercase 's' immediately after the number denotes seconds remaining (e.g. 3s / 2.5s);
+                // uppercase 'S' remains reserved for SkipOnMatch (e.g. "3S" or "3sS").
+                bool useSeconds = false;
+                if (pos < useRule.Length && useRule[pos] == 's' && (pos + 1 >= useRule.Length || !char.IsLower(useRule[pos + 1])))
+                {
+                    useSeconds = true;
+                    pos++;
+                }
 
                 while (pos < useRule.Length && useRule[pos] == ' ')
                     pos++;
@@ -143,7 +157,8 @@ public class AdvancedSkillProvider : ISkillProvider
                         AuraName = auraName,
                         StackCount = auraValue,
                         Greater = isGreater,
-                        AuraTarget = auraTarget
+                        AuraTarget = auraTarget,
+                        UseSeconds = useSeconds
                     });
                 }
                 continue;
@@ -277,8 +292,15 @@ public class AdvancedSkillProvider : ISkillProvider
                 int numStart = pos;
                 while (pos < useRule.Length && (char.IsDigit(useRule[pos]) || useRule[pos] == '.'))
                     pos++;
-                if (pos > numStart && float.TryParse(useRule[numStart..pos], out float parsed))
+                if (pos > numStart && float.TryParse(useRule[numStart..pos], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float parsed))
                     auraValue = parsed;
+
+                bool useSeconds = false;
+                if (pos < useRule.Length && useRule[pos] == 's' && (pos + 1 >= useRule.Length || !char.IsLower(useRule[pos + 1])))
+                {
+                    useSeconds = true;
+                    pos++;
+                }
 
                 while (pos < useRule.Length && useRule[pos] == ' ')
                     pos++;
@@ -295,7 +317,7 @@ public class AdvancedSkillProvider : ISkillProvider
 
                 if (!string.IsNullOrEmpty(auraName))
                 {
-                    rules.Add(new UseRule(SkillRule.Aura, shouldSkip, auraName, auraTarget, isGreater, auraValue));
+                    rules.Add(new UseRule(SkillRule.Aura, shouldSkip, auraName, auraTarget, isGreater, auraValue, useSeconds: useSeconds));
                 }
                 continue;
             }
@@ -303,7 +325,7 @@ public class AdvancedSkillProvider : ISkillProvider
             if (useRule[pos] is 'w' or 'W')
             {
                 pos++;
-                if (pos < useRule.Length && useRule[pos] == 'w')
+                if (pos < useRule.Length && useRule[pos] is 'w' or 'W')
                     pos++;
                 int numStart = pos;
                 while (pos < useRule.Length && char.IsDigit(useRule[pos]))

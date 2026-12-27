@@ -266,8 +266,15 @@ public static class AdvancedSkillsParser
                 int valueStart = pos;
                 while (pos < rulesPart.Length && (char.IsDigit(rulesPart[pos]) || rulesPart[pos] == '.'))
                     pos++;
-                if (valueStart < pos && float.TryParse(rulesPart[valueStart..pos], out float parsedValue))
+                if (valueStart < pos && float.TryParse(rulesPart[valueStart..pos], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float parsedValue))
                     auraValue = parsedValue;
+
+                bool useSeconds = false;
+                if (pos < rulesPart.Length && rulesPart[pos] == 's' && (pos + 1 >= rulesPart.Length || !char.IsLetter(rulesPart[pos + 1])))
+                {
+                    useSeconds = true;
+                    pos++;
+                }
 
                 while (pos < rulesPart.Length && rulesPart[pos] == ' ')
                     pos++;
@@ -304,7 +311,8 @@ public static class AdvancedSkillsParser
                         AuraName = auraName,
                         AuraTarget = auraTarget,
                         Value = auraValue,
-                        Comparison = comparison
+                        Comparison = comparison,
+                        UseSeconds = useSeconds ? true : null
                     };
                     multiAuraRules.Add(rule);
                 }
@@ -371,6 +379,7 @@ public static class AdvancedSkillsParser
 
                 string auraName = "";
                 float auraValue = 0;
+                bool useSeconds = false;
 
                 if (pos < rulesPart.Length && rulesPart[pos] == '"')
                 {
@@ -394,8 +403,13 @@ public static class AdvancedSkillsParser
                     int valueStart = pos;
                     while (pos < rulesPart.Length && (char.IsDigit(rulesPart[pos]) || rulesPart[pos] == '.'))
                         pos++;
-                    if (valueStart < pos && float.TryParse(rulesPart[valueStart..pos], out float parsedValue))
+                    if (valueStart < pos && float.TryParse(rulesPart[valueStart..pos], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float parsedValue))
                         auraValue = parsedValue;
+                    if (pos < rulesPart.Length && rulesPart[pos] == 's' && (pos + 1 >= rulesPart.Length || !char.IsLetter(rulesPart[pos + 1])))
+                    {
+                        useSeconds = true;
+                        pos++;
+                    }
                 }
                 else
                 {
@@ -459,7 +473,8 @@ public static class AdvancedSkillsParser
                     {
                         Type = "Aura",
                         Value = auraValue,
-                        Comparison = comparison
+                        Comparison = comparison,
+                        UseSeconds = useSeconds ? true : null
                     };
                     if (!string.IsNullOrEmpty(auraName))
                         auraRule.AuraName = auraName;

@@ -30,6 +30,15 @@ public class CosmeticItem : IEquatable<CosmeticItem>
     [JsonProperty("meta")]
     public string Meta { get; set; } = string.Empty;
 
+    [JsonProperty("desc")]
+    public string Description { get; set; } = string.Empty;
+
+    [JsonProperty("rarity")]
+    public int? Rarity { get; set; }
+
+    [JsonProperty("rarityName")]
+    public string RarityName { get; set; } = string.Empty;
+
     [JsonIgnore]
     public bool IsFavorite { get; set; }
 

@@ -102,6 +102,22 @@ public partial class ScriptOption : ObservableRecipient, IScriptOption, IOptionD
         set => SetProperty(ref _acceptACDrops, value, true);
     }
 
+    private bool _autoBankACDrops;
+
+    public bool AutoBankACDrops
+    {
+        get => _autoBankACDrops;
+        set => SetProperty(ref _autoBankACDrops, value, true);
+    }
+
+    private bool _ignoreScriptRejectElse;
+
+    public bool IgnoreScriptRejectElse
+    {
+        get => _ignoreScriptRejectElse;
+        set => SetProperty(ref _ignoreScriptRejectElse, value, true);
+    }
+
     private bool _acceptAllDrops;
 
     public bool AcceptAllDrops

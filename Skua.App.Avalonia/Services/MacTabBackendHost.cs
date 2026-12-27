@@ -3,8 +3,8 @@ using Avalonia.Input;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using CommunityToolkit.Mvvm.Messaging;
+using Skua.App.Avalonia.Bridges.Skadi;
 using Skua.App.Avalonia.Flash;
-using Skua.App.Avalonia.Models;
 using Skua.App.Avalonia.Services;
 using Skua.App.Avalonia.ViewModels;
 using Skua.Core.Interfaces;
@@ -47,15 +47,22 @@ public sealed class MacTabBackendHost : IDisposable
     private string _lastAppliedQuality = string.Empty;
     private int _preAbyssalFps = 30;
     private string _preAbyssalQuality = "HIGH";
+    private double _preAbyssalVolume = 1.0;
+    private int _playerRecoveryInFlight;
+    private readonly Queue<long> _playerCrashTicks = new();
+    private long _lastMemoryRestartTick;
     private long _stagePerfSeq;
     private string _cachedUsername = string.Empty;
     private string _cachedClassName = string.Empty;
     private string _cachedMap = string.Empty;
     private string _cachedFullMap = string.Empty;
+    private string _cachedCell = string.Empty;
+    private string _cachedPad = string.Empty;
     private DateTime _lastSlowStatusPollUtc = DateTime.MinValue;
     private readonly ConcurrentQueue<string> _rawTcpLogs = new();
     private readonly ConcurrentQueue<(string Action, int QuestId)> _pendingQuestEvents = new();
-    private SkadiAssistEngine? _skadiAssist;
+    private ISkadiAssistController? _skadiAssist;
+    private LauncherAutopilotEngine? _launcherAutopilot;
 
     public MacTabBackendHost(int controlPort, int hostPid)
     {
@@ -141,9 +148,11 @@ public sealed class MacTabBackendHost : IDisposable
 
         if (_flash is FlashUtil macFlash)
         {
-            macFlash.UseOsrMode = false;
             macFlash.HostKeyDown += OnHostKeyDown;
+            macFlash.HostProcessCrashed += OnHostProcessCrashed;
             ApplyMacQoS(highPriority: true);
+            _launcherAutopilot = new LauncherAutopilotEngine(_bot, _scriptManager, _flash);
+            _ = Task.Run(() => WatchPlayerMemoryAsync(macFlash, _cts.Token), _cts.Token);
             StrongReferenceMessenger.Default.Register<MacTabBackendHost, QuestAcceptedMessage, int>(
                 this,
                 (int)MessageChannels.GameEvents,
@@ -161,12 +170,13 @@ public sealed class MacTabBackendHost : IDisposable
                         recipient.EnqueueQuestEvent("complete", msg.QuestID);
                 });
         }
-        else if (_flash is RawTcpFlashUtil rawFlash)
+        else if (_flash is ISkadiRawTcpFlash rawFlash)
         {
             ApplyMacQoS(highPriority: false);
             OptionContainer.SuppressDialogs = true;
             _scriptManager.SilentConfig = true;
-            _skadiAssist = new SkadiAssistEngine(_bot, _scriptManager, rawFlash, EnqueueRawTcpLog);
+            ISkadiModule? skadi = SkadiModuleLoader.TryLoad();
+            _skadiAssist = skadi?.CreateAssistController(_bot, _scriptManager, rawFlash, EnqueueRawTcpLog);
             rawFlash.LogEmitted += EnqueueRawTcpLog;
             WeakReferenceMessenger.Default.Register<MacTabBackendHost, AddLogMessage>(
                 this,
@@ -193,7 +203,7 @@ public sealed class MacTabBackendHost : IDisposable
         if (function == "loaded" && !_isFlashLoaded)
         {
             _isFlashLoaded = true;
-            if (_flash is RawTcpFlashUtil)
+            if (_flash is ISkadiRawTcpFlash)
                 return;
             try
             {
@@ -212,7 +222,8 @@ public sealed class MacTabBackendHost : IDisposable
     {
         if (string.IsNullOrWhiteSpace(line))
             return;
-        _rawTcpLogs.Enqueue(line);
+        string safeLine = Skua.Core.Utils.CredentialRedactor.Redact(line);
+        _rawTcpLogs.Enqueue(safeLine);
         while (_rawTcpLogs.Count > 300)
             _rawTcpLogs.TryDequeue(out _);
     }
@@ -321,6 +332,13 @@ public sealed class MacTabBackendHost : IDisposable
                         if (!string.IsNullOrWhiteSpace(curQ) && !curQ.Equals("LOW", StringComparison.OrdinalIgnoreCase))
                             _preAbyssalQuality = curQ;
                     }
+                    if (_flash is FlashUtil)
+                    {
+                        double curVol = _bot.Flash?.GetGameObject<double>("world.rootClass.mixer.soundTransform.volume") ?? 1.0;
+                        if (curVol > 0.01 && curVol <= 1.0)
+                            _preAbyssalVolume = curVol;
+                        _bot.Flash?.Call("setGameObject", "world.rootClass.mixer.soundTransform.volume", 0);
+                    }
                 }
                 catch { }
                 ApplyStagePerformance(1, "LOW", highPriority: false);
@@ -329,8 +347,133 @@ public sealed class MacTabBackendHost : IDisposable
         }
         else
         {
+            if (_flash is FlashUtil)
+            {
+                _ = Task.Run(() =>
+                {
+                    try
+                    {
+                        double restoreVol = _preAbyssalVolume > 0.01 && _preAbyssalVolume <= 1.0 ? _preAbyssalVolume : 1.0;
+                        _bot.Flash?.Call("setGameObject", "world.rootClass.mixer.soundTransform.volume", restoreVol);
+                    }
+                    catch { }
+                });
+            }
             bool visible = _lastSyncedVisible != false;
             ApplyAdaptiveFps(visible);
+        }
+    }
+
+    private void OnHostProcessCrashed()
+    {
+        if (_cts is null || _cts.IsCancellationRequested || _flash is not FlashUtil macFlash)
+            return;
+
+        long now = Environment.TickCount64;
+        lock (_playerCrashTicks)
+        {
+            while (_playerCrashTicks.Count > 0 && now - _playerCrashTicks.Peek() > 600_000)
+                _playerCrashTicks.Dequeue();
+            if (_playerCrashTicks.Count >= 3)
+            {
+                Console.Error.WriteLine("[MacTabBackendHost] MacSkuaPlayer crashed 3 times within 10 min; halting auto-restart.");
+                return;
+            }
+            _playerCrashTicks.Enqueue(now);
+        }
+
+        _ = RestartPlayerAndRecoverAsync(macFlash, "unexpected exit");
+    }
+
+    private async Task WatchPlayerMemoryAsync(FlashUtil macFlash, CancellationToken ct)
+    {
+        int limitMb = 1536; // Safe default ceiling for 8 GB unified memory Macs
+        string? envLimit = Environment.GetEnvironmentVariable("MACSKUA_PLAYER_MAX_MB");
+        if (!string.IsNullOrWhiteSpace(envLimit) && int.TryParse(envLimit.Trim(), out int parsed))
+            limitMb = parsed;
+        if (limitMb <= 0)
+            return;
+
+        using PeriodicTimer timer = new(TimeSpan.FromSeconds(60));
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                if (!await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
+                    break;
+
+                if (!_isFlashLoaded || _bot.Servers.IsReloginInProgress)
+                    continue;
+
+                if (_bot.Player.State == 2)
+                    continue;
+
+                long now = Environment.TickCount64;
+                if (_lastMemoryRestartTick > 0 && now - _lastMemoryRestartTick < 1_800_000)
+                    continue;
+
+                double rssMb = macFlash.GetHostProcessRssMb();
+                if (rssMb < limitMb)
+                    continue;
+
+                GC.Collect(2, GCCollectionMode.Optimized, blocking: false);
+                await Task.Delay(8000, ct).ConfigureAwait(false);
+                if (_bot.Player.State == 2)
+                    continue;
+
+                double rssAfter = macFlash.GetHostProcessRssMb();
+                if (rssAfter >= limitMb)
+                {
+                    _lastMemoryRestartTick = Environment.TickCount64;
+                    Console.WriteLine($"[MacTabBackendHost] MacSkuaPlayer RSS {rssAfter:F0} MB >= {limitMb} MB (out-of-combat) — recycling cleanly.");
+                    await RestartPlayerAndRecoverAsync(macFlash, $"RAM ceiling ({rssAfter:F0} MB)").ConfigureAwait(false);
+                }
+            }
+            catch (OperationCanceledException) { break; }
+            catch { }
+        }
+    }
+
+    private async Task RestartPlayerAndRecoverAsync(FlashUtil macFlash, string reason)
+    {
+        if (Interlocked.Exchange(ref _playerRecoveryInFlight, 1) != 0)
+            return;
+
+        try
+        {
+            bool wasScripting = _scriptManager.ScriptRunning;
+            _isFlashLoaded = false;
+            Console.WriteLine($"[MacTabBackendHost] Recovering MacSkuaPlayer ({reason})...");
+            await Task.Delay(1200).ConfigureAwait(false);
+            macFlash.InitializeFlash();
+
+            for (int i = 0; i < 40 && !_isFlashLoaded; i++)
+                await Task.Delay(500).ConfigureAwait(false);
+
+            if (_isFlashLoaded && _options.AutoRelogin)
+            {
+                using CancellationTokenSource relogCts = new(TimeSpan.FromSeconds(Math.Max(45, _options.LoginTimeout + 20)));
+                string? rawTcpSrv = _flash is ISkadiRawTcpFlash rt && !string.IsNullOrWhiteSpace(rt.ActiveServerName)
+                    ? rt.ActiveServerName
+                    : null;
+                string? srv = rawTcpSrv
+                    ?? (!string.IsNullOrWhiteSpace(_options.ReloginServer) ? _options.ReloginServer : _bot.Servers.LastName);
+                if (!string.IsNullOrWhiteSpace(srv))
+                    await _bot.Servers.EnsureRelogin(srv, relogCts.Token).ConfigureAwait(false);
+                else
+                    await _bot.Servers.EnsureRelogin(relogCts.Token).ConfigureAwait(false);
+
+                if (wasScripting && _options.WatchdogAutoRestart && !_scriptManager.ShouldExit)
+                    await _scriptManager.RestartScriptAsync().ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"[MacTabBackendHost] Player recovery failed: {ex.Message}");
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _playerRecoveryInFlight, 0);
         }
     }
 
@@ -349,27 +492,51 @@ public sealed class MacTabBackendHost : IDisposable
 
     private async Task HandleClientAsync(TcpClient client, CancellationToken ct)
     {
+        client.NoDelay = true;
         using (client)
         using (NetworkStream stream = client.GetStream())
         using (StreamReader reader = new(stream, Encoding.UTF8))
         using (StreamWriter writer = new(stream, new UTF8Encoding(false)) { AutoFlush = true })
         {
-            try
+            while (!ct.IsCancellationRequested)
             {
-                string? line = await reader.ReadLineAsync(ct).ConfigureAwait(false);
-                if (string.IsNullOrWhiteSpace(line))
-                    return;
-
-                string responseJson = await ProcessCommandAsync(line).ConfigureAwait(false);
-                await writer.WriteLineAsync(responseJson).ConfigureAwait(false);
-            }
-            catch (Exception ex)
-            {
+                string? line;
                 try
                 {
-                    await writer.WriteLineAsync(JsonSerializer.Serialize(new { ok = false, error = ex.Message })).ConfigureAwait(false);
+                    line = await reader.ReadLineAsync(ct).ConfigureAwait(false);
                 }
-                catch { }
+                catch
+                {
+                    break;
+                }
+
+                if (line is null)
+                    break;
+                if (string.IsNullOrWhiteSpace(line))
+                    continue;
+
+                if (line.Contains("\"surfaceChannel\"", StringComparison.Ordinal))
+                {
+                    await HandleSurfaceChannelAsync(reader, writer, ct).ConfigureAwait(false);
+                    break;
+                }
+
+                try
+                {
+                    string responseJson = await ProcessCommandAsync(line).ConfigureAwait(false);
+                    await writer.WriteLineAsync(responseJson).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    try
+                    {
+                        await writer.WriteLineAsync(JsonSerializer.Serialize(new { ok = false, error = ex.Message })).ConfigureAwait(false);
+                    }
+                    catch
+                    {
+                        break;
+                    }
+                }
             }
         }
     }
@@ -385,11 +552,12 @@ public sealed class MacTabBackendHost : IDisposable
             case "getStatus":
             {
                 bool lite = root.TryGetProperty("lite", out var liteEl) && liteEl.GetBoolean();
-                int osrPort = _flash is FlashUtil macFlash ? macFlash.OsrPort : 0;
                 bool loggedIn = false;
                 string username = _cachedUsername;
                 string map = string.Empty;
                 string fullMap = string.Empty;
+                string cell = string.Empty;
+                string pad = string.Empty;
                 int hp = 0, maxHp = 0, mp = 0, maxMp = 0;
 
                 if (_isFlashLoaded)
@@ -431,10 +599,22 @@ public sealed class MacTabBackendHost : IDisposable
                                     bool mapLoaded = _bot.Map.Loaded;
                                     _cachedMap = mapLoaded ? (_bot.Map.Name ?? string.Empty) : string.Empty;
                                     _cachedFullMap = mapLoaded ? (_bot.Map.FullName ?? string.Empty) : string.Empty;
+                                    if (_flash is FlashUtil macFlashHint)
+                                    {
+                                        bool inCombatOrLoading = !mapLoaded || _bot.Player.State == 2;
+                                        macFlashHint.NotifyMapState(_cachedMap, inCombatOrLoading);
+                                    }
                                     _cachedClassName = _bot.Flash.GetGameObject<string>("world.myAvatar.objData.strClassName") ?? _cachedClassName;
+                                }
+                                if (!string.IsNullOrEmpty(_cachedMap))
+                                {
+                                    _cachedCell = _bot.Player.Cell ?? _cachedCell;
+                                    _cachedPad = _bot.Player.Pad ?? _cachedPad;
                                 }
                                 map = _cachedMap;
                                 fullMap = _cachedFullMap;
+                                cell = _cachedCell;
+                                pad = _cachedPad;
                             }
                         }
                         else
@@ -443,6 +623,8 @@ public sealed class MacTabBackendHost : IDisposable
                             _cachedClassName = string.Empty;
                             _cachedMap = string.Empty;
                             _cachedFullMap = string.Empty;
+                            _cachedCell = string.Empty;
+                            _cachedPad = string.Empty;
                             username = string.Empty;
                         }
                     }
@@ -466,7 +648,7 @@ public sealed class MacTabBackendHost : IDisposable
                 }
 
                 string backendName = _flash is FlashUtil mf ? mf.ActiveBackendName
-                    : _flash is RawTcpFlashUtil ? "RawTCP"
+                    : _flash is ISkadiRawTcpFlash ? "RawTCP"
                     : "Flash";
 
                 List<object>? questEvents = null;
@@ -476,17 +658,31 @@ public sealed class MacTabBackendHost : IDisposable
                     questEvents.Add(new { action = qev.Action, id = qev.QuestId });
                 }
 
+                string serverName = string.Empty;
+                if (loggedIn)
+                {
+                    try
+                    {
+                        serverName = _flash is ISkadiRawTcpFlash rt && !string.IsNullOrWhiteSpace(rt.ActiveServerName)
+                            ? rt.ActiveServerName
+                            : (!string.IsNullOrWhiteSpace(_bot.Servers.LastName) ? _bot.Servers.LastName : _options.ReloginServer);
+                    }
+                    catch { }
+                }
+
                 return JsonSerializer.Serialize(new
                 {
                     ok = true,
                     pid = Environment.ProcessId,
-                    osrPort,
                     backend = backendName,
                     loaded = _isFlashLoaded,
                     loggedIn,
                     username,
+                    serverName = serverName ?? string.Empty,
                     map,
                     fullMap,
+                    cell,
+                    pad,
                     hp,
                     maxHp,
                     mp,
@@ -496,13 +692,16 @@ public sealed class MacTabBackendHost : IDisposable
                     scriptName = Path.GetFileName(_scriptManager.LoadedScript ?? string.Empty),
                     className = loggedIn ? _cachedClassName : string.Empty,
                     assistRunning = _skadiAssist?.IsAssistRunning ?? false,
-                    assistOwner = _skadiAssist?.CurrentOwner.ToString() ?? "Idle",
+                    assistOwner = _skadiAssist?.CurrentOwnerName ?? "Idle",
+                    ultraPhase = _skadiAssist?.UltraPhaseName ?? "Idle",
+                    ultraRole = _skadiAssist?.UltraRoleName ?? "Auto",
+                    ultraCounter = _skadiAssist?.UltraCounter ?? 0,
                     hasToolWindow = (_windowService as WindowService)?.HasVisibleWindows ?? false,
                     abyssal = _options.AbyssalMode,
                     lagKiller = _options.LagKiller,
                     disableFx = _options.DisableFX,
                     hidePlayers = _options.HidePlayers,
-                    autoRunning = Ioc.Default.GetService<IScriptAuto>()?.IsRunning ?? false,
+                    autoRunning = (_launcherAutopilot?.IsRunning ?? false) || (Ioc.Default.GetService<IScriptAuto>()?.IsRunning ?? false),
                     plugins = pluginNames,
                     questEvents = questEvents ?? (object)Array.Empty<object>()
                 });
@@ -510,11 +709,30 @@ public sealed class MacTabBackendHost : IDisposable
 
             case "rawTcpConnect":
             {
-                if (_flash is not RawTcpFlashUtil rawFlash)
+                if (_flash is not ISkadiRawTcpFlash rawFlash)
                     return "{\"ok\":false,\"error\":\"Not a RawTCP backend\"}";
 
                 string user = root.TryGetProperty("username", out var uEl) ? (uEl.GetString() ?? "") : "";
                 string pass = root.TryGetProperty("password", out var pEl) ? (pEl.GetString() ?? "") : "";
+                if (!string.IsNullOrWhiteSpace(user) && string.IsNullOrWhiteSpace(pass))
+                {
+                    var accounts = Ioc.Default.GetService<ISettingsService>()
+                        ?.Get<Dictionary<string, Skua.Core.Models.AccountData>>("ManagedAccounts");
+                    if (accounts is not null)
+                    {
+                        foreach (var kv in accounts)
+                        {
+                            if (kv.Key.Equals(user, StringComparison.OrdinalIgnoreCase) ||
+                                (!string.IsNullOrWhiteSpace(kv.Value.DisplayName) && kv.Value.DisplayName.Equals(user, StringComparison.OrdinalIgnoreCase)))
+                            {
+                                user = kv.Key;
+                                pass = kv.Value.Password ?? "";
+                                break;
+                            }
+                        }
+                    }
+                }
+                Skua.Core.Utils.CredentialRedactor.RegisterSecret(pass);
                 string server = root.TryGetProperty("server", out var sEl) ? (sEl.GetString() ?? "Twilly") : "Twilly";
                 string directHost = root.TryGetProperty("directHost", out var dhEl) ? (dhEl.GetString() ?? "") : "";
                 int directPort = root.TryGetProperty("directPort", out var dpEl) ? dpEl.GetInt32() : 0;
@@ -532,7 +750,21 @@ public sealed class MacTabBackendHost : IDisposable
                     ? await rawFlash.ConnectDirectAsync(directHost, directPort, user, pass, _cts?.Token ?? CancellationToken.None).ConfigureAwait(false)
                     : await rawFlash.ConnectAsync(user, pass, server, ct: _cts?.Token ?? CancellationToken.None).ConfigureAwait(false);
 
-                return JsonSerializer.Serialize(new { ok, message = msg, username = rawFlash.ActiveUsername });
+                string connectedClass = string.Empty;
+                if (ok && !string.IsNullOrWhiteSpace(rawFlash.ActiveUsername))
+                {
+                    _cachedUsername = rawFlash.ActiveUsername;
+                    WriteTabIdentityFile(rawFlash.ActiveUsername);
+                    try
+                    {
+                        connectedClass = _bot.Flash.GetGameObject<string>("world.myAvatar.objData.strClassName") ?? string.Empty;
+                        if (!string.IsNullOrWhiteSpace(connectedClass))
+                            _cachedClassName = connectedClass;
+                    }
+                    catch { }
+                }
+
+                return JsonSerializer.Serialize(new { ok, message = msg, username = rawFlash.ActiveUsername, className = connectedClass });
             }
 
             case "rawTcpDrainLogs":
@@ -556,10 +788,7 @@ public sealed class MacTabBackendHost : IDisposable
                 if (_skadiAssist is null)
                     return "{\"ok\":false,\"error\":\"Not a RawTCP backend\"}";
                 string modeStr = root.TryGetProperty("mode", out var mEl) ? (mEl.GetString() ?? "Bot") : "Bot";
-                SkadiMode mode = Enum.TryParse<SkadiMode>(modeStr, ignoreCase: true, out var parsed)
-                    ? parsed
-                    : SkadiMode.Bot;
-                _skadiAssist.SetMode(mode);
+                _skadiAssist.SetMode(modeStr);
                 return "{\"ok\":true}";
             }
 
@@ -574,18 +803,26 @@ public sealed class MacTabBackendHost : IDisposable
                 return "{\"ok\":true}";
             }
 
+            case "skadiUpdateLeaderMap":
+            {
+                if (_skadiAssist is null)
+                    return "{\"ok\":false,\"error\":\"Not a RawTCP backend\"}";
+                string leader = root.TryGetProperty("leader", out var lEl) ? (lEl.GetString() ?? string.Empty) : string.Empty;
+                string fullMap = root.TryGetProperty("fullMap", out var fmEl) ? (fmEl.GetString() ?? string.Empty) : string.Empty;
+                string leaderCell = root.TryGetProperty("cell", out var cEl) ? (cEl.GetString() ?? string.Empty) : string.Empty;
+                string leaderPad = root.TryGetProperty("pad", out var pEl) ? (pEl.GetString() ?? string.Empty) : string.Empty;
+                string leaderClass = root.TryGetProperty("leaderClass", out var lcEl) ? (lcEl.GetString() ?? string.Empty) : string.Empty;
+                if (!string.IsNullOrWhiteSpace(leader))
+                    _skadiAssist.UpdateLeaderMap(leader, fullMap, leaderCell, leaderPad, leaderClass);
+                return "{\"ok\":true}";
+            }
+
             case "skadiUpdateAssistConfig":
             {
                 if (_skadiAssist is null)
                     return "{\"ok\":false,\"error\":\"Not a RawTCP backend\"}";
                 if (root.TryGetProperty("config", out var cfgEl))
-                {
-                    SkadiAssistConfigPayload? payload = JsonSerializer.Deserialize<SkadiAssistConfigPayload>(
-                        cfgEl.GetRawText(),
-                        new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-                    if (payload is not null)
-                        _skadiAssist.UpdateConfig(payload);
-                }
+                    _skadiAssist.UpdateConfigFromJson(cfgEl.GetRawText());
                 return "{\"ok\":true}";
             }
 
@@ -607,6 +844,9 @@ public sealed class MacTabBackendHost : IDisposable
                 string scriptPath = _scriptManager.LoadedScript ?? string.Empty;
                 if (string.IsNullOrWhiteSpace(scriptPath) || !File.Exists(scriptPath))
                     return "{\"ok\":false,\"hasOptions\":false}";
+
+                if (scriptPath.EndsWith(".gbot", StringComparison.OrdinalIgnoreCase))
+                    return "{\"ok\":true,\"hasOptions\":false,\"isGbot\":true}";
 
                 try
                 {
@@ -642,7 +882,7 @@ public sealed class MacTabBackendHost : IDisposable
             {
                 string cls = root.TryGetProperty("className", out var cEl) ? (cEl.GetString() ?? "").Trim() : "";
                 string skillPreset = root.TryGetProperty("skillPreset", out var spEl) ? (spEl.GetString() ?? "").Trim() : "";
-                if (_flash is RawTcpFlashUtil rawFlashEquip)
+                if (_flash is ISkadiRawTcpFlash rawFlashEquip)
                     rawFlashEquip.ForcedClassOverride = string.IsNullOrWhiteSpace(cls) ? null : cls;
 
                 if (!string.IsNullOrWhiteSpace(cls))
@@ -663,14 +903,15 @@ public sealed class MacTabBackendHost : IDisposable
 
                             if (_scriptManager.ScriptRunning || _bot.Skills.TimerRunning)
                             {
-                                if (SkadiAuraSkillCatalog.TryResolveNamedPreset(skillPreset, out var namedPreset, out var namedMode))
+                                ISkadiModule? skadiMod = SkadiModuleLoader.TryLoad();
+                                if (skadiMod is not null && skadiMod.TryResolveNamedSkillPreset(skillPreset, out var namedPreset, out var namedMode))
                                 {
                                     if (namedMode.HasValue)
                                         _bot.Skills.StartAdvanced(cls, autoEquip: false, useMode: namedMode.Value);
-                                    else
+                                    else if (namedPreset is not null)
                                         _bot.Skills.StartAdvanced(namedPreset.Skills, namedPreset.Timeout, namedPreset.UseMode);
                                 }
-                                else if (SkadiAuraSkillCatalog.TryGetOptimizedForClass(cls, out var auraPreset))
+                                else if (skadiMod is not null && skadiMod.TryGetOptimizedClassSkillPreset(cls, out var auraPreset) && auraPreset is not null)
                                 {
                                     _bot.Skills.StartAdvanced(auraPreset.Skills, auraPreset.Timeout, auraPreset.UseMode);
                                 }
@@ -760,10 +1001,11 @@ public sealed class MacTabBackendHost : IDisposable
                 bool visible = root.TryGetProperty("visible", out var vEl) && vEl.GetBoolean() && !_options.AbyssalMode;
                 bool raise = root.TryGetProperty("raise", out var rEl) && rEl.GetBoolean();
                 long hostWindowNumber = root.TryGetProperty("hostWindowNumber", out var hwEl) ? hwEl.GetInt64() : 0;
+                double scale = root.TryGetProperty("scale", out var scEl) ? scEl.GetDouble() : 0;
 
                 if (_flash is FlashUtil macFlash)
                 {
-                    macFlash.SyncHostWindow(x, y, w, h, visible, raise, hostWindowNumber);
+                    macFlash.SyncHostWindow(x, y, w, h, visible, raise, hostWindowNumber, scale);
                 }
 
                 if (_isFlashLoaded && _lastSyncedVisible != visible)
@@ -865,12 +1107,13 @@ public sealed class MacTabBackendHost : IDisposable
             case "startScript":
             {
                 bool silent = root.TryGetProperty("silentConfig", out var scEl) && scEl.GetBoolean();
+                _launcherAutopilot?.Stop(preserveForExternalOwner: true);
                 _ = Task.Run(async () =>
                 {
                     bool prevSilent = _scriptManager.SilentConfig;
                     try
                     {
-                        if (silent || _flash is RawTcpFlashUtil)
+                        if (silent || _flash is ISkadiRawTcpFlash)
                             _scriptManager.SilentConfig = true;
                         for (int attempt = 0; attempt < 3; attempt++)
                         {
@@ -899,7 +1142,7 @@ public sealed class MacTabBackendHost : IDisposable
                     }
                     finally
                     {
-                        if (_flash is not RawTcpFlashUtil)
+                        if (_flash is not ISkadiRawTcpFlash)
                             _scriptManager.SilentConfig = prevSilent;
                     }
                 });
@@ -1023,25 +1266,36 @@ public sealed class MacTabBackendHost : IDisposable
                 return "{\"ok\":true}";
 
             case "toggleAutoAttack":
-                _ = Task.Run(() =>
+                _ = Task.Run(async () =>
                 {
                     try
                     {
-                        var auto = Ioc.Default.GetRequiredService<IScriptAuto>();
-                        if (auto.IsRunning) auto.StopAsync();
-                        else auto.StartAutoAttack();
+                        if (_launcherAutopilot is not null)
+                        {
+                            var legacyAuto = Ioc.Default.GetService<IScriptAuto>();
+                            if (legacyAuto is { IsRunning: true })
+                                await legacyAuto.StopAsync().ConfigureAwait(false);
+                            _launcherAutopilot.Toggle();
+                        }
+                        else
+                        {
+                            var auto = Ioc.Default.GetRequiredService<IScriptAuto>();
+                            if (auto.IsRunning) await auto.StopAsync().ConfigureAwait(false);
+                            else auto.StartAutoAttack();
+                        }
                     }
                     catch { }
                 });
                 return "{\"ok\":true}";
 
             case "toggleAutoHunt":
-                _ = Task.Run(() =>
+                _ = Task.Run(async () =>
                 {
                     try
                     {
+                        _launcherAutopilot?.Stop(preserveForExternalOwner: true);
                         var auto = Ioc.Default.GetRequiredService<IScriptAuto>();
-                        if (auto.IsRunning) auto.StopAsync();
+                        if (auto.IsRunning) await auto.StopAsync().ConfigureAwait(false);
                         else auto.StartAutoHunt();
                     }
                     catch { }
@@ -1077,6 +1331,7 @@ public sealed class MacTabBackendHost : IDisposable
             case "shutdown":
                 _ = Task.Run(async () =>
                 {
+                    DeleteTabIdentityFile();
                     try { await _scriptManager.StopScript(); } catch { }
                     try { _flash.Dispose(); } catch { }
                     Environment.Exit(0);
@@ -1085,6 +1340,72 @@ public sealed class MacTabBackendHost : IDisposable
 
             default:
                 return "{\"ok\":false,\"error\":\"Unknown command\"}";
+        }
+    }
+
+    private async Task HandleSurfaceChannelAsync(StreamReader reader, StreamWriter writer, CancellationToken ct)
+    {
+        if (_flash is not FlashUtil macFlash)
+            return;
+
+        var frameChannel = System.Threading.Channels.Channel.CreateBounded<(uint Sid, int W, int H)>(
+            new System.Threading.Channels.BoundedChannelOptions(2)
+            {
+                FullMode = System.Threading.Channels.BoundedChannelFullMode.DropOldest,
+                SingleReader = true,
+                SingleWriter = false
+            });
+
+        void OnSurfaceFrame(uint sid, int w, int h)
+        {
+            frameChannel.Writer.TryWrite((sid, w, h));
+        }
+
+        using CancellationTokenSource channelCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        CancellationToken chCt = channelCts.Token;
+
+        macFlash.SurfaceFrameReady += OnSurfaceFrame;
+        try
+        {
+            await writer.WriteLineAsync("{\"ok\":true,\"channel\":\"surface\"}").ConfigureAwait(false);
+
+            Task writeTask = Task.Run(async () =>
+            {
+                try
+                {
+                    await foreach (var (sid, w, h) in frameChannel.Reader.ReadAllAsync(chCt).ConfigureAwait(false))
+                    {
+                        await writer.WriteLineAsync($"{{\"sid\":{sid},\"w\":{w},\"h\":{h}}}").ConfigureAwait(false);
+                    }
+                }
+                catch { }
+            }, chCt);
+
+            while (!chCt.IsCancellationRequested)
+            {
+                string? inputLine;
+                try
+                {
+                    inputLine = await reader.ReadLineAsync(chCt).ConfigureAwait(false);
+                }
+                catch
+                {
+                    break;
+                }
+                if (inputLine is null)
+                    break;
+                if (!string.IsNullOrWhiteSpace(inputLine))
+                    macFlash.SendRuffleRawInput(inputLine);
+            }
+
+            channelCts.Cancel();
+            frameChannel.Writer.TryComplete();
+            try { await writeTask.ConfigureAwait(false); } catch { }
+        }
+        finally
+        {
+            macFlash.SurfaceFrameReady -= OnSurfaceFrame;
+            frameChannel.Writer.TryComplete();
         }
     }
 
@@ -1173,14 +1494,17 @@ public sealed class MacTabBackendHost : IDisposable
         }
         catch { }
 
+        DeleteTabIdentityFile();
         try { _flash.Dispose(); } catch { }
         Environment.Exit(0);
     }
 
     public void Dispose()
     {
+        DeleteTabIdentityFile();
         _flash.FlashCall -= OnFlashCall;
         try { _skadiAssist?.Dispose(); } catch { }
+        try { _launcherAutopilot?.Dispose(); } catch { }
         try { _cts?.Cancel(); } catch { }
         try { _listener?.Stop(); } catch { }
         try { _flash.Dispose(); } catch { }

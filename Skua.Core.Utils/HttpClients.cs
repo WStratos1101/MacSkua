@@ -29,13 +29,13 @@ public class WebClient : HttpClient
         Timeout = TimeSpan.FromSeconds(60);
     }
 
-    private static HttpClientHandler CreateHttpClientHandler()
+    private static HttpMessageHandler CreateHttpClientHandler()
     {
-        return new HttpClientHandler()
+        return new HostAllowlistHandler(new HttpClientHandler()
         {
             MaxConnectionsPerServer = 10,
             UseCookies = false
-        };
+        });
     }
 }
 
@@ -130,11 +130,11 @@ public static class HttpClients
 
     private static HttpClient CreateHttpClient(string userAgent, TimeSpan timeout, bool githubraw = false)
     {
-        HttpClientHandler handler = new()
+        HttpMessageHandler handler = new HostAllowlistHandler(new HttpClientHandler
         {
             MaxConnectionsPerServer = 10,
             UseCookies = false
-        };
+        });
         HttpClient client = new(handler);
         if (githubraw)
         {

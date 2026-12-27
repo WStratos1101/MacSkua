@@ -9,6 +9,7 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.DependencyInjection;
+using Skua.App.Avalonia.Bridges.Skadi;
 using Skua.App.Avalonia.Flash;
 using Skua.App.Avalonia.AppStartup;
 using Skua.App.Avalonia.Services;
@@ -65,9 +66,9 @@ public partial class App : Application
                 vm.IsActive = true;
                 var win = new Window
                 {
-                    Title = "About MacSkua v2.1.0",
-                    Width = 560,
-                    Height = 560,
+                    Title = $"About MacSkua × SKADI v{Services.MacAppUpdaterService.CurrentVersionString}",
+                    Width = 600,
+                    Height = 620,
                     Topmost = true,
                     WindowStartupLocation = WindowStartupLocation.CenterScreen,
                     Content = new Skua.Shared.Avalonia.Views.AboutView { DataContext = vm }
@@ -143,7 +144,12 @@ public partial class App : Application
         services.AddSingleton<IHotKeyService, HotKeyService>();
         services.AddSingleton<ISoundService, SoundService>();
         if (isRawTcpMode)
-            services.AddSingleton<IFlashUtil, RawTcpFlashUtil>();
+        {
+            ISkadiModule? skadi = SkadiModuleLoader.TryLoad(out string? skadiError);
+            if (skadi is null)
+                throw new InvalidOperationException(skadiError ?? "SKADI Assistant module (Modules/SKADI/MacSkua.Skadi.dll) is required for --raw-tcp mode.");
+            services.AddSingleton<IFlashUtil>(_ => skadi.CreateRawTcpFlashUtil());
+        }
         else
             services.AddSingleton<IFlashUtil, FlashUtil>();
         services.AddSingleton<IScreenshotService, ScreenshotService>();
@@ -153,25 +159,31 @@ public partial class App : Application
         Ioc.Default.ConfigureServices(services.BuildServiceProvider());
         GrandpaModeState.Set(Ioc.Default.GetRequiredService<Skua.Core.Interfaces.ISettingsService>().Get<bool>("GrandpaMode"));
 
+        bool isEarlyMacTab = System.Linq.Enumerable.Any(earlyArgs, a => string.Equals(a, "--mac-tab", StringComparison.OrdinalIgnoreCase));
+        bool isMacHostShellOnly = !OperatingSystem.IsWindows() && !isEarlyMacTab && !isRawTcpMode;
+
         Task.Run(() =>
         {
             try
             {
-                Ioc.Default.GetRequiredService<IDiagnosticsService>().Start();
+                if (!isRawTcpMode && !isMacHostShellOnly)
+                    Ioc.Default.GetRequiredService<IDiagnosticsService>().Start();
                 ISettingsService settings = Ioc.Default.GetRequiredService<ISettingsService>();
                 settings.SetApplicationVersion();
-                if (!isRawTcpMode)
+                if (!isRawTcpMode && !isMacHostShellOnly)
                     FlashTrustManager.EnsureTrustFile();
             }
             catch { }
         });
 
-        ColorSpectrumFix.Initialize();
-
         IThemeService themeService = Ioc.Default.GetRequiredService<IThemeService>();
-        themeService.ThemeChanged += OnThemeChanged;
-        themeService.SchemeChanged += OnSchemeChanged;
-        ApplyThemeFromService(themeService);
+        if (!isRawTcpMode)
+        {
+            ColorSpectrumFix.Initialize();
+            themeService.ThemeChanged += OnThemeChanged;
+            themeService.SchemeChanged += OnSchemeChanged;
+            ApplyThemeFromService(themeService);
+        }
 
         string[] args = Skua.Core.Utils.StartupSecrets.CommandLine;
         bool hasEmbedFlag = false;
@@ -251,8 +263,6 @@ public partial class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
-            if (!isRawTcpMode)
-                Task.Run(() => Skua.App.Avalonia.Flash.FlashUtil.PreloadSwf());
             
             if (!OperatingSystem.IsWindows())
             {
@@ -408,7 +418,7 @@ public partial class App : Application
         }
 
         bool isMacHostOnly = !OperatingSystem.IsWindows() && !isMacTabBackend;
-        Task.Run(() => TryInitializeStartupServices(isMacHostOnly));
+        Task.Run(() => TryInitializeStartupServices(isMacHostOnly, isRawTcpMode));
         base.OnFrameworkInitializationCompleted();
     }
 
@@ -456,44 +466,47 @@ public partial class App : Application
         }
     }
 
-    private static async Task TryInitializeStartupServices(bool isMacHostOnly = false)
+    private static async Task TryInitializeStartupServices(bool isMacHostOnly = false, bool isRawTcpMode = false)
     {
         if (!isMacHostOnly)
         {
-            try
+            if (!isRawTcpMode)
             {
-                MainMenu.RegisterManagedWindows(Ioc.Default.GetRequiredService<IWindowService>());
-            }
-            catch (Exception ex)
-            {
-                Console.Error.WriteLine($"Startup window service init failed: {ex.GetType().Name}: {ex.Message}");
-            }
+                try
+                {
+                    MainMenu.RegisterManagedWindows(Ioc.Default.GetRequiredService<IWindowService>());
+                }
+                catch (Exception ex)
+                {
+                    Console.Error.WriteLine($"Startup window service init failed: {ex.GetType().Name}: {ex.Message}");
+                }
 
-            try
-            {
-                Ioc.Default.GetRequiredService<IPluginManager>().Initialize();
-            }
-            catch (Exception ex)
-            {
-                Console.Error.WriteLine($"Startup plugin init failed: {ex.GetType().Name}: {ex.Message}");
-            }
+                try
+                {
+                    Ioc.Default.GetRequiredService<IPluginManager>().Initialize();
+                }
+                catch (Exception ex)
+                {
+                    Console.Error.WriteLine($"Startup plugin init failed: {ex.GetType().Name}: {ex.Message}");
+                }
 
-            try
-            {
-                Ioc.Default.GetRequiredService<IHotKeyService>().Reload();
-            }
-            catch (Exception ex)
-            {
-                Console.Error.WriteLine($"Startup hotkey init failed: {ex.GetType().Name}: {ex.Message}");
-            }
+                try
+                {
+                    Ioc.Default.GetRequiredService<IHotKeyService>().Reload();
+                }
+                catch (Exception ex)
+                {
+                    Console.Error.WriteLine($"Startup hotkey init failed: {ex.GetType().Name}: {ex.Message}");
+                }
 
-            try
-            {
-                Ioc.Default.GetService<IRemoteControlService>()?.Start();
-            }
-            catch (Exception ex)
-            {
-                Console.Error.WriteLine($"Startup remote control init failed: {ex.GetType().Name}: {ex.Message}");
+                try
+                {
+                    Ioc.Default.GetService<IRemoteControlService>()?.Start();
+                }
+                catch (Exception ex)
+                {
+                    Console.Error.WriteLine($"Startup remote control init failed: {ex.GetType().Name}: {ex.Message}");
+                }
             }
         }
 

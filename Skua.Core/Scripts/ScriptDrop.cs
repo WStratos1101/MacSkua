@@ -72,6 +72,8 @@ public partial class ScriptDrop : ObservableRecipient, IScriptDrop, IAsyncDispos
     public IEnumerable<int> ToPickupIDs => _toPickupIDs.Items;
     // Refused drop IDs, with the free slots at the time of the refusal.
     private readonly ConcurrentDictionary<int, (int Bag, int Misc)> _refusedIDs = new();
+    // AC drop IDs accepted while AutoBankACDrops is enabled, banked once out of combat.
+    private readonly ConcurrentDictionary<int, byte> _pendingAutoBankACIds = new();
     // Set only on the automatic loop, so its pickups stop waiting as soon as it is cancelled.
     private readonly AsyncLocal<CancellationToken?> _loopToken = new();
     private readonly SynchronizedList<ItemBase> _currentDropInfos = new();
@@ -149,7 +151,13 @@ public partial class ScriptDrop : ObservableRecipient, IScriptDrop, IAsyncDispos
 
     public void PickupACItems()
     {
-        PickupEach(CurrentDropInfos.Where(d => d.Coins));
+        ItemBase[] acDrops = CurrentDropInfos.Where(d => d.Coins).ToArray();
+        if (Options.AutoBankACDrops)
+        {
+            foreach (ItemBase d in acDrops)
+                _pendingAutoBankACIds[d.ID] = 1;
+        }
+        PickupEach(acDrops);
     }
 
     public void PickupAll(bool skipWait = false)
@@ -163,14 +171,14 @@ public partial class ScriptDrop : ObservableRecipient, IScriptDrop, IAsyncDispos
 
     public void RejectExcept(params string[] names)
     {
-        if (Options.AcceptACDrops)
+        if (Options.AcceptACDrops || Options.AutoBankACDrops)
             PickupACItems();
         RejectExceptCore(names);
     }
 
     public void RejectExcept(params int[] ids)
     {
-        if (Options.AcceptACDrops)
+        if (Options.AcceptACDrops || Options.AutoBankACDrops)
             PickupACItems();
         IEnumerable<string> items = CurrentDropInfos.Where(d => ids.Contains(d.ID)).Select(d => d.Name);
         RejectExceptCore(items);
@@ -178,7 +186,7 @@ public partial class ScriptDrop : ObservableRecipient, IScriptDrop, IAsyncDispos
 
     public void RejectAll(bool skipWait = false)
     {
-        if (Options.AcceptACDrops)
+        if (Options.AcceptACDrops || Options.AutoBankACDrops)
             PickupACItems();
         RejectExceptCore(Array.Empty<string>());
     }
@@ -186,7 +194,7 @@ public partial class ScriptDrop : ObservableRecipient, IScriptDrop, IAsyncDispos
     private void RejectExceptCore(IEnumerable<string> names)
     {
         HashSet<string> keep = new(names, StringComparer.OrdinalIgnoreCase);
-        if (Options.AcceptACDrops)
+        if (Options.AcceptACDrops || Options.AutoBankACDrops)
             keep.UnionWith(CurrentDropInfos.Where(d => d.Coins).Select(d => d.Name));
         if (!Flash.Call<bool>("rejectExcept", keep.Join(',').ToLowerInvariant()))
             return;
@@ -208,12 +216,25 @@ public partial class ScriptDrop : ObservableRecipient, IScriptDrop, IAsyncDispos
         OnPropertyChanged(nameof(Enabled));
     }
 
+    private static void SafeCancel(CancellationTokenSource? cts)
+    {
+        if (cts is null)
+            return;
+        try
+        {
+            cts.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+    }
+
     public void Stop()
     {
         if (_taskDrops is not { } task)
             return;
 
-        _ctsDrops?.Cancel();
+        SafeCancel(_ctsDrops);
         Wait.ForTrue(() => task.IsCompleted, null, 2);
         OnPropertyChanged(nameof(Enabled));
         // Still finishing: keep the reference so Start can't run a second loop beside it.
@@ -230,7 +251,7 @@ public partial class ScriptDrop : ObservableRecipient, IScriptDrop, IAsyncDispos
         if (_taskDrops is not { } task)
             return;
 
-        _ctsDrops?.Cancel();
+        SafeCancel(_ctsDrops);
         await task;
         _ctsDrops?.Dispose();
         _ctsDrops = null;
@@ -297,8 +318,11 @@ public partial class ScriptDrop : ObservableRecipient, IScriptDrop, IAsyncDispos
                     continue;
                 }
 
-                if (Options.AcceptACDrops)
+                if (Options.AcceptACDrops || Options.AutoBankACDrops)
                     PickupACItems();
+
+                if (Options.AutoBankACDrops && !_pendingAutoBankACIds.IsEmpty && Player.State != 2)
+                    BankPendingACDropsOutOfCombat();
 
                 if (Options.RejectAllDrops)
                 {
@@ -314,7 +338,7 @@ public partial class ScriptDrop : ObservableRecipient, IScriptDrop, IAsyncDispos
                 if (pickupNames.Length > 0)
                     Pickup(pickupNames);
 
-                if (RejectElse)
+                if (RejectElse && !Options.IgnoreScriptRejectElse)
                     RejectExcept(BuildRejectElseWhitelist(pickupNames, pickupIDs));
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -324,6 +348,9 @@ public partial class ScriptDrop : ObservableRecipient, IScriptDrop, IAsyncDispos
             catch (Exception ex)
             {
                 System.Diagnostics.Trace.WriteLine($"Error in drop handler: {ex.Message}");
+                // Back off 1 s on transient errors to prevent tight error-log storms.
+                try { await Task.Delay(1000, token).ConfigureAwait(false); }
+                catch (OperationCanceledException) { break; }
             }
         }
     }
@@ -344,6 +371,27 @@ public partial class ScriptDrop : ObservableRecipient, IScriptDrop, IAsyncDispos
         return whitelist.ToArray();
     }
 
+    private void BankPendingACDropsOutOfCombat()
+    {
+        foreach (int id in _pendingAutoBankACIds.Keys.ToArray())
+        {
+            if (Player.State == 2)
+                break;
+            if (!Inventory.TryGetItem(id, out InventoryItem? invItem) || invItem is null)
+            {
+                _pendingAutoBankACIds.TryRemove(id, out _);
+                continue;
+            }
+            if (invItem.Equipped || Inventory.IsFavorited(invItem.ID) || !Inventory.CanBank(invItem))
+            {
+                _pendingAutoBankACIds.TryRemove(id, out _);
+                continue;
+            }
+            if (Inventory.ToBank(invItem))
+                _pendingAutoBankACIds.TryRemove(id, out _);
+        }
+    }
+
     private void OptionsChanged(ScriptDrop recipient, PropertyChangedMessage<bool> message)
     {
         if (message.Sender.GetType() != typeof(ScriptOption))
@@ -352,6 +400,7 @@ public partial class ScriptDrop : ObservableRecipient, IScriptDrop, IAsyncDispos
         switch (message.PropertyName)
         {
             case nameof(IScriptOption.AcceptACDrops):
+            case nameof(IScriptOption.AutoBankACDrops):
             case nameof(IScriptOption.AcceptAllDrops):
             case nameof(IScriptOption.RejectAllDrops):
                 recipient.Start();
@@ -376,6 +425,7 @@ public partial class ScriptDrop : ObservableRecipient, IScriptDrop, IAsyncDispos
     private void ClearDrops(ScriptDrop recipient, LogoutMessage message)
     {
         recipient._refusedIDs.Clear();
+        recipient._pendingAutoBankACIds.Clear();
         recipient._currentDropInfos.Clear();
         recipient.OnPropertyChanged(nameof(recipient.CurrentDropInfos));
         recipient.OnPropertyChanged(nameof(recipient.CurrentDrops));

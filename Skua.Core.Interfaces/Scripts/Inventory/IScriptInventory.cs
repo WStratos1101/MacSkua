@@ -27,6 +27,11 @@ public interface IScriptInventory : ICanEquip
     /// <summary>Classes cannot be deposited on games with category inventories.</summary>
     bool CanBank(InventoryItem item);
 
+    /// <summary>
+    /// When true (default), favorited items in AQW are protected from being moved to the bank by bots.
+    /// </summary>
+    bool ProtectFavorites { get; set; }
+
     /// <summary>Checks the current character's local favorite mark.</summary>
     bool IsFavorited(int itemId);
 

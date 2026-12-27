@@ -10,19 +10,34 @@ CONTENTS_DIR="${APP_DIR}/Contents"
 MACOS_DIR="${CONTENTS_DIR}/MacOS"
 RESOURCES_DIR="${CONTENTS_DIR}/Resources"
 PLAYER_SRC="${ROOT_DIR}/MacSkuaPlayer/MacSkuaPlayer"
+SKADI_SRC="${MACSKUA_SKADI_SRC:-}"
+if [[ -z "${SKADI_SRC}" ]]; then
+    if [[ -f "${ROOT_DIR}/.local/SKADI/MacSkua.Skadi.csproj" ]]; then
+        SKADI_SRC="${ROOT_DIR}/.local/SKADI"
+    elif [[ -f "${ROOT_DIR}/../.local/SKADI/MacSkua.Skadi.csproj" ]]; then
+        SKADI_SRC="${ROOT_DIR}/../.local/SKADI"
+    elif [[ -f "${ROOT_DIR}/../MacSkua/.local/SKADI/MacSkua.Skadi.csproj" ]]; then
+        SKADI_SRC="${ROOT_DIR}/../MacSkua/.local/SKADI"
+    fi
+fi
 ICON_SRC="${ROOT_DIR}/Skua.App.Avalonia/Assets/AppIcon.icns"
+ENTITLEMENTS_FILE="${ROOT_DIR}/Build/macskua-dotnet.entitlements"
+AUDIT_SCRIPT="${ROOT_DIR}/scripts/audit-release.sh"
+SIGN_IDENTITY="${MACSKUA_SIGN_IDENTITY:--}"
 VERSION="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "${ROOT_DIR}/Directory.Build.props" | head -n 1)"
 VERSION="${VERSION:-2.3.0}"
 
 BUILD_ZIP=0
 BUILD_DMG=0
+SKIP_AUDIT=0
 for arg in "$@"; do
     case "${arg}" in
         --zip) BUILD_ZIP=1 ;;
         --dmg) BUILD_DMG=1 ;;
         --all) BUILD_ZIP=1; BUILD_DMG=1 ;;
+        --skip-audit) SKIP_AUDIT=1 ;;
         -h|--help)
-            echo "Usage: ./build-macos.sh [--zip] [--dmg] [--all]"
+            echo "Usage: ./build-macos.sh [--zip] [--dmg] [--all] [--skip-audit]"
             exit 0
             ;;
         *)
@@ -55,7 +70,13 @@ echo "==> Publishing Skua.Manager.Avalonia (osx-arm64, self-contained)..."
     -p:PublishSingleFile=false \
     -o "${OUT_DIR}/_publish_mgr"
 
+echo "==> Building Skua.Plugin.Cosmetics (Release)..."
+"${DOTNET_BIN}" build "${ROOT_DIR}/Skua.Plugin.Cosmetics/Skua.Plugin.Cosmetics.csproj" \
+    -c Release -m:1
+
 echo "==> Assembling MacSkua.app..."
+# Fresh APFS inode
+rm -rf "${APP_DIR}"
 mkdir -p "${MACOS_DIR}" "${RESOURCES_DIR}"
 
 cat > "${CONTENTS_DIR}/Info.plist" <<EOF
@@ -118,10 +139,55 @@ cp -f "${PLAYER_SRC}" "${MACOS_DIR}/MacSkuaPlayer/MacSkuaPlayer"
 touch "${MACOS_DIR}/MacSkuaPlayer/no-sharp-snapshots"
 chmod +x "${MACOS_DIR}/MacSkuaPlayer/MacSkuaPlayer" "${MACOS_DIR}/MacSkua" "${MACOS_DIR}/MacSkua.Manager"
 
+if [[ -n "${SKADI_SRC}" && -f "${SKADI_SRC}/MacSkua.Skadi.csproj" ]]; then
+    echo "==> Building partner module SKADI Assistant (MacSkua.Skadi.dll)..."
+    SKADI_BUILD_ARGS=(-c Release -m:1 "-p:MacSkuaHostRoot=${ROOT_DIR}")
+    if [[ -f "${SKADI_SRC}/obj/project.assets.json" ]] && grep -q "${ROOT_DIR}" "${SKADI_SRC}/obj/project.assets.json" 2>/dev/null; then
+        SKADI_BUILD_ARGS+=(--no-restore)
+    fi
+    "${DOTNET_BIN}" build "${SKADI_SRC}/MacSkua.Skadi.csproj" "${SKADI_BUILD_ARGS[@]}"
+    mkdir -p "${MACOS_DIR}/Modules/SKADI"
+    cp -f "${SKADI_SRC}/bin/Release/net10.0/MacSkua.Skadi.dll" "${MACOS_DIR}/Modules/SKADI/MacSkua.Skadi.dll"
+    [[ -f "${SKADI_SRC}/LICENSE-SKADI" ]] && cp -f "${SKADI_SRC}/LICENSE-SKADI" "${MACOS_DIR}/Modules/SKADI/LICENSE-SKADI"
+    [[ -f "${SKADI_SRC}/COPYRIGHT-SKADI.md" ]] && cp -f "${SKADI_SRC}/COPYRIGHT-SKADI.md" "${MACOS_DIR}/Modules/SKADI/COPYRIGHT-SKADI.md"
+fi
+
+COSMETICS_DLL="${ROOT_DIR}/Skua.Plugin.Cosmetics/bin/Release/net10.0/Skua.Plugin.Cosmetics.dll"
+if [[ -f "${COSMETICS_DLL}" ]]; then
+    mkdir -p "${MACOS_DIR}/plugins"
+    cp -f "${COSMETICS_DLL}" "${MACOS_DIR}/plugins/Skua.Plugin.Cosmetics.dll"
+else
+    echo "WARNING: Skua.Plugin.Cosmetics.dll not found at ${COSMETICS_DLL}" >&2
+fi
+
 rm -rf "${OUT_DIR}/_publish_app" "${OUT_DIR}/_publish_mgr"
 
 xattr -cr "${APP_DIR}" 2>/dev/null || true
-codesign --force --deep --sign - "${APP_DIR}"
+find "${MACOS_DIR}" -maxdepth 3 -type f -name "*.dll" -exec chmod 644 {} +
+
+echo "==> Signing MacSkua.app with Hardened Runtime (identity: ${SIGN_IDENTITY})..."
+find "${MACOS_DIR}" -type f \
+    ! -name "MacSkua" \
+    ! -name "MacSkua.Manager" \
+    ! -name "MacSkuaPlayer" \
+    ! -name "createdump" \
+    ! -name "*.dylib" \
+    -exec codesign --force --sign "${SIGN_IDENTITY}" {} \; 2>/dev/null || true
+
+find "${MACOS_DIR}" -maxdepth 3 -type f -name "*.dylib" \
+    -exec codesign --force --sign "${SIGN_IDENTITY}" --options runtime {} \; 2>/dev/null || true
+
+if [[ -f "${MACOS_DIR}/createdump" ]]; then
+    codesign --force --sign "${SIGN_IDENTITY}" --options runtime "${MACOS_DIR}/createdump" 2>/dev/null || true
+fi
+codesign --force --sign "${SIGN_IDENTITY}" --options runtime "${MACOS_DIR}/MacSkuaPlayer/MacSkuaPlayer"
+codesign --force --sign "${SIGN_IDENTITY}" --options runtime --entitlements "${ENTITLEMENTS_FILE}" "${MACOS_DIR}/MacSkua.Manager"
+codesign --force --sign "${SIGN_IDENTITY}" --options runtime --entitlements "${ENTITLEMENTS_FILE}" "${MACOS_DIR}/MacSkua"
+codesign --force --sign "${SIGN_IDENTITY}" --options runtime --entitlements "${ENTITLEMENTS_FILE}" "${APP_DIR}"
+
+if [[ "${SKIP_AUDIT}" -eq 0 && -x "${AUDIT_SCRIPT}" ]]; then
+    "${AUDIT_SCRIPT}" "${APP_DIR}"
+fi
 
 echo "==> App bundle ready: ${APP_DIR} ($(du -sh "${APP_DIR}" | awk '{print $1}'))"
 

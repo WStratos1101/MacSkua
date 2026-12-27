@@ -138,7 +138,11 @@ public class FileDialogService : IFileDialogService
         {
             AllowMultiple = false,
             SuggestedStartLocation = await ResolveFolderAsync(provider, initialDirectory),
-            FileTypeFilter = ParseFilters(filters)
+            // macOS Sequoia NSOpenPanel grays out unregistered extensions like .gbot whenever
+            // allowedContentTypes is set; leave FileTypeFilter null so .cs and .gbot are both selectable.
+            FileTypeFilter = OperatingSystem.IsMacOS() && filters.Contains(".gbot", StringComparison.OrdinalIgnoreCase)
+                ? null
+                : ParseFilters(filters)
         };
 
         IReadOnlyList<IStorageFile> files = await provider.OpenFilePickerAsync(options);
@@ -288,7 +292,16 @@ public class FileDialogService : IFileDialogService
             string[] patterns = parts[i + 1]
                 .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             if (patterns.Length > 0)
-                results.Add(new FilePickerFileType(label) { Patterns = patterns });
+            {
+                FilePickerFileType ft = new(label) { Patterns = patterns };
+                // macOS NSOpenPanel grays out custom extensions without a registered system UTType
+                // (such as .gbot). Including public.item ensures custom extensions remain selectable.
+                if (OperatingSystem.IsMacOS() && patterns.Any(p => p.EndsWith(".gbot", StringComparison.OrdinalIgnoreCase)))
+                {
+                    ft.AppleUniformTypeIdentifiers = new[] { "public.item" };
+                }
+                results.Add(ft);
+            }
         }
 
         if (results.Count == 0)

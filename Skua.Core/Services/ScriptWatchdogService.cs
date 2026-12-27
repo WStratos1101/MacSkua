@@ -42,6 +42,17 @@ public class ScriptWatchdogService : IScriptWatchdogService, IDisposable
     private bool _isRunning;
     private bool _disposed;
 
+    // Self-healing state: repeated "Quest Complete Failed / Missing Quest Progress" & silent disconnects
+    private long _questFailWindowStart;
+    private int _questFailCount;
+    private long _disconnectedSinceTimestamp;
+    private long _lastAutoRelogRecoveryTick;
+    private int _relogRecoveryInFlight;
+    private const int QuestFailThreshold = 3;
+    private const int QuestFailWindowSeconds = 60;
+    private const int SilentDisconnectGraceSeconds = 30;
+    private const long AutoRelogCooldownMs = 180_000;
+
     public bool IsRunning
     {
         get { lock (_stateLock) return _isRunning; }
@@ -158,12 +169,19 @@ public class ScriptWatchdogService : IScriptWatchdogService, IDisposable
     // client in a group fight is still caught. Runs on the Flash callback thread, so it must never throw.
     private void OnExtensionPacket(ExtensionPacketMessage message)
     {
-        string? me = _myActorTag;
-        if (me is null)
-            return;
-
         try
         {
+            // Detect repeated "Quest Complete Failed: Missing Quest Progress" spam (string or json)
+            if (IsQuestProgressFailurePacket(message.Packet))
+            {
+                RecordQuestProgressFailure();
+                return;
+            }
+
+            string? me = _myActorTag;
+            if (me is null)
+                return;
+
             if (message.Packet is not JObject packet
                 || packet["params"] is not JObject parameters
                 || (string?)parameters["type"] != "json"
@@ -182,6 +200,113 @@ public class ScriptWatchdogService : IScriptWatchdogService, IDisposable
         catch (Exception ex)
         {
             Trace.WriteLine($"[Watchdog] Could not read combat packet: {ex.Message}");
+        }
+    }
+
+    private static bool IsQuestProgressFailurePacket(dynamic? packetObj)
+    {
+        if (packetObj is null)
+            return false;
+
+        if (packetObj is string raw)
+        {
+            return raw.Contains("Missing Quest Progress", StringComparison.OrdinalIgnoreCase)
+                || raw.Contains("Quest Complete Failed", StringComparison.OrdinalIgnoreCase);
+        }
+
+        if (packetObj is JObject jo)
+        {
+            JToken? dataObj = jo["params"]?["dataObj"];
+            if (dataObj is JArray arr)
+            {
+                foreach (JToken tok in arr)
+                {
+                    string s = tok.ToString();
+                    if (s.Contains("Missing Quest Progress", StringComparison.OrdinalIgnoreCase)
+                        || s.Contains("Quest Complete Failed", StringComparison.OrdinalIgnoreCase))
+                        return true;
+                }
+            }
+            else if (dataObj is JObject dobj)
+            {
+                string? msg = (string?)dobj["strMessage"] ?? (string?)dobj["msg"];
+                if (!string.IsNullOrEmpty(msg) &&
+                    (msg.Contains("Missing Quest Progress", StringComparison.OrdinalIgnoreCase)
+                     || msg.Contains("Quest Complete Failed", StringComparison.OrdinalIgnoreCase)))
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    private void RecordQuestProgressFailure()
+    {
+        if (!Options.EnableScriptWatchdog || !Manager.ScriptRunning || Manager.ScriptPaused)
+            return;
+
+        long now = Stopwatch.GetTimestamp();
+        long winStart = Volatile.Read(ref _questFailWindowStart);
+        double winElapsed = winStart > 0 ? (now - winStart) / (double)Stopwatch.Frequency : double.MaxValue;
+        if (winElapsed > QuestFailWindowSeconds)
+        {
+            Volatile.Write(ref _questFailWindowStart, now);
+            Volatile.Write(ref _questFailCount, 1);
+            return;
+        }
+
+        int count = Interlocked.Increment(ref _questFailCount);
+        if (count >= QuestFailThreshold)
+        {
+            Volatile.Write(ref _questFailCount, 0);
+            Volatile.Write(ref _questFailWindowStart, 0);
+            _ = TriggerRelogAndRestartAsync("Repeated 'Quest Complete Failed: Missing Quest Progress'");
+        }
+    }
+
+    private async Task TriggerRelogAndRestartAsync(string reason)
+    {
+        if (!Options.AutoRelogin && !Options.WatchdogAutoRestart)
+            return;
+        if (Servers.IsReloginInProgress || Manager.ShouldExit)
+            return;
+
+        long nowMs = Environment.TickCount64;
+        long lastMs = Volatile.Read(ref _lastAutoRelogRecoveryTick);
+        if (lastMs > 0 && nowMs - lastMs < AutoRelogCooldownMs)
+            return;
+
+        if (Interlocked.Exchange(ref _relogRecoveryInFlight, 1) != 0)
+            return;
+
+        try
+        {
+            Volatile.Write(ref _lastAutoRelogRecoveryTick, nowMs);
+            _logger.ScriptLog($"[Watchdog] Self-healing triggered ({reason}). Relogging and resuming script...");
+            _diagnostics.RecordEvent("Watchdog", "SelfHeal_Relog");
+
+            if (Options.AutoRelogin)
+            {
+                using CancellationTokenSource cts = new(TimeSpan.FromSeconds(Math.Max(45, Options.LoginTimeout + 20)));
+                string? server = !string.IsNullOrWhiteSpace(Options.ReloginServer) ? Options.ReloginServer : Servers.LastName;
+                if (!string.IsNullOrWhiteSpace(server))
+                    await Servers.EnsureRelogin(server, cts.Token).ConfigureAwait(false);
+                else
+                    await Servers.EnsureRelogin(cts.Token).ConfigureAwait(false);
+            }
+
+            if (Options.WatchdogAutoRestart && Manager.ScriptRunning && !Manager.ShouldExit)
+            {
+                Volatile.Write(ref _lastProgressTimestamp, Stopwatch.GetTimestamp());
+                await Manager.RestartScriptAsync().ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.ScriptLog($"[Watchdog] Self-healing relog failed: {ex.Message}");
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _relogRecoveryInFlight, 0);
         }
     }
 
@@ -285,12 +410,36 @@ public class ScriptWatchdogService : IScriptWatchdogService, IDisposable
             return;
 
         // Grace conditions: do not trigger stall recovery during pauses or active relogins
-        if (Manager.ScriptPaused || Servers.IsReloginInProgress || !Player.LoggedIn || Manager.ShouldExit)
+        if (Manager.ScriptPaused || Servers.IsReloginInProgress || Manager.ShouldExit)
         {
-            // Keep bumping progress timestamp during legitimate pauses so unpausing doesn't stall immediately
+            Volatile.Write(ref _disconnectedSinceTimestamp, 0);
             Volatile.Write(ref _lastProgressTimestamp, Stopwatch.GetTimestamp());
             return;
         }
+
+        // Silent disconnect / stuck login screen self-healing
+        if (!Player.LoggedIn)
+        {
+            long now = Stopwatch.GetTimestamp();
+            long discSince = Volatile.Read(ref _disconnectedSinceTimestamp);
+            if (discSince == 0)
+            {
+                Volatile.Write(ref _disconnectedSinceTimestamp, now);
+            }
+            else if (Options.AutoRelogin)
+            {
+                double discSec = (now - discSince) / (double)Stopwatch.Frequency;
+                if (discSec >= SilentDisconnectGraceSeconds)
+                {
+                    Volatile.Write(ref _disconnectedSinceTimestamp, 0);
+                    _ = TriggerRelogAndRestartAsync($"Silent disconnect / login stall ({discSec:F0}s)");
+                }
+            }
+            Volatile.Write(ref _lastProgressTimestamp, now);
+            return;
+        }
+
+        Volatile.Write(ref _disconnectedSinceTimestamp, 0);
 
         RefreshActorTag();
 

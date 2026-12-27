@@ -41,7 +41,10 @@ public static class StartupSecrets
             if (variable is null)
                 remaining.Add(e.Current);
             else if (e.MoveNext())
+            {
+                CredentialRedactor.RegisterSecret(e.Current);
                 environment[variable] = e.Current;
+            }
         }
         return remaining.ToArray();
     }
@@ -56,6 +59,7 @@ public static class StartupSecrets
                 continue;
 
             Environment.SetEnvironmentVariable(variable, null);
+            CredentialRedactor.RegisterSecret(value);
             withSecrets.Add(flags[0]);
             withSecrets.Add(value);
         }

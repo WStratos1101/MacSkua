@@ -176,7 +176,7 @@
                     BorderBrush="{DynamicResource SkuaBorderBrush}"
                     BorderThickness="0,0,0,1"
                     Padding="14,8">
-                <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto">
+                <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto">
                     <!-- Copy Target Look -->
                     <Button Grid.Column="0"
                             x:Name="BtnCopyTarget"
@@ -220,8 +220,18 @@
                         </StackPanel>
                     </Button>
 
+                    <!-- Override Inventory Preview Toggle -->
+                    <CheckBox Grid.Column="3"
+                              x:Name="ChkOverridePreview"
+                              Content="Override Preview"
+                              Margin="12,0,0,0"
+                              FontSize="11"
+                              VerticalAlignment="Center"
+                              ToolTip.Tip="Show cosmetic name, description, and preview in the in-game Inventory window (client-side only; turn off while running bot scripts that check real item names)"
+                              IsCheckedChanged="ChkOverridePreview_Changed" />
+
                     <!-- Status Notification Text -->
-                    <TextBlock Grid.Column="3"
+                    <TextBlock Grid.Column="4"
                                x:Name="QuickActionBarStatus"
                                Text=""
                                VerticalAlignment="Center"
@@ -231,7 +241,7 @@
                                TextTrimming="CharacterEllipsis" />
 
                     <!-- Gender Morpher Quick Buttons -->
-                    <Border Grid.Column="4"
+                    <Border Grid.Column="5"
                             Background="{DynamicResource SkuaSurfaceBrush}"
                             BorderBrush="{DynamicResource SkuaBorderBrush}"
                             BorderThickness="1"

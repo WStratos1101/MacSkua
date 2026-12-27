@@ -27,7 +27,7 @@ public class ItemLookupTests
     private static Lazy<TService> None<TService>() => new(() => throw new InvalidOperationException($"{typeof(TService).Name} is not part of a lookup."));
 
     private static ScriptInventory Inventory(FakeGame game) =>
-        new(new Lazy<IFlashUtil>(game), None<IScriptSend>(), None<IScriptOption>(), None<IScriptWait>(), None<IScriptMap>(), None<IScriptManager>(), None<IScriptPlayer>());
+        new(new Lazy<IFlashUtil>(game), None<IScriptSend>(), None<IScriptOption>(), None<IScriptWait>(), None<IScriptMap>(), None<IScriptManager>(), None<IScriptPlayer>(), null!);
 
     private static ScriptBank Bank(FakeGame game, bool loaded = true) =>
         new(new Lazy<IFlashUtil>(game), None<IScriptSend>(), None<IScriptMap>(), None<IScriptWait>(), None<IScriptInventory>(), None<IScriptOption>(), None<IScriptManager>(), None<IScriptPlayer>()) { Loaded = loaded };

@@ -7,6 +7,7 @@ using Skua.Core.Scripts;
 using Skua.Core.Services;
 using Skua.Core.Utils;
 using System.IO.Compression;
+using System.IO.MemoryMappedFiles;
 using System.Reflection;
 using System.Reflection.PortableExecutable;
 
@@ -53,7 +54,65 @@ public static class Services
     }
 
     private static List<PortableExecutableReference>? _cachedBaseReferences;
+    private static readonly List<IDisposable> _mappedRefHolders = new();
     private static readonly object _referenceCacheLock = new();
+
+    /// <summary>
+    /// Creates a Roslyn metadata reference backed by a read-only OS memory-mapped file so
+    /// multiple MacSkua / SKADI processes share the same metadata pages instead of copying
+    /// ~100 MB of framework assemblies into each process's private RSS.
+    /// Set MACSKUA_MAPPED_REFS=0 to fall back to MetadataReference.CreateFromFile.
+    /// </summary>
+    private static PortableExecutableReference CreateSharedMetadataReference(string path)
+    {
+        if (string.Equals(Environment.GetEnvironmentVariable("MACSKUA_MAPPED_REFS"), "0", StringComparison.Ordinal))
+            return MetadataReference.CreateFromFile(path);
+
+        FileStream? fs = null;
+        MemoryMappedFile? mmf = null;
+        MemoryMappedViewAccessor? accessor = null;
+        try
+        {
+            fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            long length = fs.Length;
+            if (length <= 0 || length > int.MaxValue)
+            {
+                fs.Dispose();
+                return MetadataReference.CreateFromFile(path);
+            }
+
+            mmf = MemoryMappedFile.CreateFromFile(
+                fs,
+                mapName: null,
+                capacity: length,
+                access: MemoryMappedFileAccess.Read,
+                inheritability: HandleInheritability.None,
+                leaveOpen: false);
+            fs = null; // owned by mmf now
+
+            accessor = mmf.CreateViewAccessor(0, length, MemoryMappedFileAccess.Read);
+            IntPtr basePtr = IntPtr.Add(
+                accessor.SafeMemoryMappedViewHandle.DangerousGetHandle(),
+                checked((int)accessor.PointerOffset));
+
+            ModuleMetadata moduleMetadata = ModuleMetadata.CreateFromImage(basePtr, checked((int)length));
+            AssemblyMetadata assemblyMetadata = AssemblyMetadata.Create(moduleMetadata);
+            PortableExecutableReference reference = assemblyMetadata.GetReference(filePath: path);
+
+            // Keep the view, mapping, and metadata rooted for the lifetime of _cachedBaseReferences.
+            _mappedRefHolders.Add(assemblyMetadata);
+            _mappedRefHolders.Add(accessor);
+            _mappedRefHolders.Add(mmf);
+            return reference;
+        }
+        catch
+        {
+            accessor?.Dispose();
+            mmf?.Dispose();
+            fs?.Dispose();
+            return MetadataReference.CreateFromFile(path);
+        }
+    }
 
     public static Compiler CreateCompiler(IServiceProvider s)
     {
@@ -143,7 +202,7 @@ public static class Services
                     {
                         try
                         {
-                            refs.Add(MetadataReference.CreateFromFile(path));
+                            refs.Add(CreateSharedMetadataReference(path));
                         }
                         catch
                         {

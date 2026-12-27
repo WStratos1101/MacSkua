@@ -178,7 +178,7 @@ public partial class ScriptLoaderViewModel : BotControlViewModelBase
     {
         if (string.IsNullOrWhiteSpace(path))
         {
-            path = _fileDialog.OpenFile(_scriptPath, "Skua Scripts (*.cs)|*.cs");
+            path = _fileDialog.OpenFile(_scriptPath, "Skua & Grimoire Scripts (*.cs, *.gbot)|*.cs;*.gbot");
             if (path is null)
                 return;
         }
@@ -209,6 +209,12 @@ public partial class ScriptLoaderViewModel : BotControlViewModelBase
         if (ScriptManager.ScriptRunning)
         {
             _dialogService.ShowMessageBox("Script currently running. Stop the script to change its options.", "Script Running");
+            return;
+        }
+
+        if (ScriptManager.LoadedScript.EndsWith(".gbot", StringComparison.OrdinalIgnoreCase))
+        {
+            _dialogService.ShowMessageBox("This .gbot file uses built-in JSON settings and does not have Skua script options.", "Built-in .gbot Settings");
             return;
         }
 

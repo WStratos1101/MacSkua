@@ -61,6 +61,10 @@ public partial class ScriptMap : IScriptMap
 
             try
             {
+                string? areaName = Flash.GetGameObject("world.strAreaName")?.Replace("\"", string.Empty).Trim();
+                if (!string.IsNullOrEmpty(areaName) && !areaName.Equals("null", StringComparison.OrdinalIgnoreCase) && areaName.Contains('-'))
+                    return areaName;
+
                 string? raw = Flash.GetGameObject("ui.mcInterface.areaList.title.t1.text")?.Replace("\"", string.Empty).Trim();
                 if (!string.IsNullOrEmpty(raw) && raw != "null")
                 {
@@ -71,6 +75,9 @@ public partial class ScriptMap : IScriptMap
                     if (!string.IsNullOrEmpty(area) && !area.Equals("null", StringComparison.OrdinalIgnoreCase))
                         return area;
                 }
+
+                if (!string.IsNullOrEmpty(areaName) && !areaName.Equals("null", StringComparison.OrdinalIgnoreCase))
+                    return areaName;
             }
             catch { }
 
@@ -117,7 +124,7 @@ public partial class ScriptMap : IScriptMap
     [ObjectBinding("world.uoTree", Default = "new()")]
     private readonly Dictionary<string, PlayerInfo> _playersDictionary = new();
 
-    public List<PlayerInfo> Players => _playersDictionary.Values.ToList();
+    public List<PlayerInfo> Players => PlayersDictionary.Values.ToList();
     public List<PlayerInfo> CellPlayers
     {
         get
@@ -193,7 +200,7 @@ public partial class ScriptMap : IScriptMap
     {
         string lowerUsername = username.ToLower();
 
-        if (_playersDictionary.TryGetValue(lowerUsername, out PlayerInfo? cachedPlayer))
+        if (PlayersDictionary.TryGetValue(lowerUsername, out PlayerInfo? cachedPlayer))
             return cachedPlayer;
 
         for (int attempt = 0; attempt < 3; attempt++)

@@ -318,7 +318,8 @@ public class AdvancedSkillContainer : ObservableRecipient, IAdvancedSkillContain
             {
                 SkillRuleJson rule = multiAuraRules[i];
                 string suffix = i < multiAuraRules.Count - 1 ? opChar : "";
-                ruleParts.Add($"MA{(rule.Comparison == "greater" ? ">" : "<")}\"{rule.AuraName}\" {rule.Value}{(rule.AuraTarget == "target" ? " TARGET" : "")}{suffix}");
+                string unit = rule.UseSeconds == true ? "s" : "";
+                ruleParts.Add($"MA{(rule.Comparison == "greater" ? ">" : "<")}\"{rule.AuraName}\" {rule.Value}{unit}{(rule.AuraTarget == "target" ? " TARGET" : "")}{suffix}");
             }
         }
         else if (singleAuraRules.Count > 1)
@@ -327,13 +328,15 @@ public class AdvancedSkillContainer : ObservableRecipient, IAdvancedSkillContain
             {
                 SkillRuleJson rule = singleAuraRules[i];
                 string suffix = i < singleAuraRules.Count - 1 ? "&" : "";
-                ruleParts.Add($"MA{(rule.Comparison == "greater" ? ">" : "<")}\"{rule.AuraName}\" {rule.Value}{(rule.AuraTarget == "target" ? " TARGET" : "")}{suffix}");
+                string unit = rule.UseSeconds == true ? "s" : "";
+                ruleParts.Add($"MA{(rule.Comparison == "greater" ? ">" : "<")}\"{rule.AuraName}\" {rule.Value}{unit}{(rule.AuraTarget == "target" ? " TARGET" : "")}{suffix}");
             }
         }
         else if (singleAuraRules.Count == 1)
         {
             SkillRuleJson rule = singleAuraRules[0];
-            ruleParts.Add($"A{(rule.Comparison == "greater" ? ">" : "<")}\"{rule.AuraName}\" {rule.Value}{(rule.AuraTarget == "target" ? " TARGET" : "")}");
+            string unit = rule.UseSeconds == true ? "s" : "";
+            ruleParts.Add($"A{(rule.Comparison == "greater" ? ">" : "<")}\"{rule.AuraName}\" {rule.Value}{unit}{(rule.AuraTarget == "target" ? " TARGET" : "")}");
         }
 
         return string.Join(" ", ruleParts);
