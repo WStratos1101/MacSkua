@@ -466,62 +466,28 @@ public class Compiler : CSharpScriptExecution
     {
         ClearErrors();
 
-        SyntaxTree tree = CSharpSyntaxTree.ParseText(source.Trim(), _parseOptions);
-
-        string fileName = Path.GetFileNameWithoutExtension(outputPath);
-        int lastDash = fileName.LastIndexOf('-');
-        string assemblyName = lastDash > 0 ? fileName[(lastDash + 1)..] : fileName;
-
-        CSharpCompilation compilation = CSharpCompilation.Create(assemblyName)
-            .WithOptions(_compilationOptions)
-            .WithReferences(References)
-            .AddSyntaxTrees(tree);
-
         if (SaveGeneratedCode)
             GeneratedClassCode = source;
 
-        string tempPath = $"{outputPath}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
-        EmitResult? compilationResult = null;
-        try
+        HashSet<string> referencePaths = new(StringComparer.OrdinalIgnoreCase);
+        foreach (PortableExecutableReference reference in References.OfType<PortableExecutableReference>())
         {
-            using (FileStream codeStream = new(tempPath, FileMode.Create, FileAccess.Write, FileShare.None))
-            {
-                if (CompileWithDebug)
-                {
-                    const DebugInformationFormat debugOptions = DebugInformationFormat.Embedded;
-                    compilationResult = compilation.Emit(codeStream, options: new EmitOptions(debugInformationFormat: debugOptions));
-                }
-                else
-                {
-                    compilationResult = compilation.Emit(codeStream);
-                }
-            }
+            if (!string.IsNullOrEmpty(reference.FilePath) && File.Exists(reference.FilePath))
+                referencePaths.Add(reference.FilePath);
+        }
 
-            if (!compilationResult.Success)
-            {
-                try { File.Delete(tempPath); } catch { }
-                StringBuilder sb = new();
-                foreach (Diagnostic diag in
-                    compilationResult.Diagnostics
-                        .Where(diagnostic => diagnostic.IsWarningAsError || diagnostic.Severity == DiagnosticSeverity.Error))
-                {
-                    sb.AppendLine(diag.ToString());
-                }
+        CompilerWorker.Result? workerResult = CompilerWorker.TryCompile(source, outputPath, CompileWithDebug, referencePaths);
+        string? error = workerResult is null
+            ? ScriptEmitter.Emit(source, outputPath, CompileWithDebug, ScriptEmitter.LoadReferences(referencePaths))
+            : workerResult.Error;
 
-                ErrorType = ExecutionErrorTypes.Compilation;
-                ErrorMessage = sb.ToString();
-                SetErrors(new ApplicationException(ErrorMessage));
-                return false;
-            }
-
-            File.Move(tempPath, outputPath, overwrite: true);
+        if (error is null)
             return true;
-        }
-        catch
-        {
-            try { File.Delete(tempPath); } catch { }
-            throw;
-        }
+
+        ErrorType = ExecutionErrorTypes.Compilation;
+        ErrorMessage = error;
+        SetErrors(new ApplicationException(ErrorMessage));
+        return false;
     }
 
     private static void TryRunCleanup()

@@ -830,8 +830,10 @@ public partial class ScriptServers : ObservableRecipient, IScriptServers
                     }
                 }
 
-                // Hardware/Watchdog timeout (15 seconds max) to prevent infinite world loading hangs
-                int watchdogTimeout = Math.Min(15000, Options.LoginTimeout > 0 ? Options.LoginTimeout : 15000);
+                // Hardware/Watchdog timeout (15s Flash, 35s Raw TCP which runs HTTP auth + SFS + firstJoin + inventory + bank sync)
+                int watchdogTimeout = isRawTcp
+                    ? Math.Clamp(Options.LoginTimeout > 0 ? Options.LoginTimeout : 35000, 35000, 60000)
+                    : Math.Min(15000, Options.LoginTimeout > 0 ? Options.LoginTimeout : 15000);
                 using CancellationTokenSource waitLogin = new(watchdogTimeout);
                 try
                 {
@@ -877,7 +879,10 @@ public partial class ScriptServers : ObservableRecipient, IScriptServers
     // Playing turns true before the world is loaded; success means a script can start, so wait for both.
     private async Task<bool> WaitForWorldLoaded(CancellationToken token)
     {
-        int timeoutMs = Math.Min(15000, Options.LoginTimeout > 0 ? Options.LoginTimeout : 15000);
+        bool isRawTcp = Flash.GetType().Name.Contains("RawTcp", StringComparison.OrdinalIgnoreCase);
+        int timeoutMs = isRawTcp
+            ? Math.Clamp(Options.LoginTimeout > 0 ? Options.LoginTimeout : 35000, 35000, 60000)
+            : Math.Min(15000, Options.LoginTimeout > 0 ? Options.LoginTimeout : 15000);
         using CancellationTokenSource waitWorld = new(timeoutMs);
         try
         {

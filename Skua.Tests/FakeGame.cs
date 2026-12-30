@@ -23,6 +23,9 @@ internal sealed class FakeGame : IFlashUtil
 
     public string? Call(string function, params object[] args)
     {
+        if (function == "getListIfChanged")
+            throw new NotSupportedException(function);
+
         Calls.Add(function);
         Objects.TryGetValue((string)args[0], out JToken? value);
         JArray? array = value as JArray;

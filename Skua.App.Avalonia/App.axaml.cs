@@ -638,9 +638,9 @@ public partial class App : Application
                 isDarkTheme: themeService.IsDarkTheme);
             if (!ats.UseAccentOnMainTitleBar &&
                 ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop &&
-                desktop.MainWindow is Views.TabbedHostWindow hostWindow)
+                desktop.MainWindow is Views.TabbedHostWindow or Views.MacTabbedHostWindow)
             {
-                ThemeResourceApplicator.ApplyTitleBarTheme(hostWindow, ats.IsDarkTheme);
+                ThemeResourceApplicator.ApplyTitleBarTheme(desktop.MainWindow, ats.IsDarkTheme);
             }
             QueueHostThemeSync(ats);
         }
@@ -675,9 +675,9 @@ public partial class App : Application
                 isDarkTheme: isDark);
             if (!ats.UseAccentOnMainTitleBar &&
                 ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop &&
-                desktop.MainWindow is Views.TabbedHostWindow hostWindow)
+                desktop.MainWindow is Views.TabbedHostWindow or Views.MacTabbedHostWindow)
             {
-                ThemeResourceApplicator.ApplyTitleBarTheme(hostWindow, isDark);
+                ThemeResourceApplicator.ApplyTitleBarTheme(desktop.MainWindow, isDark);
             }
             QueueHostThemeSync(ats);
             return;

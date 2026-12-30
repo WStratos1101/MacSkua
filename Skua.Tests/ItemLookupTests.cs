@@ -26,11 +26,27 @@ public class ItemLookupTests
 
     private static Lazy<TService> None<TService>() => new(() => throw new InvalidOperationException($"{typeof(TService).Name} is not part of a lookup."));
 
+    private static Lazy<IScriptPlayer> LoggedOutPlayer() => new(() =>
+    {
+        var proxy = System.Reflection.DispatchProxy.Create<IScriptPlayer, StubLoggedOutPlayer>();
+        return proxy;
+    });
+
+    private class StubLoggedOutPlayer : System.Reflection.DispatchProxy
+    {
+        protected override object? Invoke(System.Reflection.MethodInfo? targetMethod, object?[]? args)
+        {
+            if (targetMethod?.Name == "get_LoggedIn")
+                return false;
+            throw new InvalidOperationException($"IScriptPlayer.{targetMethod?.Name} is not part of a lookup.");
+        }
+    }
+
     private static ScriptInventory Inventory(FakeGame game) =>
-        new(new Lazy<IFlashUtil>(game), None<IScriptSend>(), None<IScriptOption>(), None<IScriptWait>(), None<IScriptMap>(), None<IScriptManager>(), None<IScriptPlayer>(), null!);
+        new(new Lazy<IFlashUtil>(game), None<IScriptSend>(), None<IScriptOption>(), None<IScriptWait>(), None<IScriptMap>(), None<IScriptManager>(), LoggedOutPlayer(), null!);
 
     private static ScriptBank Bank(FakeGame game, bool loaded = true) =>
-        new(new Lazy<IFlashUtil>(game), None<IScriptSend>(), None<IScriptMap>(), None<IScriptWait>(), None<IScriptInventory>(), None<IScriptOption>(), None<IScriptManager>(), None<IScriptPlayer>()) { Loaded = loaded };
+        new(new Lazy<IFlashUtil>(game), None<IScriptSend>(), None<IScriptMap>(), None<IScriptWait>(), None<IScriptInventory>(), None<IScriptHouseInv>(), None<IScriptOption>(), None<IScriptManager>(), LoggedOutPlayer()) { Loaded = loaded };
 
     private static ScriptHouseInv House(FakeGame game) =>
         new(new Lazy<IFlashUtil>(game), None<IScriptSend>(), None<IScriptOption>(), None<IScriptWait>(), None<IScriptMap>(), None<IScriptManager>(), None<IScriptPlayer>(), None<IScriptInventory>());

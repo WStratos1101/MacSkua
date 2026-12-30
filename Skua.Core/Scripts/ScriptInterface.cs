@@ -341,6 +341,9 @@ public class ScriptInterface : IScriptInterface, IScriptInterfaceManager, IDispo
                             if (Options.RestPackets && state != 2)
                                 _limit.LimitedRun("rest", 1200, () => Send.Packet("%xt%zm%restRequest%1%%"));
 
+                            if (scriptRunning && !Flash.GetType().Name.Contains("RawTcp", StringComparison.OrdinalIgnoreCase))
+                                _limit.LimitedRun("antiAfk", 120_000, () => Send.Packet("%xt%zm%afk%1%false%"));
+
                             _limit.LimitedRun("opts", scriptRunning ? 250 : 500, CheckOptions);
                         }
                     }
@@ -726,44 +729,94 @@ public class ScriptInterface : IScriptInterface, IScriptInterfaceManager, IDispo
                             break;
 
                         case "dropItem":
-                            string items = Convert.ToString(data["items"]);
-                            InventoryItem drop = JsonConvert.DeserializeObject<Dictionary<string, InventoryItem>>(items)!.First().Value;
-                            Messenger.Send<ItemDroppedMessage, int>(new(drop), (int)MessageChannels.GameEvents);
+                        {
+                            string? itemsStr = data["items"]?.ToString();
+                            if (!string.IsNullOrWhiteSpace(itemsStr))
+                            {
+                                var dropDict = JsonConvert.DeserializeObject<Dictionary<string, InventoryItem>>(itemsStr);
+                                if (dropDict is { Count: > 0 })
+                                {
+                                    foreach (InventoryItem drop in dropDict.Values)
+                                    {
+                                        if (drop is not null)
+                                            Messenger.Send<ItemDroppedMessage, int>(new(drop), (int)MessageChannels.GameEvents);
+                                    }
+                                }
+                            }
                             break;
+                        }
 
                         case "addItems":
-                            string addItems = Convert.ToString(data["items"]);
-                            Dictionary<int, dynamic> addedItem = JsonConvert.DeserializeObject<Dictionary<int, dynamic>>(addItems)!;
-                            int itemID = addedItem.Keys.First()!;
-                            ItemBase invItem = Inventory.GetItem(itemID) ?? TempInv.GetItem(itemID)!;
-                            Stats.GetSpace();
-                            if (invItem is null)
+                        {
+                            string? addItemsStr = data["items"]?.ToString();
+                            if (!string.IsNullOrWhiteSpace(addItemsStr))
                             {
-                                invItem = Bank.GetItem(itemID)!;
-                                Messenger.Send<ItemAddedToBankMessage, int>(new(invItem, invItem.Quantity), (int)MessageChannels.GameEvents);
-                                break;
+                                var addedDict = JsonConvert.DeserializeObject<Dictionary<int, dynamic>>(addItemsStr);
+                                if (addedDict is { Count: > 0 })
+                                {
+                                    Stats.GetSpace();
+                                    foreach (var kv in addedDict)
+                                    {
+                                        int itemID = kv.Key;
+                                        ItemBase? invItem = Inventory.GetItem(itemID) ?? TempInv.GetItem(itemID) ?? House.GetItem(itemID);
+                                        if (invItem is null)
+                                        {
+                                            ItemBase? bankItem = Bank.GetItem(itemID);
+                                            if (bankItem is not null)
+                                                Messenger.Send<ItemAddedToBankMessage, int>(new(bankItem, bankItem.Quantity), (int)MessageChannels.GameEvents);
+                                            continue;
+                                        }
+                                        if (!invItem.Temp)
+                                            Stats.Drops++;
+                                        int qtyNow = kv.Value?.iQtyNow != null ? Convert.ToInt32(kv.Value.iQtyNow) : invItem.Quantity;
+                                        Messenger.Send<ItemDroppedMessage, int>(new(invItem, true, qtyNow), (int)MessageChannels.GameEvents);
+                                    }
+                                }
                             }
-                            if (!invItem.Temp)
-                                Stats.Drops++;
-                            Messenger.Send<ItemDroppedMessage, int>(new(invItem, true, Convert.ToInt32(addedItem.Values.First().iQtyNow)), (int)MessageChannels.GameEvents);
+                            else if (data.ItemID != null)
+                            {
+                                int singleId = Convert.ToInt32(data.ItemID);
+                                ItemBase? invItem = Inventory.GetItem(singleId) ?? TempInv.GetItem(singleId) ?? House.GetItem(singleId);
+                                Stats.GetSpace();
+                                if (invItem is null)
+                                {
+                                    ItemBase? bankItem = Bank.GetItem(singleId);
+                                    if (bankItem is not null)
+                                        Messenger.Send<ItemAddedToBankMessage, int>(new(bankItem, bankItem.Quantity), (int)MessageChannels.GameEvents);
+                                    break;
+                                }
+                                if (!invItem.Temp)
+                                    Stats.Drops++;
+                                int qtyNow = data.iQtyNow != null ? Convert.ToInt32(data.iQtyNow) : invItem.Quantity;
+                                Messenger.Send<ItemDroppedMessage, int>(new(invItem, true, qtyNow), (int)MessageChannels.GameEvents);
+                            }
                             break;
+                        }
 
                         case "getDrop":
-                            bool toBank = Convert.ToBoolean(data.bBank);
-                            Messenger.Send<DropPickupResultMessage, int>(new(Convert.ToInt32(data.ItemID), data.bSuccess == 1), (int)MessageChannels.GameEvents);
-                            if (data.bSuccess == 1)
+                        {
+                            bool toBank = data.bBank != null && Convert.ToBoolean(data.bBank);
+                            int dropItemId = Convert.ToInt32(data.ItemID);
+                            bool dropOk = data.bSuccess == 1;
+                            Messenger.Send<DropPickupResultMessage, int>(new(dropItemId, dropOk), (int)MessageChannels.GameEvents);
+                            if (dropOk)
                             {
-                                int pickedUpQuantity = Convert.ToInt32(data.iQty);
+                                int pickedUpQuantity = data.iQty != null ? Convert.ToInt32(data.iQty) : 1;
                                 Stats.RecordItemPickup(pickedUpQuantity);
                                 Stats.Drops += pickedUpQuantity;
                                 Stats.GetSpace();
                             }
-                            if (toBank)
+                            if (toBank && dropOk)
                             {
-                                ItemBase bankItem = Bank.GetItem(Convert.ToInt32(data.ItemID))!;
-                                Messenger.Send<ItemAddedToBankMessage, int>(new(bankItem, Convert.ToInt32(data.iQtyNow)), (int)MessageChannels.GameEvents);
+                                ItemBase? bankItem = Bank.GetItem(dropItemId);
+                                if (bankItem is not null)
+                                {
+                                    int qtyNow = data.iQtyNow != null ? Convert.ToInt32(data.iQtyNow) : bankItem.Quantity;
+                                    Messenger.Send<ItemAddedToBankMessage, int>(new(bankItem, qtyNow), (int)MessageChannels.GameEvents);
+                                }
                             }
                             break;
+                        }
 
                         case "addGoldExp":
                             if (data.typ == "m")
@@ -804,7 +857,11 @@ public class ScriptInterface : IScriptInterface, IScriptInterfaceManager, IDispo
 
                         case "uotls":
                             if (PacketUsername() == (string)data[2] && data[3] == "afk:true")
+                            {
                                 Messenger.Send<PlayerAFKMessage, int>((int)MessageChannels.GameEvents);
+                                if (Manager.ScriptRunning && !Flash.GetType().Name.Contains("RawTcp", StringComparison.OrdinalIgnoreCase))
+                                    _limit.LimitedRun("antiAfkReact", 5000, () => Send.Packet("%xt%zm%afk%1%false%"));
+                            }
                             break;
 
                         case "loginResponse":

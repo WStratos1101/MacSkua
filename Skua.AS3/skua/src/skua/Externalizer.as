@@ -28,6 +28,7 @@ public class Externalizer {
 
         // Game object access
         this.addCallback("getGameObject", Main.getGameObject);
+        this.addCallback("getListIfChanged", Main.getListIfChanged);
         this.addCallback("getGameObjectS", Main.getGameObjectS);
         this.addCallback("getGameObjectKey", Main.getGameObjectKey);
         this.addCallback("setGameObject", Main.setGameObject);

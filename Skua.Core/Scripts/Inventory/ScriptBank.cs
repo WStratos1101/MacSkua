@@ -15,6 +15,7 @@ public partial class ScriptBank : IScriptBank
         Lazy<IScriptMap> map,
         Lazy<IScriptWait> wait,
         Lazy<IScriptInventory> inventory,
+        Lazy<IScriptHouseInv> house,
         Lazy<IScriptOption> options,
         Lazy<IScriptManager> manager,
         Lazy<IScriptPlayer> player)
@@ -24,6 +25,7 @@ public partial class ScriptBank : IScriptBank
         _lazyMap = map;
         _lazyWait = wait;
         _lazyInventory = inventory;
+        _lazyHouse = house;
         _lazyOptions = options;
         _lazyManager = manager;
         _lazyPlayer = player;
@@ -41,6 +43,7 @@ public partial class ScriptBank : IScriptBank
     private readonly Lazy<IScriptMap> _lazyMap;
     private readonly Lazy<IScriptWait> _lazyWait;
     private readonly Lazy<IScriptInventory> _lazyInventory;
+    private readonly Lazy<IScriptHouseInv> _lazyHouse;
     private readonly Lazy<IScriptOption> _lazyOptions;
     private readonly Lazy<IScriptManager> _lazyManager;
     private readonly Lazy<IScriptPlayer> _lazyPlayer;
@@ -50,6 +53,7 @@ public partial class ScriptBank : IScriptBank
     private IScriptMap Map => _lazyMap.Value;
     private IScriptWait Wait => _lazyWait.Value;
     private IScriptInventory Inventory => _lazyInventory.Value;
+    private IScriptHouseInv House => _lazyHouse.Value;
     private IScriptOption Options => _lazyOptions.Value;
     private IScriptManager Manager => _lazyManager.Value;
     private IScriptPlayer Player => _lazyPlayer.Value;
@@ -58,9 +62,52 @@ public partial class ScriptBank : IScriptBank
 
     private const string ItemsPath = "world.bankinfo.items";
     private readonly ItemLookup<InventoryItem> _lookup;
+    private readonly FlashItemsReader<InventoryItem> _itemsReader = new(ItemsPath, i => i.Clone());
 
-    [ObjectBinding(ItemsPath, Default = "new()")]
-    private List<InventoryItem> _items = new();
+    public List<InventoryItem> Items
+    {
+        get
+        {
+            List<InventoryItem>? items = ReadItems();
+            for (int retry = 1; items is null && retry <= 3 && !Manager.ShouldExit; retry++)
+            {
+                Thread.Sleep(150);
+                items = ReadItems();
+            }
+            return items ?? new();
+        }
+    }
+
+    private List<InventoryItem>? ReadItems()
+    {
+        List<InventoryItem>? items;
+        try
+        {
+            items = _itemsReader.Read(Flash);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch
+        {
+            return null;
+        }
+        if (items is { Count: > 0 })
+            return items;
+
+        if (!Loaded || !Player.LoggedIn)
+            return items ?? new();
+
+        int held;
+        try { held = Flash.GetGameObject("world.bankinfo.items.length", -1); }
+        catch (OperationCanceledException) { throw; }
+        catch { held = -1; }
+
+        if (held == 0)
+            return items ?? new();
+        return null;
+    }
 
     [ObjectBinding("world.myAvatar.objData.iBankSlots")]
     private int _slots;
@@ -156,9 +203,19 @@ public partial class ScriptBank : IScriptBank
         if (!Inventory.HasSpaceFor(item))
             return false;
         Send.Packet($"%xt%zm%bankToInv%{Map.RoomID}%{item.ID}%{item.CharItemID}%");
-        Wait.ForBankToInventory(item!.Name);
-        return Inventory.Contains(item.ID);
+        // By ID: another item with the same name in the bag would end the wait before the server answers.
+        if (IsHouseItem(item))
+            Wait.ForBankToHouseInventory(item.ID);
+        else
+            Wait.ForBankToInventory(item.ID);
+        return Arrived(item);
     }
+
+    // The game puts unbanked house, floor and wall items in the house inventory, not in the bag.
+    private static bool IsHouseItem(InventoryItem item) =>
+        item.House || item.CategoryString is "House" or "Wall Item" or "Floor Item";
+
+    private bool Arrived(InventoryItem item) => IsHouseItem(item) ? House.Contains(item.ID) : Inventory.Contains(item.ID);
 
     public bool EnsureToInventory(string name, bool loadBank = true)
     {
@@ -172,7 +229,7 @@ public partial class ScriptBank : IScriptBank
         while (!((IScriptBank)this).ToInventory(item) && !Manager.ShouldExit && Player.Playing && ++i < Options.MaximumTries)
             Thread.Sleep(Options.ActionDelay);
 
-        return Inventory.Contains(name);
+        return Arrived(item!);
     }
 
     public bool EnsureToInventory(int id, bool loadBank = true)
@@ -187,6 +244,6 @@ public partial class ScriptBank : IScriptBank
         while (!((IScriptBank)this).ToInventory(item) && !Manager.ShouldExit && Player.Playing && ++i < Options.MaximumTries)
             Thread.Sleep(Options.ActionDelay);
 
-        return Inventory.Contains(id);
+        return Arrived(item!);
     }
 }

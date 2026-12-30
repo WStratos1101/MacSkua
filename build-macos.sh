@@ -57,6 +57,13 @@ if [[ ! -x "${PLAYER_SRC}" ]]; then
     echo "ERROR: Missing native MacSkuaPlayer binary at ${PLAYER_SRC}" >&2
     exit 1
 fi
+if [[ "${MACSKUA_ALLOW_LEGACY_MUGETSU:-0}" != "1" ]]; then
+    if grep -aq "2\.0\.3-skua" "${PLAYER_SRC}" || ! grep -aq "3\.0\.0-skua" "${PLAYER_SRC}"; then
+        echo "ERROR: Legacy Mugetsu 2.0.3 detected or Mugetsu 3.0.0 missing in ${PLAYER_SRC}." >&2
+        echo "       Mugetsu 2.0.3 is locked. Pass MACSKUA_ALLOW_LEGACY_MUGETSU=1 only if explicitly requested." >&2
+        exit 1
+    fi
+fi
 
 echo "==> Publishing Skua.App.Avalonia (osx-arm64, self-contained)..."
 "${DOTNET_BIN}" publish "${ROOT_DIR}/Skua.App.Avalonia/Skua.App.Avalonia.csproj" \
@@ -133,11 +140,21 @@ cp -f "${OUT_DIR}/_publish_mgr/MacSkua.Manager" "${MACOS_DIR}/"
 cp -f "${OUT_DIR}/_publish_mgr/MacSkua.Manager.dll" "${MACOS_DIR}/"
 cp -f "${OUT_DIR}/_publish_mgr/MacSkua.Manager.deps.json" "${MACOS_DIR}/"
 cp -f "${OUT_DIR}/_publish_mgr/MacSkua.Manager.runtimeconfig.json" "${MACOS_DIR}/"
+rsync -a --ignore-existing --include='*.dll' --exclude='*' "${OUT_DIR}/_publish_mgr/" "${MACOS_DIR}/"
 
 mkdir -p "${MACOS_DIR}/MacSkuaPlayer"
 cp -f "${PLAYER_SRC}" "${MACOS_DIR}/MacSkuaPlayer/MacSkuaPlayer"
 touch "${MACOS_DIR}/MacSkuaPlayer/no-sharp-snapshots"
 chmod +x "${MACOS_DIR}/MacSkuaPlayer/MacSkuaPlayer" "${MACOS_DIR}/MacSkua" "${MACOS_DIR}/MacSkua.Manager"
+
+if [[ -f "${ROOT_DIR}/Skua.Plugin.SquadMonitor/Skua.Plugin.SquadMonitor.csproj" ]]; then
+    echo "==> Building Host Plugin: Skua.Plugin.SquadMonitor..."
+    "${DOTNET_BIN}" build "${ROOT_DIR}/Skua.Plugin.SquadMonitor/Skua.Plugin.SquadMonitor.csproj" \
+        -c Release -m:1
+    mkdir -p "${MACOS_DIR}/HostPlugins"
+    cp -f "${ROOT_DIR}/Skua.Plugin.SquadMonitor/bin/Release/net10.0/Skua.Plugin.SquadMonitor.dll" \
+        "${MACOS_DIR}/HostPlugins/Skua.Plugin.SquadMonitor.dll"
+fi
 
 if [[ -n "${SKADI_SRC}" && -f "${SKADI_SRC}/MacSkua.Skadi.csproj" ]]; then
     echo "==> Building partner module SKADI Assistant (MacSkua.Skadi.dll)..."

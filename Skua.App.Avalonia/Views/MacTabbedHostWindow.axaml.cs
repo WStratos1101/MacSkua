@@ -9,6 +9,7 @@ using CommunityToolkit.Mvvm.DependencyInjection;
 using CommunityToolkit.Mvvm.Messaging;
 using Material.Icons;
 using Material.Icons.Avalonia;
+using Skua.App.Avalonia.Bridges.HostPlugins;
 using Skua.App.Avalonia.Bridges.Skadi;
 using Skua.App.Avalonia.Flash;
 using Skua.App.Avalonia.Services;
@@ -31,7 +32,7 @@ using System.Threading.Tasks;
 
 namespace Skua.App.Avalonia.Views;
 
-public partial class MacTabbedHostWindow : Window, ISkadiHost
+public partial class MacTabbedHostWindow : Window, ISkadiHost, IHostPluginContext
 {
     public static readonly string HostDir = Path.Combine(Path.GetTempPath(), "MacSkuaTabs");
     public static readonly string HostPortFile = Path.Combine(HostDir, "host.port");
@@ -70,6 +71,9 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost
         public string[] Plugins { get; set; } = Array.Empty<string>();
         public List<(string Action, int QuestId)>? PendingQuestEvents { get; set; }
         public bool IsClosing { get; set; }
+        public int DeathCount { get; set; }
+        public int DisconnectCount { get; set; }
+        public bool WasAlive { get; set; } = true;
     }
 
     private static bool IsProcessExited(Process? process)
@@ -401,6 +405,9 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost
         _statusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
         _statusTimer.Tick += (_, _) => _ = PollTabsStatusAsync();
         _statusTimer.Start();
+
+        SyncAutoCheckUpdatesMenuState();
+        _ = RunSilentStartupUpdateCheckAsync(_cts.Token);
     }
 
     private void StartSingleInstanceListener()
@@ -1448,8 +1455,13 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost
         string[] Plugins,
         List<(string Action, int QuestId)>? QuestEvents);
 
-    private static void ApplyTabStatusOnUiThread(TabSession tab, TabStatusUpdate u)
+    private void ApplyTabStatusOnUiThread(TabSession tab, TabStatusUpdate u)
     {
+        bool prevLoggedIn = tab.LoggedIn;
+        bool prevScriptRunning = tab.ScriptRunning;
+        string prevMap = string.IsNullOrWhiteSpace(tab.FullMap) ? tab.Map : tab.FullMap;
+        string prevScript = tab.ScriptName;
+
         tab.Loaded = u.Loaded;
         tab.LoggedIn = u.LoggedIn;
         if (!string.IsNullOrWhiteSpace(u.Username))
@@ -1468,6 +1480,18 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost
             tab.MaxHp = u.MaxHp;
             tab.Mp = u.Mp;
             tab.MaxMp = u.MaxMp;
+
+            if (u.LoggedIn && u.MaxHp > 0)
+            {
+                bool isAlive = u.Hp > 0;
+                if (tab.WasAlive && !isAlive)
+                {
+                    tab.DeathCount++;
+                    string loc = string.IsNullOrWhiteSpace(u.FullMap) ? u.Map : u.FullMap;
+                    RecordTelemetryEvent(tab.DisplayName, "Death", $"Died in {loc} ({u.Cell})");
+                }
+                tab.WasAlive = isAlive;
+            }
         }
         else if (!u.LoggedIn)
         {
@@ -1476,6 +1500,7 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost
             tab.Cell = string.Empty;
             tab.Pad = string.Empty;
             tab.ClassName = string.Empty;
+            tab.ServerName = string.Empty;
         }
         tab.ScriptRunning = u.ScriptRunning;
         tab.HasToolWindow = u.HasToolWindow;
@@ -1489,7 +1514,30 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost
         if (u.Plugins.Length > 0 || tab.Plugins.Length > 0)
             tab.Plugins = u.Plugins;
         if (u.QuestEvents is { Count: > 0 })
+        {
             tab.PendingQuestEvents = u.QuestEvents;
+            foreach (var (action, qid) in u.QuestEvents)
+                RecordTelemetryEvent(tab.DisplayName, "Quest", $"{action} quest #{qid}");
+        }
+
+        if (prevLoggedIn && !u.LoggedIn)
+        {
+            tab.DisconnectCount++;
+            RecordTelemetryEvent(tab.DisplayName, "Disconnect", "Disconnected from server");
+        }
+        else if (!prevLoggedIn && u.LoggedIn)
+        {
+            RecordTelemetryEvent(tab.DisplayName, "Reconnect", $"Connected ({tab.ServerName})");
+        }
+
+        string curMap = string.IsNullOrWhiteSpace(tab.FullMap) ? tab.Map : tab.FullMap;
+        if (u.LoggedIn && !string.IsNullOrWhiteSpace(curMap) && !string.Equals(prevMap, curMap, StringComparison.OrdinalIgnoreCase))
+            RecordTelemetryEvent(tab.DisplayName, "Map", $"Joined {curMap}");
+
+        if (!prevScriptRunning && u.ScriptRunning)
+            RecordTelemetryEvent(tab.DisplayName, "Script", $"Started {(string.IsNullOrWhiteSpace(u.ScriptName) ? "script" : u.ScriptName)}");
+        else if (prevScriptRunning && !u.ScriptRunning)
+            RecordTelemetryEvent(tab.DisplayName, "Script", $"Stopped {(string.IsNullOrWhiteSpace(prevScript) ? "script" : prevScript)}");
     }
 
     private async Task PollTabsStatusAsync()
@@ -1601,7 +1649,10 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost
                 UpdateStatusBar();
             }
             if (changed)
+            {
                 RebuildTabBar();
+                _rawTcpWindow?.RefreshLeaders();
+            }
         });
     }
 
@@ -1609,10 +1660,17 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost
     {
         ActiveAbyssalToggle.IsChecked = tab.Abyssal;
         ActiveAutoToggle.IsChecked = tab.AutoRunning;
-        ArmyAbyssalAllToggle.IsChecked = tab.Abyssal;
-        ArmyLagKillerAllToggle.IsChecked = tab.LagKiller;
-        ArmyDisableFxAllToggle.IsChecked = tab.DisableFx;
-        ArmyHidePlayersAllToggle.IsChecked = tab.HidePlayers;
+        SyncArmyToolbarToggles();
+    }
+
+    private void SyncArmyToolbarToggles()
+    {
+        TabSession[] live = _tabs.Where(t => !t.IsClosing).ToArray();
+        bool hasTabs = live.Length > 0;
+        ArmyAbyssalAllToggle.IsChecked = hasTabs && live.All(t => t.Abyssal);
+        ArmyLagKillerAllToggle.IsChecked = hasTabs && live.All(t => t.LagKiller);
+        ArmyDisableFxAllToggle.IsChecked = hasTabs && live.All(t => t.DisableFx);
+        ArmyHidePlayersAllToggle.IsChecked = hasTabs && live.All(t => t.HidePlayers);
     }
 
     private static async Task<TabStatusUpdate?> FetchTabStatusAsync(TabSession tab, bool lite = false)
@@ -1696,6 +1754,13 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost
 
     private Process? _managerProcess;
     private ISkadiWindow? _rawTcpWindow;
+    private bool _skadiDocksVisible;
+    private double _preSkadiWindowWidth = 1060;
+    private double _preSkadiWindowHeight = 680;
+    private int _preSkadiWindowX;
+    private int _preSkadiWindowY;
+    private const double SkadiLeftDockWidth = 226;
+    private const double SkadiRightDockWidth = 248;
 
     private void TryApplySkadiToolbarIcon()
     {
@@ -1716,56 +1781,161 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost
 
     private void OpenRawTcp_Click(object? sender, RoutedEventArgs e)
     {
-        if (_rawTcpWindow is not null)
+        if (_rawTcpWindow is null)
         {
-            _rawTcpWindow.RefreshLeaders();
-            if (_rawTcpWindow.Window.WindowState == WindowState.Minimized)
-                _rawTcpWindow.Window.WindowState = WindowState.Normal;
-            SnapSideBySide(_rawTcpWindow.Window);
-            _rawTcpWindow.Window.Activate();
-            return;
-        }
-
-        ISkadiModule? skadi = SkadiModuleLoader.TryLoad(out string? skadiError);
-        if (skadi is null)
-        {
-            var dialog = new Window
+            ISkadiModule? skadi = SkadiModuleLoader.TryLoad(out string? skadiError);
+            if (skadi is null)
             {
-                Title = "SKADI Assistant Module",
-                Width = 440,
-                Height = 190,
-                CanResize = false,
-                WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                Content = new StackPanel
+                if (SkadiToggleButton is not null)
+                    SkadiToggleButton.IsChecked = false;
+
+                var dialog = new Window
                 {
-                    Margin = new Thickness(18),
-                    Spacing = 12,
-                    Children =
+                    Title = "SKADI Assistant Module",
+                    Width = 440,
+                    Height = 190,
+                    CanResize = false,
+                    WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                    Content = new StackPanel
                     {
-                        new TextBlock
+                        Margin = new Thickness(18),
+                        Spacing = 12,
+                        Children =
                         {
-                            Text = "SKADI Assistant module is not installed",
-                            FontSize = 14,
-                            FontWeight = FontWeight.SemiBold
-                        },
-                        new TextBlock
-                        {
-                            Text = skadiError ?? "Place MacSkua.Skadi.dll inside Modules/SKADI/ (from https://github.com/WStratos1101/SKADI).",
-                            TextWrapping = TextWrapping.Wrap,
-                            FontSize = 12
+                            new TextBlock
+                            {
+                                Text = "SKADI Assistant module is not installed",
+                                FontSize = 14,
+                                FontWeight = FontWeight.SemiBold
+                            },
+                            new TextBlock
+                            {
+                                Text = skadiError ?? "Place MacSkua.Skadi.dll inside Modules/SKADI/ (from https://github.com/WStratos1101/SKADI).",
+                                TextWrapping = TextWrapping.Wrap,
+                                FontSize = 12
+                            }
                         }
                     }
-                }
-            };
-            dialog.ShowDialog(this);
+                };
+                dialog.ShowDialog(this);
+                return;
+            }
+
+            _rawTcpWindow = skadi.CreateWindow(this);
+            if (_sameRoomEnabled && _sameRoomNumber > 0)
+                _rawTcpWindow.SetSameRoomFromHost(true, _sameRoomNumber);
+        }
+
+        if (_rawTcpWindow.LeftDockControl is Control leftCtrl &&
+            _rawTcpWindow.RightDockControl is Control rightCtrl)
+        {
+            if (SkadiLeftDockHost.Child is null)
+                SkadiLeftDockHost.Child = leftCtrl;
+            if (SkadiRightDockHost.Child is null)
+                SkadiRightDockHost.Child = rightCtrl;
+
+            SetSkadiDocksVisible(!_skadiDocksVisible);
             return;
         }
 
-        _rawTcpWindow = skadi.CreateWindow(this);
-        _rawTcpWindow.Window.Closed += (_, _) => _rawTcpWindow = null;
-        _rawTcpWindow.Window.Opened += (_, _) => SnapSideBySide(_rawTcpWindow.Window);
-        _rawTcpWindow.Window.Show();
+        _rawTcpWindow.RefreshLeaders();
+        if (!_rawTcpWindow.Window.IsVisible)
+        {
+            _rawTcpWindow.Window.Closed += (_, _) => _rawTcpWindow = null;
+            _rawTcpWindow.Window.Opened += (_, _) => SnapSideBySide(_rawTcpWindow.Window);
+            _rawTcpWindow.Window.Show();
+        }
+        else if (_rawTcpWindow.Window.WindowState == WindowState.Minimized)
+        {
+            _rawTcpWindow.Window.WindowState = WindowState.Normal;
+        }
         SnapSideBySide(_rawTcpWindow.Window);
+        _rawTcpWindow.Window.Activate();
+    }
+
+    private void SetSkadiDocksVisible(bool visible)
+    {
+        if (_skadiDocksVisible == visible)
+            return;
+
+        _skadiDocksVisible = visible;
+        if (SkadiToggleButton is not null)
+            SkadiToggleButton.IsChecked = visible;
+
+        try
+        {
+            var screen = Screens.ScreenFromWindow(this) ?? Screens.Primary;
+            double scale = screen is not null && screen.Scaling > 0 ? screen.Scaling : 1.0;
+            double workW = screen is not null ? screen.WorkingArea.Width / scale : 1440;
+            double workH = screen is not null ? screen.WorkingArea.Height / scale : 860;
+            if (screen is not null && workW < 1000 && screen.WorkingArea.Width >= 1000)
+            {
+                scale = 1.0;
+                workW = screen.WorkingArea.Width;
+                workH = screen.WorkingArea.Height;
+            }
+
+            int workLeft = screen?.WorkingArea.X ?? 0;
+            int workTop = screen?.WorkingArea.Y ?? 0;
+
+            if (visible)
+            {
+                _preSkadiWindowWidth = Width > 0 ? Width : Bounds.Width;
+                _preSkadiWindowHeight = Height > 0 ? Height : Bounds.Height;
+                _preSkadiWindowX = Position.X;
+                _preSkadiWindowY = Position.Y;
+
+                SkadiLeftDockHost.IsVisible = true;
+                SkadiRightDockHost.IsVisible = true;
+
+                if (WindowState == WindowState.Maximized)
+                    WindowState = WindowState.Normal;
+
+                if (WindowState == WindowState.Normal)
+                {
+                    double maxNonFullW = Math.Max(1180, workW - 56);
+                    double desiredW = Math.Max(_preSkadiWindowWidth + SkadiLeftDockWidth + SkadiRightDockWidth, 1380);
+                    double targetW = Math.Min(maxNonFullW, desiredW);
+
+                    double maxNonFullH = Math.Max(600, workH - 56);
+                    double targetH = Math.Clamp(_preSkadiWindowHeight, 640, Math.Min(680, maxNonFullH));
+
+                    int targetX = workLeft + (int)Math.Round(Math.Max(0, (workW - targetW) / 2.0) * scale);
+                    int targetY = Math.Max(workTop + (int)Math.Round(12 * scale), _preSkadiWindowY);
+
+                    Width = targetW;
+                    Height = targetH;
+                    Position = new PixelPoint(targetX, targetY);
+                }
+
+                _rawTcpWindow?.OnDockVisibilityChanged(true);
+                _rawTcpWindow?.RefreshLeaders();
+                ScheduleSyncActiveTabBounds(raise: false);
+                Dispatcher.UIThread.Post(() => ScheduleSyncActiveTabBounds(raise: false), DispatcherPriority.Background);
+            }
+            else
+            {
+                SkadiLeftDockHost.IsVisible = false;
+                SkadiRightDockHost.IsVisible = false;
+
+                if (WindowState == WindowState.Normal && _preSkadiWindowWidth >= MinWidth)
+                {
+                    Width = _preSkadiWindowWidth;
+                    if (_preSkadiWindowHeight >= MinHeight)
+                        Height = _preSkadiWindowHeight;
+                    Position = new PixelPoint(_preSkadiWindowX, _preSkadiWindowY);
+                }
+
+                _rawTcpWindow?.OnDockVisibilityChanged(false);
+                ScheduleSyncActiveTabBounds(raise: false);
+                Dispatcher.UIThread.Post(() => ScheduleSyncActiveTabBounds(raise: false), DispatcherPriority.Background);
+            }
+        }
+        catch
+        {
+            SkadiLeftDockHost.IsVisible = visible;
+            SkadiRightDockHost.IsVisible = visible;
+        }
     }
 
     public IReadOnlyList<string> GetOpenTabUsernames()
@@ -2087,84 +2257,6 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost
     private void NativeToggleDisableFx_Click(object? sender, EventArgs e) => ActiveDisableFx_Click(sender, new RoutedEventArgs());
     private void NativeToggleHidePlayers_Click(object? sender, EventArgs e) => ActiveHidePlayers_Click(sender, new RoutedEventArgs());
 
-    private async void NativeCheckUpdates_Click(object? sender, EventArgs e)
-    {
-        IDialogService dialog = Ioc.Default.GetRequiredService<IDialogService>();
-        StatusText.Text = "Checking GitHub Releases for MacSkua updates...";
-        var (release, isNewer, error) = await Skua.App.Avalonia.Services.MacAppUpdaterService.CheckForUpdateAsync();
-        if (!string.IsNullOrEmpty(error) || release is null)
-        {
-            UpdateStatusBar();
-            dialog.ShowMessageBox($"Could not check for updates:\n{error ?? "Unknown error"}", "MacSkua Update");
-            return;
-        }
-
-        if (!isNewer)
-        {
-            UpdateStatusBar();
-            dialog.ShowMessageBox($"MacSkua v{Skua.App.Avalonia.Services.MacAppUpdaterService.CurrentVersionString} is up to date (latest: {release.TagName}).", "MacSkua Update");
-            return;
-        }
-
-        double mb = release.AssetSize / (1024.0 * 1024.0);
-        bool? confirm = dialog.ShowMessageBox(
-            $"MacSkua {release.TagName} is available (current: v{Skua.App.Avalonia.Services.MacAppUpdaterService.CurrentVersionString}).\n\n" +
-            $"Package: {release.AssetName} ({mb:F1} MB)\n" +
-            $"Your current version will be backed up automatically for 1-click Rollback.\n\n" +
-            "Download, install, and restart MacSkua now?",
-            "Update Available",
-            yesAndNo: true);
-        if (confirm != true)
-        {
-            UpdateStatusBar();
-            return;
-        }
-
-        var (ok, msg) = await Skua.App.Avalonia.Services.MacAppUpdaterService.DownloadAndStageUpdateAsync(
-            release,
-            status => Dispatcher.UIThread.Post(() => StatusText.Text = status));
-        if (!ok)
-        {
-            UpdateStatusBar();
-            dialog.ShowMessageBox(msg, "Update Failed");
-            return;
-        }
-
-        Close();
-    }
-
-    private void NativeRollback_Click(object? sender, EventArgs e)
-    {
-        IDialogService dialog = Ioc.Default.GetRequiredService<IDialogService>();
-        var backups = Skua.App.Avalonia.Services.MacAppUpdaterService.GetAvailableBackups();
-        if (backups.Count == 0)
-        {
-            dialog.ShowMessageBox(
-                $"No previous MacSkua backup found yet.\nBackups are created automatically in:\n{Skua.App.Avalonia.Services.MacAppUpdaterService.BackupsDir}",
-                "Rollback");
-            return;
-        }
-
-        var latest = backups[0];
-        bool? confirm = dialog.ShowMessageBox(
-            $"Go back to previous version MacSkua v{latest.VersionString}?\n" +
-            $"(Backed up on {latest.BackupTimeLocal:yyyy-MM-dd HH:mm})\n\n" +
-            "MacSkua will restore that version, run xattr -cr, and restart.",
-            "Rollback to Previous Version",
-            yesAndNo: true);
-        if (confirm != true)
-            return;
-
-        var (ok, msg) = Skua.App.Avalonia.Services.MacAppUpdaterService.RollbackToBackup(latest);
-        if (!ok)
-        {
-            dialog.ShowMessageBox(msg, "Rollback Failed");
-            return;
-        }
-
-        Close();
-    }
-
     private void AddTabButton_Click(object? sender, RoutedEventArgs e) => SpawnTab(Array.Empty<string>());
 
     private void MenuOpenWindow_Click(object? sender, RoutedEventArgs e)
@@ -2173,105 +2265,16 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost
             OpenTabToolWindow(_activeTab, key);
     }
 
-    private async void CopySafeDiagnosticReport_Click(object? sender, RoutedEventArgs e)
-    {
-        try
-        {
-            string report = BuildSafeDiagnosticReport();
-            var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
-            if (clipboard is not null)
-                await clipboard.SetTextAsync(report);
-
-            StatusText.Text = "Safe diagnostic report copied to clipboard";
-            _ = Task.Run(async () =>
-            {
-                await Task.Delay(3000).ConfigureAwait(false);
-                Dispatcher.UIThread.Post(() =>
-                {
-                    if (!_closing)
-                        UpdateStatusBar();
-                });
-            });
-        }
-        catch (Exception ex)
-        {
-            Trace.WriteLine($"[MacTabbedHostWindow] CopySafeDiagnosticReport failed: {ex.Message}");
-        }
-    }
-
-    public string BuildSafeDiagnosticReport()
-    {
-        var sb = new StringBuilder();
-        string version = typeof(MacTabbedHostWindow).Assembly.GetName().Version?.ToString() ?? "unknown";
-        sb.AppendLine("=== MacSkua Safe Diagnostic Report ===");
-        sb.AppendLine($"Generated (UTC): {DateTimeOffset.UtcNow:O}");
-        sb.AppendLine($"MacSkua Version: {version}");
-        sb.AppendLine($"OS: {RuntimeInformation.OSDescription} ({RuntimeInformation.ProcessArchitecture})");
-        sb.AppendLine($"Launcher Tabs: {_tabs.Count}");
-        foreach (TabSession tab in _tabs)
-        {
-            string script = tab.ScriptRunning ? $"Running ({tab.ScriptName})" : "Idle";
-            string map = string.IsNullOrWhiteSpace(tab.Map) ? "-" : tab.Map;
-            sb.AppendLine($"  - Tab #{tab.Id} ({tab.DisplayName}) | Backend: {tab.Backend} | Abyssal: {tab.Abyssal} | Map: {map} | Script: {script}");
-        }
-
-        if (_rawTcpWindow is not null)
-        {
-            sb.AppendLine(_rawTcpWindow.GetDiagnosticSummary());
-        }
-        else
-        {
-            sb.AppendLine("SKADI Slots: window not open");
-        }
-
-        sb.AppendLine();
-        sb.AppendLine("--- Recent Crash / Diagnostic Logs (last 50 lines) ---");
-        try
-        {
-            string crashDir = Path.Combine(ClientFileSources.SkuaDIR, "crash_logs");
-            if (Directory.Exists(crashDir))
-            {
-                FileInfo? latest = new DirectoryInfo(crashDir)
-                    .GetFiles("*.log")
-                    .OrderByDescending(f => f.LastWriteTimeUtc)
-                    .FirstOrDefault();
-                if (latest is not null)
-                {
-                    sb.AppendLine($"Source: ~/Library/Application Support/MacSkua/crash_logs/{latest.Name}");
-                    string[] lines = File.ReadAllLines(latest.FullName);
-                    foreach (string line in lines.TakeLast(50))
-                        sb.AppendLine(line);
-                }
-                else
-                {
-                    sb.AppendLine("(no crash logs found)");
-                }
-            }
-            else
-            {
-                sb.AppendLine("(no crash_logs directory)");
-            }
-        }
-        catch (Exception ex)
-        {
-            sb.AppendLine($"(unable to read crash logs: {ex.Message})");
-        }
-
-        string safe = Skua.Core.Utils.CredentialRedactor.Redact(sb.ToString());
-        string userHome = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        if (!string.IsNullOrWhiteSpace(userHome))
-            safe = safe.Replace(userHome, "~", StringComparison.Ordinal);
-        return safe;
-    }
-
     private string _lastPluginsKey = string.Empty;
 
     private void RebuildPluginsMenu()
     {
-        if (_activeTab is null)
-            return;
+        if (_hostPlugins.Count == 0)
+            _hostPlugins = HostPluginLoader.LoadAll();
 
-        string key = string.Join("|", _activeTab.Plugins);
+        string tabKey = _activeTab is null ? string.Empty : string.Join("|", _activeTab.Plugins);
+        string hostKey = string.Join("|", _hostPlugins.Select(p => p.Name));
+        string key = $"{tabKey}||{hostKey}";
         if (key == _lastPluginsKey)
             return;
         _lastPluginsKey = key;
@@ -2281,7 +2284,30 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost
         viewPlugins.Click += MenuOpenWindow_Click;
         PluginsMenu.Items.Add(viewPlugins);
 
-        if (_activeTab.Plugins.Length > 0)
+        if (_hostPlugins.Count > 0)
+        {
+            PluginsMenu.Items.Add(new Separator());
+            foreach (IHostPlugin hostPlugin in _hostPlugins)
+            {
+                IHostPlugin capturedPlugin = hostPlugin;
+                MenuItem item = new() { Header = capturedPlugin.Name };
+                item.Click += (_, _) =>
+                {
+                    SuppressDeactivateHideBriefly();
+                    try
+                    {
+                        capturedPlugin.Open(this);
+                    }
+                    catch (Exception ex)
+                    {
+                        Trace.WriteLine($"[HostPlugin] Failed to open '{capturedPlugin.Name}': {ex.Message}");
+                    }
+                };
+                PluginsMenu.Items.Add(item);
+            }
+        }
+
+        if (_activeTab is not null && _activeTab.Plugins.Length > 0)
         {
             PluginsMenu.Items.Add(new Separator());
             foreach (string pluginName in _activeTab.Plugins)
@@ -2334,7 +2360,7 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost
         bool next = !tab.Abyssal;
         tab.Abyssal = next;
         ActiveAbyssalToggle.IsChecked = next;
-        ArmyAbyssalAllToggle.IsChecked = next;
+        SyncArmyToolbarToggles();
         UpdateOverlaysForActiveTab();
         RebuildTabBar();
         UpdateStatusBar();
@@ -2349,7 +2375,7 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost
         TabSession tab = _activeTab;
         tab.Abyssal = false;
         ActiveAbyssalToggle.IsChecked = false;
-        ArmyAbyssalAllToggle.IsChecked = false;
+        SyncArmyToolbarToggles();
         UpdateOverlaysForActiveTab();
         RebuildTabBar();
         UpdateStatusBar();
@@ -2362,7 +2388,7 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost
     {
         if (_activeTab is null) return;
         _activeTab.LagKiller = !_activeTab.LagKiller;
-        ArmyLagKillerAllToggle.IsChecked = _activeTab.LagKiller;
+        SyncArmyToolbarToggles();
         _ = SendTabCommandAsync(_activeTab, new { cmd = "setLagKiller", value = _activeTab.LagKiller });
     }
 
@@ -2370,7 +2396,7 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost
     {
         if (_activeTab is null) return;
         _activeTab.DisableFx = !_activeTab.DisableFx;
-        ArmyDisableFxAllToggle.IsChecked = _activeTab.DisableFx;
+        SyncArmyToolbarToggles();
         _ = SendTabCommandAsync(_activeTab, new { cmd = "setDisableFx", value = _activeTab.DisableFx });
     }
 
@@ -2378,7 +2404,7 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost
     {
         if (_activeTab is null) return;
         _activeTab.HidePlayers = !_activeTab.HidePlayers;
-        ArmyHidePlayersAllToggle.IsChecked = _activeTab.HidePlayers;
+        SyncArmyToolbarToggles();
         _ = SendTabCommandAsync(_activeTab, new { cmd = "setHidePlayers", value = _activeTab.HidePlayers });
     }
 
@@ -2403,52 +2429,88 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost
             _ = SendTabCommandAsync(_activeTab, new { cmd = "openBank" });
     }
 
+    private CancellationTokenSource? _armyStartCts;
+
+    private void CancelPendingArmyStart()
+    {
+        CancellationTokenSource? prev = Interlocked.Exchange(ref _armyStartCts, null);
+        if (prev is not null)
+        {
+            try { prev.Cancel(); } catch { }
+            try { prev.Dispose(); } catch { }
+        }
+    }
+
     private async void ArmyStartAll_Click(object? sender, RoutedEventArgs e)
     {
-        TabSession[] tabs = _tabs.ToArray();
+        CancelPendingArmyStart();
+        CancellationTokenSource cts = new();
+        _armyStartCts = cts;
+        CancellationToken ct = cts.Token;
 
-        if (tabs.Length > 0)
+        TabSession[] tabs = _tabs.Where(t => !t.IsClosing).ToArray();
+
+        try
         {
-            await SendTabCommandAsync(tabs[0], new { cmd = "configureScriptIfNeeded" }, timeoutMs: 300_000);
-        }
-
-        if (_rawTcpWindow is not null && _rawTcpWindow.HasConfiguredSlots)
-            _ = _rawTcpWindow.StartAllFromHostAsync(calledFromLauncherHost: tabs.Length > 0);
-
-        for (int i = 0; i < tabs.Length; i++)
-        {
-            TabSession tab = tabs[i];
-            string? res = await SendTabCommandAsync(tab, new { cmd = "startScript", silentConfig = true });
-            if (res is null)
-                _ = SendTabCommandAsync(tab, new { cmd = "startScript", silentConfig = true });
-            if (i < tabs.Length - 1)
-                await Task.Delay(600);
-        }
-
-        await Task.Delay(2500);
-        foreach (TabSession tab in tabs)
-        {
-            if (_closing || tab.IsClosing)
-                continue;
-            try
+            if (tabs.Length > 0)
             {
-                string? statusJson = await SendTabCommandAsync(tab, new { cmd = "getStatus" });
-                bool running = false;
-                if (!string.IsNullOrWhiteSpace(statusJson))
-                {
-                    using JsonDocument doc = JsonDocument.Parse(statusJson);
-                    if (doc.RootElement.TryGetProperty("scriptRunning", out var rEl))
-                        running = rEl.GetBoolean();
-                }
-                if (!running)
-                    _ = SendTabCommandAsync(tab, new { cmd = "startScript", silentConfig = true });
+                await SendTabCommandAsync(tabs[0], new { cmd = "configureScriptIfNeeded" }, timeoutMs: 300_000);
             }
-            catch { }
+
+            if (ct.IsCancellationRequested || _closing)
+                return;
+
+            if (_rawTcpWindow is not null && _rawTcpWindow.HasConfiguredSlots)
+                _ = _rawTcpWindow.StartAllFromHostAsync(calledFromLauncherHost: tabs.Length > 0);
+
+            for (int i = 0; i < tabs.Length; i++)
+            {
+                if (ct.IsCancellationRequested || _closing)
+                    return;
+
+                TabSession tab = tabs[i];
+                if (tab.IsClosing)
+                    continue;
+
+                string? res = await SendTabCommandAsync(tab, new { cmd = "startScript", silentConfig = true });
+                if (res is null && !ct.IsCancellationRequested && !_closing && !tab.IsClosing)
+                    _ = SendTabCommandAsync(tab, new { cmd = "startScript", silentConfig = true });
+                if (i < tabs.Length - 1)
+                    await Task.Delay(600, ct);
+            }
+
+            await Task.Delay(2500, ct);
+            foreach (TabSession tab in tabs)
+            {
+                if (ct.IsCancellationRequested || _closing || tab.IsClosing)
+                    return;
+                try
+                {
+                    string? statusJson = await SendTabCommandAsync(tab, new { cmd = "getStatus" });
+                    if (ct.IsCancellationRequested || _closing || tab.IsClosing)
+                        return;
+
+                    bool running = false;
+                    if (!string.IsNullOrWhiteSpace(statusJson))
+                    {
+                        using JsonDocument doc = JsonDocument.Parse(statusJson);
+                        if (doc.RootElement.TryGetProperty("scriptRunning", out var rEl))
+                            running = rEl.GetBoolean();
+                    }
+                    if (!running && !ct.IsCancellationRequested && !_closing && !tab.IsClosing)
+                        _ = SendTabCommandAsync(tab, new { cmd = "startScript", silentConfig = true });
+                }
+                catch { }
+            }
+        }
+        catch (OperationCanceledException)
+        {
         }
     }
 
     private void ArmyStopAll_Click(object? sender, RoutedEventArgs e)
     {
+        CancelPendingArmyStart();
         _rawTcpWindow?.StopAllFromHost();
 
         foreach (TabSession tab in _tabs.ToArray())
@@ -2583,7 +2645,12 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost
     private void OnWindowClosed(object? sender, EventArgs e)
     {
         _closing = true;
+        CancelPendingArmyStart();
         DisconnectSurfaceChannel();
+        foreach (IHostPlugin hostPlugin in _hostPlugins)
+        {
+            try { hostPlugin.Close(); } catch { }
+        }
         try { _rawTcpWindow?.Close(); } catch { }
         StrongReferenceMessenger.Default.UnregisterAll(this);
         _statusTimer?.Stop();

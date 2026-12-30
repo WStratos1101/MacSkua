@@ -17,6 +17,7 @@ namespace Skua.App.Avalonia;
 internal static class Program
 {
     private static string? _embeddedLifecycleLogPath;
+    private static IntPtr _macAppNapActivityToken;
 
     [STAThread]
     public static void Main(string[] args)
@@ -41,7 +42,71 @@ internal static class Program
 
         InstallGlobalCrashHandlers("client");
         InitializeAssemblyResolvers();
+        if (args is ["--compile-worker"])
+        {
+            RunCompilerWorker();
+            return;
+        }
+        DisableMacOsAppNap();
         RunApp(args);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void RunCompilerWorker()
+    {
+        Skua.Core.CompilerWorker.RunServer(Console.OpenStandardInput(), Console.OpenStandardOutput());
+    }
+
+    [DllImport("/usr/lib/libobjc.dylib", EntryPoint = "objc_getClass")]
+    private static extern IntPtr ObjC_GetClass(string name);
+
+    [DllImport("/usr/lib/libobjc.dylib", EntryPoint = "sel_registerName")]
+    private static extern IntPtr ObjC_RegisterName(string name);
+
+    [DllImport("/usr/lib/libobjc.dylib", EntryPoint = "objc_msgSend")]
+    private static extern IntPtr ObjC_MsgSend(IntPtr receiver, IntPtr selector);
+
+    [DllImport("/usr/lib/libobjc.dylib", EntryPoint = "objc_msgSend")]
+    private static extern IntPtr ObjC_MsgSend_Str(IntPtr receiver, IntPtr selector, string arg);
+
+    [DllImport("/usr/lib/libobjc.dylib", EntryPoint = "objc_msgSend")]
+    private static extern IntPtr ObjC_MsgSend_ULong_Ptr(IntPtr receiver, IntPtr selector, ulong options, IntPtr reason);
+
+    /// <summary>
+    /// Prevents macOS App Nap from throttling background bot timers and Flash/Ruffle callbacks
+    /// during long unattended sessions, while still respecting normal system sleep policies.
+    /// </summary>
+    private static void DisableMacOsAppNap()
+    {
+        if (!OperatingSystem.IsMacOS())
+            return;
+        try
+        {
+            IntPtr processInfoCls = ObjC_GetClass("NSProcessInfo");
+            IntPtr nsStringCls = ObjC_GetClass("NSString");
+            if (processInfoCls == IntPtr.Zero || nsStringCls == IntPtr.Zero)
+                return;
+
+            IntPtr processInfo = ObjC_MsgSend(processInfoCls, ObjC_RegisterName("processInfo"));
+            IntPtr reason = ObjC_MsgSend_Str(nsStringCls, ObjC_RegisterName("stringWithUTF8String:"), "MacSkua background automation");
+            if (processInfo == IntPtr.Zero || reason == IntPtr.Zero)
+                return;
+
+            // NSActivityUserInitiatedAllowingIdleSystemSleep (0x00FFFFFF): disables App Nap & timer coalescing.
+            const ulong NSActivityUserInitiatedAllowingIdleSystemSleep = 0x00FFFFFFUL;
+            IntPtr token = ObjC_MsgSend_ULong_Ptr(
+                processInfo,
+                ObjC_RegisterName("beginActivityWithOptions:reason:"),
+                NSActivityUserInitiatedAllowingIdleSystemSleep,
+                reason);
+            if (token != IntPtr.Zero)
+            {
+                _macAppNapActivityToken = ObjC_MsgSend(token, ObjC_RegisterName("retain"));
+            }
+        }
+        catch
+        {
+        }
     }
 
     private static void InstallGlobalCrashHandlers(string appTag)
@@ -170,14 +235,18 @@ internal static class Program
 
         AppDomain.CurrentDomain.AssemblyResolve += (sender, args) =>
         {
-            if (args.Name.Contains(".resources"))
+            if (args.Name.Contains(".resources", StringComparison.OrdinalIgnoreCase))
                 return null;
 
             Assembly? existing = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.FullName == args.Name);
             if (existing != null)
                 return existing;
 
-            string assemblyName = new AssemblyName(args.Name).Name + ".dll";
+            string? simpleName = new AssemblyName(args.Name).Name;
+            if (string.IsNullOrEmpty(simpleName))
+                return null;
+
+            string assemblyName = simpleName + ".dll";
             if (assembliesSet != null && assembliesSet.Contains(assemblyName))
             {
                 return Assembly.LoadFrom(Path.Combine(assembliesDir, assemblyName));
@@ -197,6 +266,12 @@ internal static class Program
         try
         {
             ClientFileSources.EnsureInitialized();
+            string? procPath = Environment.ProcessPath;
+            if (!string.IsNullOrWhiteSpace(procPath) &&
+                !Path.GetFileNameWithoutExtension(procPath).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
+            {
+                Skua.Core.CompilerWorker.ExecutablePath = procPath;
+            }
             bool isMacChildTab = !OperatingSystem.IsWindows() &&
                 args.Any(a => string.Equals(a, "--mac-tab", StringComparison.OrdinalIgnoreCase) ||
                               string.Equals(a, "--raw-tcp", StringComparison.OrdinalIgnoreCase));

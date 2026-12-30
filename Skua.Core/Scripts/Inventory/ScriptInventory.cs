@@ -50,9 +50,49 @@ public partial class ScriptInventory : IScriptInventory
 
     private const string ItemsPath = "world.myAvatar.items";
     private readonly ItemLookup<InventoryItem> _lookup;
+    private readonly FlashItemsReader<InventoryItem> _itemsReader = new(ItemsPath, i => i.Clone());
 
-    [ObjectBinding(ItemsPath, Default = "new()")]
-    private List<InventoryItem> _items;
+    public List<InventoryItem> Items
+    {
+        get
+        {
+            List<InventoryItem>? items = ReadItems();
+            for (int retry = 1; items is null && retry <= 3 && !Manager.ShouldExit; retry++)
+            {
+                Thread.Sleep(150);
+                items = ReadItems();
+            }
+            return items ?? new();
+        }
+    }
+
+    private List<InventoryItem>? ReadItems()
+    {
+        List<InventoryItem>? items;
+        try
+        {
+            items = _itemsReader.Read(Flash);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch
+        {
+            return null;
+        }
+        if (items is { Count: > 0 })
+            return items;
+
+        int held;
+        try { held = Flash.GetGameObject("world.myAvatar.items.length", -1); }
+        catch (OperationCanceledException) { throw; }
+        catch { held = -1; }
+
+        if (held == 0 || !Player.LoggedIn)
+            return items ?? new();
+        return null;
+    }
 
     [ObjectBinding("world.myAvatar.objData.iBagSlots")]
     private int _slots;
@@ -92,11 +132,25 @@ public partial class ScriptInventory : IScriptInventory
 
     public void EquipItem(int id)
     {
+        if (((IScriptInventory)this).TryGetItem(id, out InventoryItem? owned) && owned is { Equipped: true })
+            return;
+
         Wait.ForActionCooldown(GameActions.EquipItem);
         dynamic item = new ExpandoObject();
         item.ItemID = id;
         Flash.CallGameFunction("world.sendEquipItemRequest", item);
-        Wait.ForItemEquip(id);
+        if (Wait.ForItemEquip(id))
+            return;
+
+        // If equip was refused right after combat ended, pause briefly and retry once.
+        if (!Manager.ShouldExit && Player.Playing)
+        {
+            Thread.Sleep(500);
+            if (((IScriptInventory)this).TryGetItem(id, out InventoryItem? afterWait) && afterWait is { Equipped: true })
+                return;
+            Flash.CallGameFunction("world.sendEquipItemRequest", item);
+            Wait.ForItemEquip(id);
+        }
     }
 
     public void EquipUsableItem(InventoryItem? item)

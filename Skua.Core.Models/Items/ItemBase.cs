@@ -120,7 +120,10 @@ public class ItemBase
 
     public virtual ItemCategory Category => _category is not null
                 ? (ItemCategory)_category
-                : (ItemCategory)(_category = Enum.TryParse(CategoryString, true, out ItemCategory result) ? result : ItemCategory.Unknown);
+                : (ItemCategory)(_category = !string.IsNullOrWhiteSpace(CategoryString)
+                    && Enum.TryParse(CategoryString.Replace(" ", string.Empty), true, out ItemCategory result)
+                    ? result
+                    : ItemCategory.Unknown);
 
     /// <summary>
     /// Indicates if the item is a temporary item.

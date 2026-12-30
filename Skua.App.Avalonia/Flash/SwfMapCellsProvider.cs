@@ -35,7 +35,7 @@ public static class SwfMapCellsProvider
 
     private static HttpClient CreateHttpClient()
     {
-        HttpClient client = new()
+        HttpClient client = new(new HostAllowlistHandler(new HttpClientHandler()))
         {
             Timeout = TimeSpan.FromSeconds(8)
         };

@@ -391,7 +391,6 @@ Thumbs.db
 ehthumbs.db
 .DS_Store
 
-
 # Temporary and diagnostic crash files
 crash*.txt
 skua_global_*.txt

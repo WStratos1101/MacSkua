@@ -137,15 +137,15 @@ public sealed class LauncherAutopilotEngine : IDisposable
 
     private static SkadiAutopilotConfig LoadAutopilotConfig()
     {
-        return SkadiModuleLoader.TryLoad()?.LoadAutopilotConfig()
-            ?? new SkadiAutopilotConfig(
-                AntiCounter: true,
-                SmartHeal: true,
-                SmartHealThresholdPercent: 60,
-                EnableDropWhitelist: false,
-                DropWhitelistCsv: string.Empty,
-                EnableDropBlacklist: false,
-                DropBlacklistCsv: string.Empty);
+        // Keep Launcher Auto independent from SKADI companion settings (drop filters / heal / anti-counter).
+        return new SkadiAutopilotConfig(
+            AntiCounter: true,
+            SmartHeal: true,
+            SmartHealThresholdPercent: 60,
+            EnableDropWhitelist: false,
+            DropWhitelistCsv: string.Empty,
+            EnableDropBlacklist: false,
+            DropBlacklistCsv: string.Empty);
     }
 
     private async Task RunLoopAsync(long generation, CancellationToken ct)

@@ -174,9 +174,10 @@ public sealed class MacGameSurfaceHost : NativeControlHost
             }
             _nsView = view;
             _caLayer = layer;
+            return new PlatformHandle(_nsView, "NSView");
         }
 
-        return new PlatformHandle(_nsView, "NSView");
+        return base.CreateNativeControlCore(parent);
     }
 
     protected override void DestroyNativeControlCore(IPlatformHandle control)

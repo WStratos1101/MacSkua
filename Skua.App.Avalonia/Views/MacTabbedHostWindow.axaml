@@ -48,6 +48,11 @@
           <NativeMenuItem Header="Toggle Hide Players (Active Tab)" Click="NativeToggleHidePlayers_Click" />
           <NativeMenuItemSeparator />
           <NativeMenuItem Header="Check for MacSkua Updates..." Click="NativeCheckUpdates_Click" />
+          <NativeMenuItem Header="Check for SKADI Updates..." Click="NativeCheckSkadiUpdates_Click" />
+          <NativeMenuItem Header="Auto-Check Updates on Launch"
+                          ToggleType="CheckBox"
+                          IsChecked="True"
+                          Click="NativeToggleAutoCheckUpdates_Click" />
           <NativeMenuItem Header="Rollback to Previous Version..." Click="NativeRollback_Click" />
         </NativeMenu>
       </NativeMenuItem>
@@ -98,9 +103,9 @@
               <TextBlock Text="Manager" FontSize="11.5" FontWeight="Medium" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
-          <Button Click="OpenRawTcp_Click" Classes="top-nav-item" Height="24" Padding="8,0" ToolTip.Tip="Open SKADI Assistant (MacSkua x SKADI Assistant — Follow &amp; Assist up to 7 Raw TCP accounts)">
+          <ToggleButton x:Name="SkadiToggleButton" Click="OpenRawTcp_Click" Classes="top-nav-item" Height="24" Padding="8,0" ToolTip.Tip="Toggle SKADI Assistant (Left Settings + Right Squad &amp; Console)">
             <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-              <Border Width="16" Height="16" CornerRadius="8" ClipToBounds="True" VerticalAlignment="Center">
+              <Border Width="16" Height="16" CornerRadius="0" ClipToBounds="True" VerticalAlignment="Center">
                 <Panel>
                   <materialIcons:MaterialIcon x:Name="SkadiFallbackIcon" Kind="RobotOutline" Width="13" Height="13" Foreground="{DynamicResource SkuaMutedTextBrush}" />
                   <Image x:Name="SkadiToolbarIcon" Stretch="UniformToFill" IsVisible="False" />
@@ -108,7 +113,7 @@
               </Border>
               <TextBlock Text="SKADI" FontSize="11.5" FontWeight="Medium" VerticalAlignment="Center" />
             </StackPanel>
-          </Button>
+          </ToggleButton>
           <Border Width="1" Height="16" Background="{DynamicResource SkuaBorderBrush}" Margin="4,0" />
           <Button Click="ArmyStartAll_Click" Classes="top-nav-item" Height="24" Padding="7,0" ToolTip.Tip="Start Scripts on All Tabs">
             <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
@@ -258,6 +263,9 @@
             <MenuItem Header="Toggle LagKiller" Click="ActiveLagKiller_Click" />
             <MenuItem Header="Toggle Disable FX" Click="ActiveDisableFx_Click" />
             <MenuItem Header="Toggle Hide Players" Click="ActiveHidePlayers_Click" />
+            <Separator />
+            <MenuItem Header="Check for MacSkua Updates..." Click="MenuCheckUpdates_Click" />
+            <MenuItem Header="Check for SKADI Updates..." Click="MenuCheckSkadiUpdates_Click" />
           </MenuItem>
 
           <MenuItem Header="Tools &amp; Helpers">
@@ -287,6 +295,7 @@
             <MenuItem Header="Console" Click="MenuOpenWindow_Click" Tag="Console" />
             <MenuItem Header="Diagnostics" Click="MenuOpenWindow_Click" Tag="Diagnostics" />
             <MenuItem Header="Copy Safe Diagnostic Report" Click="CopySafeDiagnosticReport_Click" />
+            <MenuItem Header="Save All Logs..." Click="SaveAllLogs_Click" />
             <Separator />
             <MenuItem Header="Packet Spammer" Click="MenuOpenWindow_Click" Tag="Spammer" />
             <MenuItem Header="Packet Logger" Click="MenuOpenWindow_Click" Tag="Logger" />
@@ -300,50 +309,68 @@
       </DockPanel>
     </Border>
 
-    <!-- Row 2: Unified Single-Window Metal IOSurface Game Viewport -->
-    <Grid Grid.Row="2" Background="#141414">
-      <Border x:Name="ViewportContainer"
-              Background="#141414"
-              Focusable="True"
-              PointerPressed="Viewport_PointerPressed"
-              PointerMoved="Viewport_PointerMoved"
-              PointerReleased="Viewport_PointerReleased"
-              PointerExited="Viewport_PointerExited"
-              PointerWheelChanged="Viewport_PointerWheelChanged"
-              KeyDown="Viewport_KeyDown"
-              KeyUp="Viewport_KeyUp"
-              TextInput="Viewport_TextInput">
-        <controls:MacGameSurfaceHost x:Name="GameSurfaceHost" IsVisible="False" />
-      </Border>
+    <!-- Row 2: Unified Single-Window Metal IOSurface Game Viewport + Embedded SKADI Left/Right Docks -->
+    <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto" Background="#141414">
+      <Border x:Name="SkadiLeftDockHost"
+              Grid.Column="0"
+              Width="226"
+              IsVisible="False"
+              Background="#0F1116"
+              BorderBrush="#1A1D24"
+              BorderThickness="0,0,1,0" />
 
-      <StackPanel x:Name="LoadingOverlay"
-                  HorizontalAlignment="Center"
-                  VerticalAlignment="Center"
-                  Spacing="8"
-                  IsVisible="True">
-        <ProgressBar Width="160" Height="4" IsIndeterminate="True" />
-        <TextBlock x:Name="LoadingText"
-                   Text="Starting client..."
-                   Foreground="{DynamicResource SkuaMutedTextBrush}"
-                   FontSize="12"
-                   HorizontalAlignment="Center" />
-      </StackPanel>
+      <Grid Grid.Column="1" Background="#141414">
+        <Border x:Name="ViewportContainer"
+                Background="#141414"
+                Focusable="True"
+                PointerPressed="Viewport_PointerPressed"
+                PointerMoved="Viewport_PointerMoved"
+                PointerReleased="Viewport_PointerReleased"
+                PointerExited="Viewport_PointerExited"
+                PointerWheelChanged="Viewport_PointerWheelChanged"
+                KeyDown="Viewport_KeyDown"
+                KeyUp="Viewport_KeyUp"
+                TextInput="Viewport_TextInput">
+          <controls:MacGameSurfaceHost x:Name="GameSurfaceHost" IsVisible="False" />
+        </Border>
 
-      <Grid x:Name="AbyssalOverlay"
-            Background="{DynamicResource SkuaPageBrush}"
-            IsVisible="False">
-        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
-          <materialIcons:MaterialIcon Kind="MonitorOff" Width="28" Height="28" Foreground="{DynamicResource SkuaMutedTextBrush}" HorizontalAlignment="Center" />
-          <TextBlock Foreground="{DynamicResource SkuaTextBrush}" HorizontalAlignment="Center" FontSize="15" FontWeight="SemiBold" Text="Abyssal mode" />
-          <TextBlock Foreground="{DynamicResource SkuaMutedTextBrush}" HorizontalAlignment="Center" FontSize="12" Text="Zero-render mode active — GPU paused, AS3 &amp; scripts running at low memory" />
-          <Button Content="Resume viewport"
-                  Classes="skua-button"
-                  Click="ResumeFromAbyssal_Click"
-                  HorizontalAlignment="Center"
-                  Margin="0,8,0,0"
-                  Padding="12,0" />
+        <StackPanel x:Name="LoadingOverlay"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Spacing="8"
+                    IsVisible="True">
+          <ProgressBar Width="160" Height="4" IsIndeterminate="True" />
+          <TextBlock x:Name="LoadingText"
+                     Text="Starting client..."
+                     Foreground="{DynamicResource SkuaMutedTextBrush}"
+                     FontSize="12"
+                     HorizontalAlignment="Center" />
         </StackPanel>
+
+        <Grid x:Name="AbyssalOverlay"
+              Background="{DynamicResource SkuaPageBrush}"
+              IsVisible="False">
+          <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
+            <materialIcons:MaterialIcon Kind="MonitorOff" Width="28" Height="28" Foreground="{DynamicResource SkuaMutedTextBrush}" HorizontalAlignment="Center" />
+            <TextBlock Foreground="{DynamicResource SkuaTextBrush}" HorizontalAlignment="Center" FontSize="15" FontWeight="SemiBold" Text="Abyssal mode" />
+            <TextBlock Foreground="{DynamicResource SkuaMutedTextBrush}" HorizontalAlignment="Center" FontSize="12" Text="Zero-render mode active — GPU paused, AS3 &amp; scripts running at low memory" />
+            <Button Content="Resume viewport"
+                    Classes="skua-button"
+                    Click="ResumeFromAbyssal_Click"
+                    HorizontalAlignment="Center"
+                    Margin="0,8,0,0"
+                    Padding="12,0" />
+          </StackPanel>
+        </Grid>
       </Grid>
+
+      <Border x:Name="SkadiRightDockHost"
+              Grid.Column="2"
+              Width="248"
+              IsVisible="False"
+              Background="#0D0E11"
+              BorderBrush="#1A1D24"
+              BorderThickness="1,0,0,0" />
     </Grid>
 
     <!-- Row 3: Status Bar -->
@@ -360,6 +387,29 @@
                    FontSize="11"
                    Foreground="{DynamicResource SkuaMutedTextBrush}"
                    VerticalAlignment="Center" />
+        <Button x:Name="UpdateBadgeButton"
+                DockPanel.Dock="Right"
+                IsVisible="False"
+                Click="UpdateBadgeButton_Click"
+                Margin="0,0,10,0"
+                Padding="7,1"
+                Height="18"
+                CornerRadius="0"
+                Background="#1A1D24"
+                BorderBrush="#E11D48"
+                BorderThickness="1"
+                VerticalAlignment="Center"
+                ToolTip.Tip="Click to view available update">
+          <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+            <Border Width="6" Height="6" CornerRadius="3" Background="#F43F5E" VerticalAlignment="Center" />
+            <TextBlock x:Name="UpdateBadgeText"
+                       Text="Update"
+                       FontSize="10.5"
+                       FontWeight="SemiBold"
+                       Foreground="#F1F5F9"
+                       VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
         <TextBlock x:Name="StatusText"
                    Text="MacSkua Ready"
                    FontSize="11"

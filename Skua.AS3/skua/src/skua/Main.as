@@ -334,6 +334,88 @@ public class Main extends MovieClip {
         return JSON.stringify(obj);
     }
 
+    /**
+     * A big list as "stamp|JSON", or "=" when its stamp is still the given one.
+     * Avoids re-serializing large inventory/bank/quest arrays on Ruffle's single thread when unchanged.
+     * An empty answer means the stamp could not be made.
+     */
+    public static function getListIfChanged(path:String, kind:String, stamp:String):String {
+        try {
+            var list:* = _getObjectS(instance.game, path);
+            if (list == null) return '-|null';
+            var now:String = kind == 'quests' ? questsStamp(list) : itemsStamp(list);
+            if (now == stamp) return '=';
+            return now + '|' + JSON.stringify(list);
+        } catch (ex:Error) {
+        }
+        return '';
+    }
+
+    private static var _hashA:int;
+    private static var _hashB:int;
+
+    private static function mix(value:*):void {
+        var n:int;
+        if (value is String) {
+            var text:String = value;
+            n = text.length + 1;
+            for (var i:int = 0; i < text.length; i++) n = n * 31 + text.charCodeAt(i);
+        } else {
+            n = value == null ? -7 : int(value);
+        }
+        _hashA = _hashA * 31 + n;
+        _hashB = (_hashB ^ n) * 16777619;
+    }
+
+    private static function itemsStamp(list:*):String {
+        _hashA = 17;
+        _hashB = -2128831035;
+        var count:int = 0;
+        for each (var item:* in list) {
+            count++;
+            if (item == null) {
+                mix(null);
+                continue;
+            }
+            mix(item.ItemID);
+            mix(item.CharItemID);
+            mix(item.iQty);
+            mix(item.iStk);
+            mix(item.bEquip);
+            mix(item.bWear);
+            mix(item.iLvl);
+            mix(item.EnhLvl);
+            mix(item.EnhPatternID);
+            mix(item.ProcID);
+        }
+        return count + '.' + _hashA + '.' + _hashB;
+    }
+
+    private static function questsStamp(tree:*):String {
+        _hashA = 17;
+        _hashB = -2128831035;
+        var count:int = 0;
+        for each (var quest:* in tree) {
+            count++;
+            if (quest == null) {
+                mix(null);
+                continue;
+            }
+            mix(quest.QuestID);
+            mix(quest.status);
+            mix(quest.iSlot);
+            mix(quest.iValue);
+            mix(quest.oItems != null);
+            mix(quest.oReqd != null);
+            mix(quest.oRewards != null);
+            mix(quest.reward == null ? -1 : quest.reward.length);
+            for each (var need:* in quest.turnin) {
+                mix(need.ItemID);
+                mix(need.iQty);
+            }
+        }
+        return count + '.' + _hashA + '.' + _hashB;
+    }
 
     private static function getProperties(obj:*):String {
         var p:*;

@@ -170,6 +170,14 @@ else
     pass "MacSkua.dll (MIT host) is 100% free of proprietary SKADI implementation"
 fi
 
+if [[ "${MACSKUA_ALLOW_LEGACY_MUGETSU:-0}" == "1" ]]; then
+    pass "Mugetsu legacy override active (MACSKUA_ALLOW_LEGACY_MUGETSU=1)"
+elif grep -aq "2\.0\.3-skua" "${MACOS_DIR}/MacSkuaPlayer/MacSkuaPlayer" 2>/dev/null || ! grep -aq "3\.0\.0-skua" "${MACOS_DIR}/MacSkuaPlayer/MacSkuaPlayer" 2>/dev/null; then
+    fail "MacSkuaPlayer is not Mugetsu 3.0.0 (legacy 2.0.3 is locked unless MACSKUA_ALLOW_LEGACY_MUGETSU=1)"
+else
+    pass "MacSkuaPlayer core verified: Mugetsu 3.0.0-skua (legacy 2.0.3 locked)"
+fi
+
 echo "==> Audit summary: ${PASS} passed, ${FAIL} failed."
 if [[ "${FAIL}" -gt 0 ]]; then
     exit 1

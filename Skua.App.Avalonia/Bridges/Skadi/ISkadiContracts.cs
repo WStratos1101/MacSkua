@@ -68,18 +68,52 @@ public interface ISkadiHost
 }
 
 /// <summary>
+/// Read-only per-slot telemetry snapshot optionally exposed by SKADI for host-level monitoring plugins.
+/// </summary>
+public sealed record SkadiSlotTelemetry(
+    string Username,
+    bool Online,
+    string Map,
+    string Cell,
+    string ClassName,
+    string Role,
+    int Hp,
+    int MaxHp,
+    string ScriptName,
+    bool ScriptRunning,
+    bool AssistActive,
+    string AssistLabel,
+    int DeathCount,
+    int DisconnectCount,
+    DateTime ConnectedUtc);
+
+/// <summary>
+/// Read-only telemetry event emitted by a SKADI slot (Death, Disconnect, Reconnect, Quest, Script).
+/// </summary>
+public sealed record SkadiTelemetryEvent(
+    DateTime TimestampUtc,
+    string Username,
+    string Category,
+    string Message);
+
+/// <summary>
 /// Handle to the companion window created by the SKADI Assistant module.
 /// </summary>
 public interface ISkadiWindow
 {
     Window Window { get; }
+    Control? LeftDockControl { get; }
+    Control? RightDockControl { get; }
     string ActiveLeaderUsername { get; }
     bool HasConfiguredSlots { get; }
 
+    void OnDockVisibilityChanged(bool visible);
     void RefreshLeaders();
     void ForwardLeaderQuestEvents(string leaderName, IReadOnlyList<(string Action, int QuestId)> events);
     void ForwardLeaderMap(string leaderName, string fullMap, string cell = "", string pad = "", string leaderClass = "");
     string GetDiagnosticSummary();
+    IReadOnlyList<SkadiSlotTelemetry> GetSquadTelemetry() => Array.Empty<SkadiSlotTelemetry>();
+    IReadOnlyList<SkadiTelemetryEvent> DrainTelemetryEvents() => Array.Empty<SkadiTelemetryEvent>();
     Task StartAllFromHostAsync(bool calledFromLauncherHost = false);
     void StopAllFromHost();
     void LoadBotScriptFromHost(string path);

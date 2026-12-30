@@ -30,6 +30,8 @@ public class InventoryItem : ItemBase
     [JsonProperty("EnhLvl")]
     public virtual int EnhancementLevel { get; set; }
 
+    public InventoryItem Clone() => (InventoryItem)MemberwiseClone();
+
     public override bool Equals(object? obj)
     {
         return obj is InventoryItem item && item.ID == ID && item.CharItemID == CharItemID;

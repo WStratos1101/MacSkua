@@ -20,6 +20,18 @@ public static class SkadiModuleLoader
     public static string? LoadedPath => _loadedPath;
     public static string? LastError => _lastError;
 
+    public static void ResetIfNotLoaded()
+    {
+        lock (Sync)
+        {
+            if (_module is null)
+            {
+                _attempted = false;
+                _lastError = null;
+            }
+        }
+    }
+
     public static ISkadiModule? TryLoad() => TryLoad(out _);
 
     public static ISkadiModule? TryLoad(out string? error)
@@ -75,7 +87,7 @@ public static class SkadiModuleLoader
         }
     }
 
-    private static string[] GetCandidatePaths()
+    internal static string[] GetCandidatePaths()
     {
         string? envOverride = Environment.GetEnvironmentVariable("MACSKUA_SKADI_DLL");
         string userAppSupport = Path.Combine(
@@ -87,9 +99,40 @@ public static class SkadiModuleLoader
         string bundledPath = Path.Combine(AppContext.BaseDirectory, "Modules", "SKADI", "MacSkua.Skadi.dll");
         string siblingPath = Path.Combine(AppContext.BaseDirectory, "MacSkua.Skadi.dll");
 
-        return new[] { envOverride ?? string.Empty, macUserSupport, userAppSupport, bundledPath, siblingPath }
+        return OrderCandidatesByVersion(envOverride, new[] { bundledPath, siblingPath, macUserSupport, userAppSupport });
+    }
+
+    internal static string[] OrderCandidatesByVersion(string? envOverride, string[] defaultCandidates)
+    {
+        var list = defaultCandidates
             .Where(p => !string.IsNullOrWhiteSpace(p))
             .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
+            .Select((path, index) => (Path: path, Index: index, Exists: File.Exists(path), Version: TryReadAssemblyVersion(path)))
+            .OrderByDescending(x => x.Exists)
+            .ThenByDescending(x => x.Version)
+            .ThenBy(x => x.Index) // bundledPath (index 0) wins ties over older/equal user-dir copies
+            .Select(x => x.Path)
+            .ToList();
+
+        if (!string.IsNullOrWhiteSpace(envOverride))
+        {
+            list.RemoveAll(p => string.Equals(p, envOverride, StringComparison.OrdinalIgnoreCase));
+            list.Insert(0, envOverride);
+        }
+
+        return list.ToArray();
+    }
+
+    private static Version TryReadAssemblyVersion(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+                return AssemblyName.GetAssemblyName(path).Version ?? new Version(0, 0, 0, 0);
+        }
+        catch
+        {
+        }
+        return new Version(0, 0, 0, 0);
     }
 }

@@ -225,6 +225,12 @@ public partial class ScriptOption : ObservableRecipient, IScriptOption, IOptionD
     partial void OnAbyssalModeChanged(bool value)
     {
         OnPropertyChanged(nameof(HeadlessMode));
+        // On macOS, MacTabBackendHost owns the single serialized Abyssal transition
+        // (capturing/restoring exact FPS, quality, volume, QoS, and GC) so we do not
+        // clobber pre-Abyssal user settings here.
+        if (OperatingSystem.IsMacOS())
+            return;
+
         try
         {
             if (value)
