@@ -3,8 +3,8 @@ SKADI ASSISTANT — PROPRIETARY LICENSE (ALL RIGHTS RESERVED)
 © 2026 Wstratos & Nguyen Gia Bao. All rights reserved.
 Bản quyền thuộc về Wstratos và Nguyễn Gia Bảo.
 
-Version / Phiên bản: 2.5.0
-Official Release Date: 2026-12-27 (UTC+7)
+Applies To / Phạm vi phiên bản: All versions (v2.4.0 and all subsequent releases)
+Initial Official Release Date: 2026-12-27 (UTC+7)
 Canonical Repository: https://github.com/WStratos1101/SKADI
 Distribution Partnership: MacSkua x SKADI Assistant
 
@@ -12,28 +12,34 @@ Distribution Partnership: MacSkua x SKADI Assistant
 This license applies exclusively to SKADI Assistant, an independent proprietary
 module authored and owned exclusively by Wstratos & Nguyen Gia Bao, including:
 
-  - MacSkua.Skadi (source project, assembly MacSkua.Skadi.dll, embedded assets)
-  - Raw TCP SmartFox headless engine, aura/skill catalogs, assist & ultra boss
-    strategies, configuration schemas, UI views, and SKADI_GUIDE.md.
+  - MacSkua.Skadi (all source code under src/, assembly MacSkua.Skadi.dll,
+    embedded assets, and packaging tools)
+  - Raw TCP SmartFox headless engine, packet/state/action engines, aura/skill
+    catalogs, assist, Ultra Boss & Ultra ALL strategies/coordinators,
+    loadout/bank/gear/potion/scroll services, configuration schemas, UI views
+    and dialogs, and SKADI_GUIDE.md (including illustrations).
 
 (Any third-party names or character references used solely for naming
 inspiration — such as Skadi / Seaborn from Arknights — remain the property of
 their respective owners.)
 
 2. Partnership Distribution ("MacSkua x SKADI Assistant")
-SKADI Assistant is bundled in official MacSkua release packages (Apple Silicon,
-Intel, and local test builds) strictly as an independent partner binary module
-(`Modules/SKADI/MacSkua.Skadi.dll`) loaded dynamically at runtime via the thin
-MIT host bridge (`ISkadiHost` / `ISkadiModule`).
-Bundling SKADI Assistant alongside MacSkua does NOT place SKADI Assistant under
-the MIT License, GPL-3.0, or any open-source license, and does NOT grant any
-rights to fork, copy, redistribute, or claim ownership over SKADI Assistant
-through the MacSkua repository or its upstream licenses.
+SKADI Assistant is distributed in official MacSkua release packages (macOS
+Apple Silicon, macOS Intel, Windows, and local test builds) strictly as an
+independent partner binary module (`Modules/SKADI/MacSkua.Skadi.dll`, or
+updated independently via the official SKADI release channel) loaded
+dynamically at runtime via the thin MIT host bridge (`ISkadiHost` /
+`ISkadiModule`).
+Bundling or loading SKADI Assistant alongside MacSkua does NOT place SKADI
+Assistant under the MIT License, GPL-3.0, or any open-source license, and does
+NOT grant any rights to fork, copy, redistribute, or claim ownership over SKADI
+Assistant through the MacSkua repository or its upstream licenses.
 
 3. Grant of Personal Use License
 Permission is granted solely to download and run unmodified official release
-builds of MacSkua x SKADI Assistant containing `MacSkua.Skadi.dll` for personal,
-non-commercial use.
+builds of MacSkua x SKADI Assistant containing `MacSkua.Skadi.dll` (and
+official standalone SKADI module updates from the canonical repository) for
+personal, non-commercial use.
 
 4. Restrictions
 Except as expressly permitted by applicable law or with prior written consent
@@ -52,7 +58,7 @@ from the rights holders (Wstratos & Nguyen Gia Bao), you may NOT:
 SKADI Assistant executes strictly in the .NET host layer as a separate assembly
 (`MacSkua.Skadi.dll`) and does NOT link into `MacSkuaPlayer` (GPL-3.0). It is
 explicitly excluded from the MIT License governing MacSkua and upstream
-components (`auqw/skua`, `ArrowDev123/Skua`, `VibeSkua`).
+components (`auqw/skua`, `ArrowDev123/Skua`, `VibeSkua`, `Bonxie`).
 
 6. Disclaimer of Warranty
 SKADI Assistant is provided "AS IS", without warranty of any kind, express or
