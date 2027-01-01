@@ -15,7 +15,7 @@
                 Background="{DynamicResource SkuaSurfaceBrush}"
                 BorderBrush="{DynamicResource SkuaBorderBrush}"
                 BorderThickness="1"
-                CornerRadius="8"
+                CornerRadius="0"
                 Padding="0"
                 HorizontalAlignment="Stretch">
         <Expander.Header>

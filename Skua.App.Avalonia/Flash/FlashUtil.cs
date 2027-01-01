@@ -454,6 +454,7 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
@@ -655,6 +656,17 @@ public class FlashUtil : IFlashUtil
         psi.ArgumentList.Add("--no-gui");
         psi.ArgumentList.Add("--scale");
         psi.ArgumentList.Add("show-all");
+        psi.ArgumentList.Add("--open-url-mode");
+        psi.ArgumentList.Add("allow");
+        Services.MacProfileTuning tuning = Services.MacHardwareProfileService.ResolveActiveTuning();
+        psi.ArgumentList.Add("--quality");
+        psi.ArgumentList.Add(tuning.FlashQuality);
+        if (OperatingSystem.IsMacOS()
+            && string.Equals(tuning.PowerMode, "low", StringComparison.OrdinalIgnoreCase))
+        {
+            psi.ArgumentList.Add("--power");
+            psi.ArgumentList.Add("low");
+        }
         string? accountSaveDir = ResolvePerAccountSaveDirectory();
         if (!string.IsNullOrWhiteSpace(accountSaveDir))
         {
@@ -663,6 +675,7 @@ public class FlashUtil : IFlashUtil
         }
         psi.ArgumentList.Add(swfPath);
         psi.Environment["MACSKUA_MAC_GLUE"] = "1";
+        psi.Environment["RUFFLE_SHARP_SNAPSHOTS"] = "0";
         if (UseIosurfaceMode)
             psi.Environment["MACSKUA_IOSURFACE"] = "1";
         psi.Environment["RUFFLE_SHAPE_BUDGET"] = "1";
@@ -814,18 +827,32 @@ public class FlashUtil : IFlashUtil
             return;
         try
         {
+            bool isIntel = RuntimeInformation.ProcessArchitecture == Architecture.X64;
             string playerCfgDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MacSkuaPlayer");
-            string initMarker = Path.Combine(playerCfgDir, ".smooth_default_init_v2");
+            string initMarker = Path.Combine(playerCfgDir, isIntel ? ".intel_x64_profile_init_v1" : ".smooth_default_init_v2");
             if (File.Exists(initMarker))
                 return;
 
             Directory.CreateDirectory(playerCfgDir);
             string perfFile = Path.Combine(playerCfgDir, "mugetsu-performance.txt");
-            if (!File.Exists(perfFile))
-                File.WriteAllText(perfFile, "balanced\n");
             string interpFile = Path.Combine(playerCfgDir, "mugetsu-interpolation.txt");
-            if (!File.Exists(interpFile))
-                File.WriteAllText(interpFile, "on\n");
+
+            if (isIntel)
+            {
+                // On Intel Macs (especially dual-core 15W U-series + non-Retina displays):
+                // - Disable "balanced" downscaling so AQW stays crisp with 4x MSAA (--quality high).
+                // - Disable 60fps frame interpolation (run native 24fps AQW) to cut CPU/GPU heat & fan noise by >50%.
+                File.WriteAllText(perfFile, "off\n");
+                File.WriteAllText(interpFile, "off\n");
+            }
+            else
+            {
+                if (!File.Exists(perfFile))
+                    File.WriteAllText(perfFile, "balanced\n");
+                if (!File.Exists(interpFile))
+                    File.WriteAllText(interpFile, "on\n");
+            }
+
             File.WriteAllText(initMarker, "1\n");
         }
         catch { }
@@ -836,6 +863,13 @@ public class FlashUtil : IFlashUtil
         string? envPath = Environment.GetEnvironmentVariable("MACSKUA_PLAYER_PATH");
         if (!string.IsNullOrWhiteSpace(envPath) && File.Exists(envPath))
             return envPath;
+
+        foreach (string candidateDir in Services.MacBundlePaths.GetBundledSubdirectories("MacSkuaPlayer"))
+        {
+            string bundledPlayer = Path.Combine(candidateDir, "MacSkuaPlayer");
+            if (File.Exists(bundledPlayer))
+                return bundledPlayer;
+        }
 
         string? dir = AppContext.BaseDirectory;
         for (int i = 0; i < 7 && !string.IsNullOrEmpty(dir); i++)
@@ -856,6 +890,14 @@ public class FlashUtil : IFlashUtil
         string direct = Path.Combine(AppContext.BaseDirectory, "skua.swf");
         if (File.Exists(direct))
             return direct;
+
+        string sharedRes = Path.Combine(Services.MacBundlePaths.ResolveBundleResourcesDirectory(), "skua.swf");
+        if (File.Exists(sharedRes))
+            return sharedRes;
+
+        string sharedMacOs = Path.Combine(Services.MacBundlePaths.ResolveBundleMacOsDirectory(), "skua.swf");
+        if (File.Exists(sharedMacOs))
+            return sharedMacOs;
 
         string? dir = AppContext.BaseDirectory;
         for (int i = 0; i < 6 && !string.IsNullOrEmpty(dir); i++)

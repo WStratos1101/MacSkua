@@ -265,11 +265,11 @@
             </Border>
 
             <!-- Busy: blocks the list until the task ends or is cancelled -->
-            <Border Background="#B0000000" CornerRadius="8" IsVisible="{Binding IsBusy}">
+            <Border Background="#B0000000" CornerRadius="0" IsVisible="{Binding IsBusy}">
                 <Border Background="{DynamicResource SkuaSurfaceBrush}"
                         BorderBrush="{DynamicResource SkuaBorderBrush}"
                         BorderThickness="1"
-                        CornerRadius="12"
+                        CornerRadius="0"
                         Padding="28,24"
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center"

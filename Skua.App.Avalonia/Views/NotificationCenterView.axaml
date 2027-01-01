@@ -42,7 +42,7 @@
     </ListBox>
 
     <Border Grid.Row="1" Background="{DynamicResource SkuaSurfaceBrush}"
-            BorderBrush="{DynamicResource SkuaBorderBrush}" BorderThickness="1" CornerRadius="8">
+            BorderBrush="{DynamicResource SkuaBorderBrush}" BorderThickness="1" CornerRadius="0">
       <Panel>
         <!-- Click to select lines (like Logs); Ctrl+C or Copy copies them -->
         <ListBox x:Name="FeedList" ItemsSource="{Binding FilteredNotifications}" Background="Transparent"

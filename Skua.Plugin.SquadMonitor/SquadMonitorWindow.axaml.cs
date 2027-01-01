@@ -22,7 +22,6 @@ public partial class SquadMonitorWindow : Window
     private DispatcherTimer? _refreshTimer;
     private HostPluginSnapshot? _lastSnapshot;
     private string _selectedCategory = "All";
-    private bool _isClosed;
 
     private static readonly IBrush BrushOnline = new SolidColorBrush(Color.Parse("#4ADE80"));
     private static readonly IBrush BrushOffline = new SolidColorBrush(Color.Parse("#64748B"));
@@ -63,7 +62,6 @@ public partial class SquadMonitorWindow : Window
 
     private void OnWindowClosed(object? sender, EventArgs e)
     {
-        _isClosed = true;
         if (_refreshTimer is not null)
         {
             _refreshTimer.Stop();
@@ -102,8 +100,7 @@ public partial class SquadMonitorWindow : Window
         try
         {
             await Clipboard.SetTextAsync(sb.ToString());
-            if (!_isClosed)
-                FooterStatusText.Text = $"Copied squad summary at {DateTime.Now:HH:mm:ss}";
+            FooterStatusText.Text = $"Copied squad summary at {DateTime.Now:HH:mm:ss}";
         }
         catch
         {
@@ -124,6 +121,7 @@ public partial class SquadMonitorWindow : Window
     {
         if (_context is null)
             return;
+
         HostPluginSnapshot snap;
         try
         {
@@ -195,7 +193,7 @@ public partial class SquadMonitorWindow : Window
             {
                 Width = 8,
                 Height = 8,
-                CornerRadius = new CornerRadius(4),
+                CornerRadius = new CornerRadius(0),
                 Background = m.Online ? BrushOnline : BrushOffline,
                 VerticalAlignment = VerticalAlignment.Center
             });
@@ -216,7 +214,7 @@ public partial class SquadMonitorWindow : Window
             var badge = new Border
             {
                 Background = isSkadi ? BrushSkadiBadge : BrushTabBadge,
-                CornerRadius = new CornerRadius(4),
+                CornerRadius = new CornerRadius(0),
                 Padding = new Thickness(6, 2),
                 HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -285,7 +283,7 @@ public partial class SquadMonitorWindow : Window
                 modePanel.Children.Add(new Border
                 {
                     Background = BrushAbyssalBadge,
-                    CornerRadius = new CornerRadius(4),
+                    CornerRadius = new CornerRadius(0),
                     Padding = new Thickness(5, 1),
                     Child = new TextBlock
                     {
@@ -335,7 +333,7 @@ public partial class SquadMonitorWindow : Window
             MembersPanel.Children.Add(new Border
             {
                 Background = BrushRowBg,
-                CornerRadius = new CornerRadius(6),
+                CornerRadius = new CornerRadius(0),
                 Padding = new Thickness(8, 6),
                 Child = grid
             });

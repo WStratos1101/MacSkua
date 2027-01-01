@@ -13,7 +13,7 @@
             Background="{DynamicResource SkuaSurfaceBrush}"
             BorderBrush="{DynamicResource SkuaBorderBrush}"
             BorderThickness="1"
-            CornerRadius="8"
+            CornerRadius="0"
             Padding="8">
       <ListBox ItemsSource="{Binding Tabs}"
                SelectedItem="{Binding SelectedTab, Mode=TwoWay}"
@@ -25,7 +25,7 @@
           <Style Selector="ListBoxItem">
             <Setter Property="Padding" Value="14,6" />
             <Setter Property="Margin" Value="0,0,6,0" />
-            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="CornerRadius" Value="0" />
             <Setter Property="Background" Value="{DynamicResource SkuaSurfaceAltBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource SkuaBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
@@ -74,7 +74,7 @@
         <Border Background="{DynamicResource SkuaSurfaceBrush}"
                 BorderBrush="{DynamicResource SkuaBorderBrush}"
                 BorderThickness="1"
-                CornerRadius="8"
+                CornerRadius="0"
                 Padding="14"
                 IsVisible="{Binding SelectedTab, Converter={x:Static ObjectConverters.Equal}, ConverterParameter='Palette &amp; Accents'}">
           <StackPanel Spacing="14">
@@ -122,7 +122,7 @@
         <Border Background="{DynamicResource SkuaSurfaceBrush}"
                 BorderBrush="{DynamicResource SkuaBorderBrush}"
                 BorderThickness="1"
-                CornerRadius="8"
+                CornerRadius="0"
                 Padding="14"
                 IsVisible="{Binding SelectedTab, Converter={x:Static ObjectConverters.Equal}, ConverterParameter='Theme Library'}">
           <sharedTheming:ThemeLibraryPanel />
@@ -132,7 +132,7 @@
         <Border Background="{DynamicResource SkuaSurfaceBrush}"
                 BorderBrush="{DynamicResource SkuaBorderBrush}"
                 BorderThickness="1"
-                CornerRadius="8"
+                CornerRadius="0"
                 Padding="14"
                 IsVisible="{Binding SelectedTab, Converter={x:Static ObjectConverters.Equal}, ConverterParameter='Custom Backgrounds'}">
           <StackPanel Spacing="12">

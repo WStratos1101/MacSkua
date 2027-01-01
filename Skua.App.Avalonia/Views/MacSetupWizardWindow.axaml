@@ -1,0 +1,245 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Skua.App.Avalonia.Views.MacSetupWizardWindow"
+        Title="MacSkua Setup Wizard"
+        Width="640"
+        Height="520"
+        CanResize="False"
+        WindowStartupLocation="CenterScreen"
+        Background="#0D0E11"
+        Foreground="#E5E7EB">
+
+  <Window.Styles>
+    <Style Selector="Button.wiz-primary">
+      <Setter Property="Background" Value="#F1F5F9" />
+      <Setter Property="Foreground" Value="#0D0E11" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Padding" Value="18,8" />
+    </Style>
+    <Style Selector="Button.wiz-primary:disabled">
+      <Setter Property="Background" Value="#252830" />
+      <Setter Property="Foreground" Value="#6B7280" />
+    </Style>
+    <Style Selector="Button.wiz-secondary">
+      <Setter Property="Background" Value="#171A21" />
+      <Setter Property="Foreground" Value="#E5E7EB" />
+      <Setter Property="BorderBrush" Value="#2A2E39" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Padding" Value="14,8" />
+    </Style>
+    <Style Selector="Button.wiz-fix">
+      <Setter Property="Background" Value="#E11D48" />
+      <Setter Property="Foreground" Value="#FFFFFF" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Padding" Value="12,6" />
+    </Style>
+    <Style Selector="RadioButton.arch-card">
+      <Setter Property="Background" Value="#111318" />
+      <Setter Property="BorderBrush" Value="#252934" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Padding" Value="12,10" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="RadioButton.arch-card:checked">
+      <Setter Property="Background" Value="#181C25" />
+      <Setter Property="BorderBrush" Value="#F1F5F9" />
+    </Style>
+  </Window.Styles>
+
+  <Grid RowDefinitions="Auto,*,Auto">
+    <!-- Top Header & Step Indicator -->
+    <Border Grid.Row="0" Background="#111318" BorderBrush="#222631" BorderThickness="0,0,0,1" Padding="22,16">
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Spacing="3">
+          <TextBlock x:Name="HeaderTitleText" Text="MacSkua Setup" FontSize="17" FontWeight="SemiBold" Foreground="#F8FAFC" />
+          <TextBlock x:Name="HeaderSubtitleText" Text="Hardware verification and first-run configuration" FontSize="12" Foreground="#94A3B8" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <Border x:Name="Step1Badge" Background="#F1F5F9" Padding="8,4" CornerRadius="0">
+            <TextBlock x:Name="Step1BadgeText" Text="01 Chip" FontSize="11" FontWeight="SemiBold" Foreground="#0D0E11" />
+          </Border>
+          <Border x:Name="Step2Badge" Background="#1A1D26" Padding="8,4" CornerRadius="0">
+            <TextBlock x:Name="Step2BadgeText" Text="02 Profile" FontSize="11" FontWeight="Medium" Foreground="#94A3B8" />
+          </Border>
+          <Border x:Name="Step3Badge" Background="#1A1D26" Padding="8,4" CornerRadius="0">
+            <TextBlock x:Name="Step3BadgeText" Text="03 Done" FontSize="11" FontWeight="Medium" Foreground="#94A3B8" />
+          </Border>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- Main Step Content -->
+    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+      <Panel Margin="22,18">
+        <!-- STEP 1: Hardware Detection & Architecture Double-Check -->
+        <StackPanel x:Name="Step1Panel" Spacing="14" IsVisible="True">
+          <TextBlock Text="STEP 1 · HARDWARE &amp; ARCHITECTURE CHECK" FontSize="11" FontWeight="SemiBold" Foreground="#94A3B8" LetterSpacing="0.8" />
+
+          <!-- Detected System Specs Grid -->
+          <Border Background="#13151A" BorderBrush="#232733" BorderThickness="1" Padding="14,11">
+            <Grid ColumnDefinitions="115,1.6*,96,0.9*" RowDefinitions="Auto,Auto,Auto" RowSpacing="6" ColumnSpacing="12">
+              <TextBlock Grid.Row="0" Grid.Column="0" Text="Mac Model" FontSize="11.5" Foreground="#94A3B8" />
+              <TextBlock x:Name="SpecModelText" Grid.Row="0" Grid.Column="1" Margin="0,0,6,0" FontSize="11.5" FontWeight="SemiBold" Foreground="#F8FAFC" TextTrimming="CharacterEllipsis" />
+              <TextBlock Grid.Row="0" Grid.Column="2" Text="Memory (RAM)" FontSize="11.5" Foreground="#94A3B8" />
+              <TextBlock x:Name="SpecRamText" Grid.Row="0" Grid.Column="3" FontSize="11.5" FontWeight="SemiBold" Foreground="#F8FAFC" TextTrimming="CharacterEllipsis" />
+
+              <TextBlock Grid.Row="1" Grid.Column="0" Text="Processor" FontSize="11.5" Foreground="#94A3B8" />
+              <TextBlock x:Name="SpecCpuText" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" FontSize="11.5" FontWeight="Medium" Foreground="#E2E8F0" TextTrimming="CharacterEllipsis" />
+
+              <TextBlock Grid.Row="2" Grid.Column="0" Text="macOS / Runtime" FontSize="11.5" Foreground="#94A3B8" />
+              <TextBlock x:Name="SpecOsText" Grid.Row="2" Grid.Column="1" Margin="0,0,6,0" FontSize="11.5" Foreground="#CBD5E1" TextTrimming="CharacterEllipsis" />
+              <TextBlock Grid.Row="2" Grid.Column="2" Text="Free Disk" FontSize="11.5" Foreground="#94A3B8" />
+              <TextBlock x:Name="SpecDiskText" Grid.Row="2" Grid.Column="3" FontSize="11.5" Foreground="#CBD5E1" TextTrimming="CharacterEllipsis" />
+            </Grid>
+          </Border>
+
+          <TextBlock Text="Select your Mac processor architecture (double-checked against hardware):" FontSize="12" Foreground="#CBD5E1" />
+
+          <!-- Two Architecture Choices -->
+          <Grid ColumnDefinitions="*,12,*">
+            <RadioButton x:Name="ArchArm64Radio"
+                         Grid.Column="0"
+                         GroupName="MacArchGroup"
+                         Classes="arch-card"
+                         IsCheckedChanged="ArchSelection_Changed">
+              <StackPanel Spacing="3">
+                <TextBlock Text="Apple Silicon (Chip M)" FontSize="13" FontWeight="SemiBold" Foreground="#F8FAFC" />
+                <TextBlock Text="M1 · M2 · M3 · M4 (native arm64)" FontSize="11" Foreground="#94A3B8" />
+                <TextBlock Text="Native Metal · P/E-core QoS" FontSize="10.5" Foreground="#64748B" />
+              </StackPanel>
+            </RadioButton>
+
+            <RadioButton x:Name="ArchX64Radio"
+                         Grid.Column="2"
+                         GroupName="MacArchGroup"
+                         Classes="arch-card"
+                         IsCheckedChanged="ArchSelection_Changed">
+              <StackPanel Spacing="3">
+                <TextBlock Text="Intel Mac (x86_64)" FontSize="13" FontWeight="SemiBold" Foreground="#F8FAFC" />
+                <TextBlock Text="Intel Core i5 / i7 / i9 (native x64)" FontSize="11" Foreground="#94A3B8" />
+                <TextBlock Text="Low-heat 15W profile · stret ABI" FontSize="10.5" Foreground="#64748B" />
+              </StackPanel>
+            </RadioButton>
+          </Grid>
+
+          <!-- Hardware Double-Check Result Banner -->
+          <Border x:Name="ValidationBanner" Background="#0F1F18" BorderBrush="#1E4A36" BorderThickness="1" Padding="14,10">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <StackPanel Spacing="3">
+                <TextBlock x:Name="ValidationTitleText" Text="Double-Check Passed" FontSize="12.5" FontWeight="SemiBold" Foreground="#34D399" />
+                <TextBlock x:Name="ValidationMessageText" Text="" FontSize="11.5" Foreground="#D1FAE5" TextWrapping="Wrap" />
+              </StackPanel>
+              <Button x:Name="AutoFixArchButton"
+                      Grid.Column="1"
+                      Content="Auto-Fix Chip"
+                      Classes="wiz-fix"
+                      VerticalAlignment="Center"
+                      IsVisible="False"
+                      Click="AutoFixArch_Click" />
+            </Grid>
+          </Border>
+        </StackPanel>
+
+        <!-- STEP 2: Storage & Operating Profile -->
+        <StackPanel x:Name="Step2Panel" Spacing="13" IsVisible="False">
+          <TextBlock Text="STEP 2 · STORAGE &amp; OPERATING PROFILE" FontSize="11" FontWeight="SemiBold" Foreground="#94A3B8" LetterSpacing="0.8" />
+
+          <Border Background="#13151A" BorderBrush="#232733" BorderThickness="1" Padding="13,10">
+            <Grid ColumnDefinitions="120,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="5" ColumnSpacing="10">
+              <TextBlock Grid.Row="0" Grid.Column="0" Text="App Location" FontSize="11.5" Foreground="#94A3B8" />
+              <TextBlock x:Name="StorageAppPathText" Grid.Row="0" Grid.Column="1" FontSize="11" Foreground="#E2E8F0" TextTrimming="CharacterEllipsis" />
+              <TextBlock Grid.Row="1" Grid.Column="0" Text="Data Directory" FontSize="11.5" Foreground="#94A3B8" />
+              <TextBlock x:Name="StorageDataPathText" Grid.Row="1" Grid.Column="1" FontSize="11" Foreground="#E2E8F0" TextTrimming="CharacterEllipsis" />
+              <TextBlock Grid.Row="2" Grid.Column="0" Text="Footprint" FontSize="11.5" Foreground="#94A3B8" />
+              <TextBlock x:Name="StorageRequirementText" Grid.Row="2" Grid.Column="1" FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap" Text="Universal bundle ~335 MB · Recommended RAM: 8 GB+ (SKADI Raw TCP for multi-acc)" />
+            </Grid>
+          </Border>
+
+          <TextBlock Text="Choose the operating profile for MacSkuaPlayer:" FontSize="12" Foreground="#CBD5E1" />
+
+          <StackPanel Spacing="7">
+            <RadioButton x:Name="ProfileAutoRadio" GroupName="MacProfileGroup" Classes="arch-card" IsCheckedChanged="ProfileSelection_Changed">
+              <StackPanel Spacing="2">
+                <TextBlock x:Name="ProfileAutoLabel" Text="Auto Recommended (Matched to this Mac)" FontSize="12.5" FontWeight="SemiBold" Foreground="#F8FAFC" />
+                <TextBlock x:Name="ProfileAutoDesc" Text="Automatically balances sharpness, frame rate, and RAM based on detected hardware." FontSize="11" Foreground="#94A3B8" />
+              </StackPanel>
+            </RadioButton>
+
+            <RadioButton x:Name="ProfileIntelCoolRadio" GroupName="MacProfileGroup" Classes="arch-card" IsCheckedChanged="ProfileSelection_Changed">
+              <StackPanel Spacing="2">
+                <TextBlock x:Name="ProfileIntelCoolLabel" Text="Intel 15W Cool &amp; Quiet" FontSize="12.5" FontWeight="SemiBold" Foreground="#F8FAFC" />
+                <TextBlock Text="Crisp 4x MSAA without downscaling, native 24fps (interpolation off), low GPU power." FontSize="11" Foreground="#94A3B8" />
+              </StackPanel>
+            </RadioButton>
+
+            <RadioButton x:Name="ProfileRamSaverRadio" GroupName="MacProfileGroup" Classes="arch-card" IsCheckedChanged="ProfileSelection_Changed">
+              <StackPanel Spacing="2">
+                <TextBlock Text="8 GB RAM Saver" FontSize="12.5" FontWeight="SemiBold" Foreground="#F8FAFC" />
+                <TextBlock Text="Aggressive 384 MB player trim, medium quality, ideal for 1 Flash tab + SKADI squad." FontSize="11" Foreground="#94A3B8" />
+              </StackPanel>
+            </RadioButton>
+
+            <RadioButton x:Name="ProfileMaxVisualRadio" GroupName="MacProfileGroup" Classes="arch-card" IsCheckedChanged="ProfileSelection_Changed">
+              <StackPanel Spacing="2">
+                <TextBlock Text="Max Visual Sharpness" FontSize="12.5" FontWeight="SemiBold" Foreground="#F8FAFC" />
+                <TextBlock Text="Full resolution high quality with 60fps frame interpolation (best on Apple Silicon)." FontSize="11" Foreground="#94A3B8" />
+              </StackPanel>
+            </RadioButton>
+          </StackPanel>
+
+          <Border Background="#11151E" BorderBrush="#243047" BorderThickness="1" Padding="12,8">
+            <TextBlock x:Name="TuningPreviewText" FontSize="11" Foreground="#93C5FD" TextWrapping="Wrap" />
+          </Border>
+        </StackPanel>
+
+        <!-- STEP 3: Summary & Done -->
+        <StackPanel x:Name="Step3Panel" Spacing="14" IsVisible="False">
+          <TextBlock Text="STEP 3 · READY TO LAUNCH" FontSize="11" FontWeight="SemiBold" Foreground="#94A3B8" LetterSpacing="0.8" />
+
+          <Border Background="#13151A" BorderBrush="#232733" BorderThickness="1" Padding="16,14">
+            <Grid ColumnDefinitions="155,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="10" ColumnSpacing="12">
+              <TextBlock Grid.Row="0" Grid.Column="0" Text="Locked Architecture" FontSize="12" Foreground="#94A3B8" />
+              <TextBlock x:Name="SummaryArchText" Grid.Row="0" Grid.Column="1" FontSize="12" FontWeight="SemiBold" Foreground="#34D399" />
+
+              <TextBlock Grid.Row="1" Grid.Column="0" Text="Operating Profile" FontSize="12" Foreground="#94A3B8" />
+              <TextBlock x:Name="SummaryProfileText" Grid.Row="1" Grid.Column="1" FontSize="12" FontWeight="SemiBold" Foreground="#F8FAFC" />
+
+              <TextBlock Grid.Row="2" Grid.Column="0" Text="Player Tuning" FontSize="12" Foreground="#94A3B8" />
+              <TextBlock x:Name="SummaryTuningText" Grid.Row="2" Grid.Column="1" FontSize="11.5" Foreground="#CBD5E1" TextWrapping="Wrap" />
+
+              <TextBlock Grid.Row="3" Grid.Column="0" Text="SKADI Assistant" FontSize="12" Foreground="#94A3B8" />
+              <TextBlock Grid.Row="3" Grid.Column="1" FontSize="11.5" Foreground="#CBD5E1" Text="Shared AnyCPU module · 0% GPU Raw TCP (architecture independent)" TextWrapping="Wrap" />
+
+              <TextBlock Grid.Row="4" Grid.Column="0" Text="Reconfigure Later" FontSize="12" Foreground="#94A3B8" />
+              <TextBlock Grid.Row="4" Grid.Column="1" FontSize="11.5" Foreground="#94A3B8" Text="Options → Hardware &amp; Setup Wizard..." />
+            </Grid>
+          </Border>
+
+          <Border x:Name="Step3StatusBanner" Background="#0F1F18" BorderBrush="#1E4A36" BorderThickness="1" Padding="14,10">
+            <TextBlock x:Name="Step3StatusText"
+                       Text="Click Done to save your hardware profile, apply MacSkuaPlayer settings immediately, and launch MacSkua."
+                       FontSize="12"
+                       Foreground="#D1FAE5"
+                       TextWrapping="Wrap" />
+          </Border>
+        </StackPanel>
+      </Panel>
+    </ScrollViewer>
+
+    <!-- Bottom Navigation Footer -->
+    <Border Grid.Row="2" Background="#111318" BorderBrush="#222631" BorderThickness="0,1,0,0" Padding="22,12">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+        <Button x:Name="ReprobeButton" Grid.Column="0" Content="Re-check Hardware" Classes="wiz-secondary" Click="ReprobeHardware_Click" />
+        <Button x:Name="BackButton" Grid.Column="2" Content="Back" Classes="wiz-secondary" IsVisible="False" Click="Back_Click" />
+        <Button x:Name="NextOrDoneButton" Grid.Column="3" Content="Next" Classes="wiz-primary" Click="NextOrDone_Click" />
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

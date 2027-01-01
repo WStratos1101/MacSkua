@@ -103,7 +103,7 @@
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Border Background="#10FFFFFF" CornerRadius="4" Padding="8,4" Margin="0,0,6,6">
+                                        <Border Background="#10FFFFFF" CornerRadius="0" Padding="8,4" Margin="0,0,6,6">
                                             <CheckBox IsChecked="{Binding IsSelected}" Content="{Binding DisplayName}" FontSize="11" Margin="0" />
                                         </Border>
                                     </DataTemplate>
@@ -169,7 +169,7 @@
                                 <Button Grid.Column="2" Classes="skua-button" Height="22" Padding="8,0" Content="Deselect All" FontSize="10" Command="{Binding DeselectAllAccountsCommand}" />
                             </Grid>
 
-                            <Border Background="{DynamicResource SkuaBackgroundBrush}" CornerRadius="6" Padding="6" MaxHeight="160" Width="440" HorizontalAlignment="Left">
+                            <Border Background="{DynamicResource SkuaBackgroundBrush}" CornerRadius="0" Padding="6" MaxHeight="160" Width="440" HorizontalAlignment="Left">
                                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                                     <ItemsControl ItemsSource="{Binding SelectableAccounts}">
                                         <ItemsControl.ItemTemplate>
@@ -233,7 +233,7 @@
                         </Grid>
 
                         <!-- Step List -->
-                        <Border Grid.Row="1" Background="{DynamicResource SkuaBackgroundBrush}" CornerRadius="6" Padding="4">
+                        <Border Grid.Row="1" Background="{DynamicResource SkuaBackgroundBrush}" CornerRadius="0" Padding="4">
                             <ListBox ItemsSource="{Binding Steps}" SelectedItem="{Binding SelectedStep}" MaxHeight="220">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
@@ -299,7 +299,7 @@
                         <CheckBox IsChecked="{Binding ExitClientOnFinish}" Content="Automatically close game client when task finishes" FontSize="11" />
 
                         <!-- Discord Webhook Card -->
-                        <Border Background="#10FFFFFF" CornerRadius="6" Padding="12,10" Width="440" HorizontalAlignment="Left">
+                        <Border Background="#10FFFFFF" CornerRadius="0" Padding="12,10" Width="440" HorizontalAlignment="Left">
                             <StackPanel Spacing="6">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <materialIcons:MaterialIcon Kind="BellOutline" Width="16" Height="16" Foreground="#5865F2" VerticalAlignment="Center" />

@@ -52,6 +52,8 @@ public sealed class MacTabBackendHost : IDisposable
     private readonly SemaphoreSlim _abyssalGate = new(1, 1);
     private long _abyssalTransitionSeq;
     private CancellationTokenSource? _startScriptCts;
+    private int _silentStartCount;
+    private System.ComponentModel.PropertyChangedEventHandler? _optionsPropertyChangedHandler;
     private int _playerRecoveryInFlight;
     private readonly Queue<long> _playerCrashTicks = new();
     private long _lastMemoryRestartTick;
@@ -99,6 +101,7 @@ public sealed class MacTabBackendHost : IDisposable
     private static extern int MacSetThreadQoS(uint qosClass, int relativePriority);
 
     private const uint QosUserInteractive = 0x21;
+    private const uint QosDefault = 0x15;
     private const uint QosUtility = 0x11;
 
     private void ApplyMacQoS(bool highPriority)
@@ -107,7 +110,10 @@ public sealed class MacTabBackendHost : IDisposable
             return;
         try
         {
-            uint qos = highPriority ? QosUserInteractive : QosUtility;
+            bool isIntel = RuntimeInformation.ProcessArchitecture == Architecture.X64;
+            uint qos = highPriority
+                ? (isIntel ? QosDefault : QosUserInteractive)
+                : QosUtility;
             Dispatcher.UIThread.Post(() =>
             {
                 try { MacSetThreadQoS(qos, 0); } catch { }
@@ -142,14 +148,32 @@ public sealed class MacTabBackendHost : IDisposable
 
         if (_options is System.ComponentModel.INotifyPropertyChanged notifyOptions)
         {
-            notifyOptions.PropertyChanged += (_, e) =>
+            _optionsPropertyChangedHandler = (_, e) =>
             {
                 if (e.PropertyName == nameof(IScriptOption.AbyssalMode))
                 {
                     ApplyAbyssalMode(_options.AbyssalMode);
                 }
             };
+            notifyOptions.PropertyChanged += _optionsPropertyChangedHandler;
         }
+
+        StrongReferenceMessenger.Default.Register<MacTabBackendHost, QuestAcceptedMessage, int>(
+            this,
+            (int)MessageChannels.GameEvents,
+            static (recipient, msg) =>
+            {
+                if (msg.QuestID > 0)
+                    recipient.EnqueueQuestEvent("accept", msg.QuestID);
+            });
+        StrongReferenceMessenger.Default.Register<MacTabBackendHost, QuestTurninMessage, int>(
+            this,
+            (int)MessageChannels.GameEvents,
+            static (recipient, msg) =>
+            {
+                if (msg.QuestID > 0)
+                    recipient.EnqueueQuestEvent("complete", msg.QuestID);
+            });
 
         if (_flash is FlashUtil macFlash)
         {
@@ -158,22 +182,6 @@ public sealed class MacTabBackendHost : IDisposable
             ApplyMacQoS(highPriority: true);
             _launcherAutopilot = new LauncherAutopilotEngine(_bot, _scriptManager, _flash);
             _ = Task.Run(() => WatchPlayerMemoryAsync(macFlash, _cts.Token), _cts.Token);
-            StrongReferenceMessenger.Default.Register<MacTabBackendHost, QuestAcceptedMessage, int>(
-                this,
-                (int)MessageChannels.GameEvents,
-                static (recipient, msg) =>
-                {
-                    if (msg.QuestID > 0)
-                        recipient.EnqueueQuestEvent("accept", msg.QuestID);
-                });
-            StrongReferenceMessenger.Default.Register<MacTabBackendHost, QuestTurninMessage, int>(
-                this,
-                (int)MessageChannels.GameEvents,
-                static (recipient, msg) =>
-                {
-                    if (msg.QuestID > 0)
-                        recipient.EnqueueQuestEvent("complete", msg.QuestID);
-                });
         }
         else if (_flash is ISkadiRawTcpFlash rawFlash)
         {
@@ -212,15 +220,32 @@ public sealed class MacTabBackendHost : IDisposable
                 return;
             try
             {
-                _flash.Call("setGameObject", "stage.scaleMode", "showAll");
+                EnforceCenteredStageAlignment();
                 Skua.App.Avalonia.AppStartup.Options.StartPlayerSettingsSync();
                 if (_options.AbyssalMode)
                     ApplyAbyssalMode(true);
                 else
                     ApplyMacQoS(highPriority: _lastSyncedVisible != false);
+                _ = Task.Run(async () =>
+                {
+                    await Task.Delay(1200).ConfigureAwait(false);
+                    EnforceCenteredStageAlignment();
+                });
             }
             catch { }
         }
+    }
+
+    private void EnforceCenteredStageAlignment()
+    {
+        if (_flash is ISkadiRawTcpFlash)
+            return;
+        try
+        {
+            _flash.Call("setGameObject", "stage.scaleMode", "showAll");
+            _flash.Call("setGameObject", "stage.align", "");
+        }
+        catch { }
     }
 
     private void EnqueueRawTcpLog(string line)
@@ -761,6 +786,12 @@ public sealed class MacTabBackendHost : IDisposable
                     ultraPhase = _skadiAssist?.UltraPhaseName ?? "Idle",
                     ultraRole = _skadiAssist?.UltraRoleName ?? "Auto",
                     ultraCounter = _skadiAssist?.UltraCounter ?? 0,
+                    ultraBossName = _skadiAssist?.UltraBossName ?? string.Empty,
+                    ultraBossHp = _skadiAssist?.UltraBossHp ?? 0,
+                    ultraBossMaxHp = _skadiAssist?.UltraBossMaxHp ?? 0,
+                    ultraAdds = (_skadiAssist?.UltraAddStatus ?? Array.Empty<(string Name, int Hp, int MaxHp)>())
+                        .Select(a => new { name = a.Name, hp = a.Hp, maxHp = a.MaxHp })
+                        .ToArray(),
                     hasToolWindow = (_windowService as WindowService)?.HasVisibleWindows ?? false,
                     abyssal = _options.AbyssalMode,
                     lagKiller = _options.LagKiller,
@@ -1091,6 +1122,8 @@ public sealed class MacTabBackendHost : IDisposable
                 {
                     _lastSyncedVisible = visible;
                     ApplyAdaptiveFps(visible);
+                    if (visible)
+                        EnforceCenteredStageAlignment();
                 }
                 return "{\"ok\":true}";
             }
@@ -1197,11 +1230,18 @@ public sealed class MacTabBackendHost : IDisposable
 
                 _ = Task.Run(async () =>
                 {
-                    bool prevSilent = _scriptManager.SilentConfig;
+                    bool elevatedSilent = silent && _flash is not ISkadiRawTcpFlash;
+                    if (elevatedSilent)
+                    {
+                        Interlocked.Increment(ref _silentStartCount);
+                        _scriptManager.SilentConfig = true;
+                    }
+                    else if (_flash is ISkadiRawTcpFlash)
+                    {
+                        _scriptManager.SilentConfig = true;
+                    }
                     try
                     {
-                        if (silent || _flash is ISkadiRawTcpFlash)
-                            _scriptManager.SilentConfig = true;
                         for (int attempt = 0; attempt < 3; attempt++)
                         {
                             if (startCt.IsCancellationRequested || _scriptManager.ScriptRunning || string.IsNullOrWhiteSpace(_scriptManager.LoadedScript))
@@ -1232,8 +1272,8 @@ public sealed class MacTabBackendHost : IDisposable
                     }
                     finally
                     {
-                        if (_flash is not ISkadiRawTcpFlash)
-                            _scriptManager.SilentConfig = prevSilent;
+                        if (elevatedSilent && Interlocked.Decrement(ref _silentStartCount) == 0)
+                            _scriptManager.SilentConfig = false;
                     }
                 });
                 return "{\"ok\":true}";
@@ -1359,16 +1399,33 @@ public sealed class MacTabBackendHost : IDisposable
                 });
                 return "{\"ok\":true}";
 
+            case "syncSkadiSkillContext":
+            {
+                bool skadiOpen = root.TryGetProperty("skadiOpen", out var soEl) && soEl.GetBoolean();
+                string skillPreset = root.TryGetProperty("skillPreset", out var spEl) ? (spEl.GetString() ?? string.Empty) : string.Empty;
+                _launcherAutopilot?.UpdateSkadiSkillContext(skadiOpen, skillPreset);
+                return "{\"ok\":true}";
+            }
+
             case "toggleAutoAttack":
+            {
+                bool hasSkadiCtx = root.TryGetProperty("skadiOpen", out var soEl);
+                bool skadiOpen = hasSkadiCtx && soEl.GetBoolean();
+                string skillPreset = root.TryGetProperty("skillPreset", out var spEl) ? (spEl.GetString() ?? string.Empty) : string.Empty;
                 _ = Task.Run(async () =>
                 {
                     try
                     {
                         if (_launcherAutopilot is not null)
                         {
+                            if (hasSkadiCtx)
+                                _launcherAutopilot.UpdateSkadiSkillContext(skadiOpen, skillPreset);
                             var legacyAuto = Ioc.Default.GetService<IScriptAuto>();
                             if (legacyAuto is { IsRunning: true })
+                            {
                                 await legacyAuto.StopAsync().ConfigureAwait(false);
+                                return;
+                            }
                             _launcherAutopilot.Toggle();
                         }
                         else
@@ -1381,6 +1438,7 @@ public sealed class MacTabBackendHost : IDisposable
                     catch { }
                 });
                 return "{\"ok\":true}";
+            }
 
             case "toggleAutoHunt":
                 _ = Task.Run(async () =>
@@ -1426,6 +1484,9 @@ public sealed class MacTabBackendHost : IDisposable
                 _ = Task.Run(async () =>
                 {
                     DeleteTabIdentityFile();
+                    try { _cts?.Cancel(); } catch { }
+                    try { _launcherAutopilot?.Stop(preserveForExternalOwner: false); } catch { }
+                    try { _skadiAssist?.Dispose(); } catch { }
                     try { await _scriptManager.StopScript(); } catch { }
                     try { _flash.Dispose(); } catch { }
                     Environment.Exit(0);
@@ -1635,6 +1696,9 @@ public sealed class MacTabBackendHost : IDisposable
         }
         catch { }
 
+        if (ct.IsCancellationRequested)
+            return;
+
         DeleteTabIdentityFile();
         try { _flash.Dispose(); } catch { }
         Environment.Exit(0);
@@ -1644,14 +1708,33 @@ public sealed class MacTabBackendHost : IDisposable
     {
         DeleteTabIdentityFile();
         _flash.FlashCall -= OnFlashCall;
+        if (_options is System.ComponentModel.INotifyPropertyChanged notifyOptions && _optionsPropertyChangedHandler is not null)
+        {
+            notifyOptions.PropertyChanged -= _optionsPropertyChangedHandler;
+            _optionsPropertyChangedHandler = null;
+        }
+        if (_flash is FlashUtil macFlash)
+        {
+            macFlash.HostKeyDown -= OnHostKeyDown;
+            macFlash.HostProcessCrashed -= OnHostProcessCrashed;
+        }
+        else if (_flash is ISkadiRawTcpFlash rawFlash)
+        {
+            rawFlash.LogEmitted -= EnqueueRawTcpLog;
+        }
+        StrongReferenceMessenger.Default.UnregisterAll(this);
+        WeakReferenceMessenger.Default.UnregisterAll(this);
         try { _skadiAssist?.Dispose(); } catch { }
         try { _launcherAutopilot?.Dispose(); } catch { }
-        try { Interlocked.Exchange(ref _startScriptCts, null)?.Cancel(); } catch { }
+        CancellationTokenSource? startCts = Interlocked.Exchange(ref _startScriptCts, null);
+        try { startCts?.Cancel(); } catch { }
+        try { startCts?.Dispose(); } catch { }
         try { _cts?.Cancel(); } catch { }
         try { _listener?.Stop(); } catch { }
         try { _flash.Dispose(); } catch { }
         try { _startup.Dispose(); } catch { }
         try { _cts?.Dispose(); } catch { }
+        try { _abyssalGate.Dispose(); } catch { }
     }
 }
 #endif

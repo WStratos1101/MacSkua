@@ -11,15 +11,17 @@
     <Expander Margin="0,0,0,6"
               IsExpanded="{Binding IsExpanded}"
               Background="{DynamicResource SkuaSurfaceAltBrush}"
+              Foreground="{DynamicResource SkuaTextBrush}"
               BorderBrush="{DynamicResource SkuaBorderBrush}"
-              BorderThickness="0,0,0,1">
+              BorderThickness="1">
         <Expander.Header>
             <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto,Auto"
                   ColumnSpacing="4"
                   MinHeight="36">
                 <TextBlock Grid.Column="0"
-                           FontSize="13"
+                           FontSize="13.5"
                            FontWeight="SemiBold"
+                           Foreground="{DynamicResource SkuaTextBrush}"
                            VerticalAlignment="Center"
                            Text="{Binding Name}" />
 

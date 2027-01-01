@@ -66,9 +66,9 @@ public partial class App : Application
                 vm.IsActive = true;
                 var win = new Window
                 {
-                    Title = $"About MacSkua × SKADI v{Services.MacAppUpdaterService.CurrentVersionString}",
-                    Width = 600,
-                    Height = 620,
+                    Title = $"About MacSkua v{Services.MacAppUpdaterService.CurrentVersionString}",
+                    Width = 560,
+                    Height = 560,
                     Topmost = true,
                     WindowStartupLocation = WindowStartupLocation.CenterScreen,
                     Content = new Skua.Shared.Avalonia.Views.AboutView { DataContext = vm }
@@ -274,18 +274,82 @@ public partial class App : Application
                     var backend = new MacTabBackendHost(macTabCtrlPort, hostPid);
                     backend.Start();
                 }
+                else if (System.Linq.Enumerable.Any(args, a => string.Equals(a, "--qa-self-test", StringComparison.OrdinalIgnoreCase)))
+                {
+                    // Isolated GUI & geometry QA self-test mode (never forwards to or touches any running host).
+                    _deferStartupServicesForWizard = true;
+                    desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                    global::Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                    {
+                        _ = Services.MacQaSelfTestRunner.RunAsync(desktop, args);
+                    });
+                }
                 else
                 {
-                    string[] macClientArgs = System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Skip(args, 1));
-                    if (Views.MacTabbedHostWindow.TryForwardToExistingHost(macClientArgs))
+                    bool explicitSetupWizard = System.Linq.Enumerable.Any(
+                        args,
+                        a => string.Equals(a, "--setup-wizard", StringComparison.OrdinalIgnoreCase));
+                    string[] macClientArgs = System.Linq.Enumerable.ToArray(
+                        System.Linq.Enumerable.Where(
+                            System.Linq.Enumerable.Skip(args, 1),
+                            a => !string.Equals(a, "--setup-wizard", StringComparison.OrdinalIgnoreCase)
+                                && !string.Equals(a, "--skip-setup-wizard", StringComparison.OrdinalIgnoreCase)));
+                    if (!explicitSetupWizard && Views.MacTabbedHostWindow.TryForwardToExistingHost(macClientArgs))
                     {
                         Environment.Exit(0);
                         return;
                     }
 
                     SetupTrayIcon();
-                    Views.MacTabbedHostWindow macHost = new(macClientArgs);
-                    desktop.MainWindow = macHost;
+                    if (Services.MacHardwareProfileService.ShouldShowFirstRunWizard(args))
+                    {
+                        System.IO.FileStream? wizardLock = TryAcquireWizardLock();
+                        if (wizardLock is null)
+                        {
+                            // Another Setup Wizard instance is already open; avoid duplicate wizard race.
+                            Environment.Exit(0);
+                            return;
+                        }
+
+                        _deferStartupServicesForWizard = true;
+                        desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                        bool hostAlreadyRunning = explicitSetupWizard && Views.MacTabbedHostWindow.IsExistingHostRunning();
+                        Views.MacSetupWizardWindow? wizard = null;
+                        wizard = new Views.MacSetupWizardWindow(onCompleted: () =>
+                        {
+                            ReleaseWizardLock(ref wizardLock);
+                            if (hostAlreadyRunning)
+                            {
+                                desktop.Shutdown(0);
+                                return;
+                            }
+                            try
+                            {
+                                Views.MacTabbedHostWindow macHost = new(macClientArgs);
+                                desktop.MainWindow = macHost;
+                                desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
+                                macHost.Show();
+                                Task.Run(() => TryInitializeStartupServices(isMacHostOnly: true, isRawTcpMode: isRawTcpMode));
+                            }
+                            catch (Exception ex)
+                            {
+                                ShowUnhandledException("MacSetupWizard.LaunchHost", ex);
+                                desktop.Shutdown(1);
+                            }
+                        }, reconfigureMode: hostAlreadyRunning);
+                        wizard.Closed += (_, _) =>
+                        {
+                            ReleaseWizardLock(ref wizardLock);
+                            if (wizard is not null && !wizard.Completed)
+                                desktop.Shutdown(0);
+                        };
+                        desktop.MainWindow = wizard;
+                    }
+                    else
+                    {
+                        Views.MacTabbedHostWindow macHost = new(macClientArgs);
+                        desktop.MainWindow = macHost;
+                    }
                 }
 #endif
             }
@@ -418,8 +482,36 @@ public partial class App : Application
         }
 
         bool isMacHostOnly = !OperatingSystem.IsWindows() && !isMacTabBackend;
-        Task.Run(() => TryInitializeStartupServices(isMacHostOnly, isRawTcpMode));
+        if (!_deferStartupServicesForWizard)
+            Task.Run(() => TryInitializeStartupServices(isMacHostOnly, isRawTcpMode));
         base.OnFrameworkInitializationCompleted();
+    }
+
+    private bool _deferStartupServicesForWizard;
+
+    private static System.IO.FileStream? TryAcquireWizardLock()
+    {
+        try
+        {
+            string dir = Skua.Core.Models.ClientFileSources.SkuaDIR;
+            System.IO.Directory.CreateDirectory(dir);
+            string lockPath = System.IO.Path.Combine(dir, ".macskua_wizard.lock");
+            return new System.IO.FileStream(lockPath, System.IO.FileMode.OpenOrCreate, System.IO.FileAccess.ReadWrite, System.IO.FileShare.None);
+        }
+        catch (System.IO.IOException)
+        {
+            return null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static void ReleaseWizardLock(ref System.IO.FileStream? lockStream)
+    {
+        try { lockStream?.Dispose(); } catch { }
+        lockStream = null;
     }
 
     private static void RegisterGlobalExceptionHandlers()
@@ -446,7 +538,20 @@ public partial class App : Application
         try
         {
             string details = $"Unhandled exception source: {source}\r\n\r\n{ex.GetType().FullName}: {ex.Message}\r\n\r\n{ex.StackTrace}";
-            try { System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "crash.txt"), details); } catch { }
+            try
+            {
+                if (OperatingSystem.IsWindows())
+                {
+                    System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "crash.txt"), details);
+                }
+                else
+                {
+                    string crashDir = System.IO.Path.Combine(Skua.Core.Models.ClientFileSources.SkuaDIR, "crash_logs");
+                    System.IO.Directory.CreateDirectory(crashDir);
+                    System.IO.File.WriteAllText(System.IO.Path.Combine(crashDir, $"crash_{DateTime.Now:yyyyMMdd_HHmmss}.txt"), details);
+                }
+            }
+            catch { }
 
             #if IS_WINDOWS
             WinForms.MessageBox.Show(
@@ -638,9 +743,9 @@ public partial class App : Application
                 isDarkTheme: themeService.IsDarkTheme);
             if (!ats.UseAccentOnMainTitleBar &&
                 ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop &&
-                desktop.MainWindow is Views.TabbedHostWindow or Views.MacTabbedHostWindow)
+                desktop.MainWindow is Views.TabbedHostWindow hostWindow)
             {
-                ThemeResourceApplicator.ApplyTitleBarTheme(desktop.MainWindow, ats.IsDarkTheme);
+                ThemeResourceApplicator.ApplyTitleBarTheme(hostWindow, ats.IsDarkTheme);
             }
             QueueHostThemeSync(ats);
         }
@@ -675,9 +780,9 @@ public partial class App : Application
                 isDarkTheme: isDark);
             if (!ats.UseAccentOnMainTitleBar &&
                 ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop &&
-                desktop.MainWindow is Views.TabbedHostWindow or Views.MacTabbedHostWindow)
+                desktop.MainWindow is Views.TabbedHostWindow hostWindow)
             {
-                ThemeResourceApplicator.ApplyTitleBarTheme(desktop.MainWindow, isDark);
+                ThemeResourceApplicator.ApplyTitleBarTheme(hostWindow, isDark);
             }
             QueueHostThemeSync(ats);
             return;

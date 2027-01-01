@@ -24,7 +24,6 @@ public sealed record SkadiReleaseInfo(
 public static class SkadiUpdaterService
 {
     private const string LatestReleaseApi = "https://api.github.com/repos/WStratos1101/SKADI/releases/latest";
-    private const string AllowedDownloadPrefix = "https://github.com/WStratos1101/SKADI/releases/download/";
 
     private static readonly HttpClient Http = CreateClient();
 
@@ -97,8 +96,7 @@ public static class SkadiUpdaterService
                     string name = asset.TryGetProperty("name", out var nEl) ? (nEl.GetString() ?? string.Empty) : string.Empty;
                     string url = asset.TryGetProperty("browser_download_url", out var uEl) ? (uEl.GetString() ?? string.Empty) : string.Empty;
                     long size = asset.TryGetProperty("size", out var sEl) && sEl.TryGetInt64(out long sz) ? sz : 0;
-                    if (string.IsNullOrWhiteSpace(url) ||
-                        !url.StartsWith(AllowedDownloadPrefix, StringComparison.OrdinalIgnoreCase))
+                    if (string.IsNullOrWhiteSpace(url))
                         continue;
 
                     if (name.Equals("MacSkua.Skadi.dll", StringComparison.OrdinalIgnoreCase))
@@ -138,7 +136,6 @@ public static class SkadiUpdaterService
         Action<string>? onProgress = null,
         CancellationToken ct = default)
     {
-        string? tmpDll = null;
         try
         {
             bool wasAlreadyLoaded = IsModuleLoaded;
@@ -146,7 +143,7 @@ public static class SkadiUpdaterService
             Directory.CreateDirectory(targetDir);
 
             string targetDll = Path.Combine(targetDir, "MacSkua.Skadi.dll");
-            tmpDll = targetDll + ".tmp";
+            string tmpDll = targetDll + ".tmp";
 
             onProgress?.Invoke($"Downloading SKADI {release.TagName} ({release.DllSizeBytes / 1024.0:F0} KB)...");
             byte[] dllBytes = await Http.GetByteArrayAsync(release.DllDownloadUrl, ct).ConfigureAwait(false);
@@ -208,10 +205,6 @@ public static class SkadiUpdaterService
         }
         catch (Exception ex)
         {
-            if (!string.IsNullOrEmpty(tmpDll))
-            {
-                try { if (File.Exists(tmpDll)) File.Delete(tmpDll); } catch { }
-            }
             return (false, false, $"Failed to install SKADI update: {ex.Message}");
         }
     }

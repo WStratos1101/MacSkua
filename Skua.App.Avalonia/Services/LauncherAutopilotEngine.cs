@@ -43,10 +43,21 @@ public sealed class LauncherAutopilotEngine : IDisposable
     private bool _skillStarted;
     private bool _skillPaused;
     private string _lastSkillClass = string.Empty;
+    private string _lastSkillKey = string.Empty;
+    private volatile bool _skadiOpen;
+    private string _skadiSkillPreset = string.Empty;
+    private long _skillContextVersion;
     private bool _dropsStarted;
     private bool _disposed;
 
     public bool IsRunning => _running;
+
+    public void UpdateSkadiSkillContext(bool skadiOpen, string? selectedSkillPreset)
+    {
+        _skadiOpen = skadiOpen;
+        Volatile.Write(ref _skadiSkillPreset, (selectedSkillPreset ?? string.Empty).Trim());
+        Interlocked.Increment(ref _skillContextVersion);
+    }
 
     public LauncherAutopilotEngine(
         IScriptInterface bot,
@@ -114,6 +125,7 @@ public sealed class LauncherAutopilotEngine : IDisposable
         _skillStarted = false;
         _skillPaused = false;
         _lastSkillClass = string.Empty;
+        _lastSkillKey = string.Empty;
         _dropsStarted = false;
 
         _cts = new CancellationTokenSource();
@@ -378,15 +390,32 @@ public sealed class LauncherAutopilotEngine : IDisposable
         }
         catch { }
 
-        if (!_skillStarted || !string.Equals(_lastSkillClass, currentClass, StringComparison.OrdinalIgnoreCase))
+        bool skadiOpen = _skadiOpen;
+        string selectedPreset = Volatile.Read(ref _skadiSkillPreset);
+        long ctxVer = Volatile.Read(ref _skillContextVersion);
+        string desiredSkillKey = $"{currentClass}|{skadiOpen}|{selectedPreset}|{ctxVer}";
+
+        if (!_skillStarted ||
+            !string.Equals(_lastSkillClass, currentClass, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(_lastSkillKey, desiredSkillKey, StringComparison.Ordinal))
         {
             try
             {
                 ISkadiModule? skadiMod = SkadiModuleLoader.TryLoad();
-                if (skadiMod is not null && skadiMod.TryGetOptimizedClassSkillPreset(currentClass, out var auraPreset) && auraPreset is not null)
+                if (skadiMod is not null &&
+                    skadiMod.TryResolveLauncherAutoSkill(currentClass, skadiOpen, selectedPreset, out var auraPreset, out var skadiMode))
                 {
-                    _bot.Skills.StartAdvanced(auraPreset.Skills, auraPreset.Timeout, auraPreset.UseMode);
-                    _bot.Log($"[Auto] Loaded SKADI Aura Combo for {currentClass}.");
+                    if (auraPreset is not null)
+                    {
+                        _bot.Skills.StartAdvanced(auraPreset.Skills, auraPreset.Timeout, auraPreset.UseMode);
+                        string label = string.IsNullOrWhiteSpace(selectedPreset) ? "Auto (Optimized)" : selectedPreset;
+                        _bot.Log($"[Auto] Loaded SKADI combo '{label}' for {currentClass}.");
+                    }
+                    else if (skadiMode.HasValue && !string.IsNullOrWhiteSpace(currentClass))
+                    {
+                        _bot.Skills.StartAdvanced(currentClass, autoEquip: false, useMode: skadiMode.Value);
+                        _bot.Log($"[Auto] Loaded SKADI mode '{skadiMode.Value}' for {currentClass}.");
+                    }
                 }
                 else if (!string.IsNullOrWhiteSpace(currentClass))
                 {
@@ -398,6 +427,7 @@ public sealed class LauncherAutopilotEngine : IDisposable
                 }
 
                 _lastSkillClass = currentClass;
+                _lastSkillKey = desiredSkillKey;
                 _skillStarted = true;
                 _skillPaused = false;
             }

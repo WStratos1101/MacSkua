@@ -52,9 +52,9 @@ public partial class App : Application
                 vm.IsActive = true;
                 var win = new global::Avalonia.Controls.Window
                 {
-                    Title = $"About MacSkua × SKADI v{vm.AppVersion}",
-                    Width = 600,
-                    Height = 620,
+                    Title = $"About MacSkua v{Skua.Core.Models.ClientFileSources.DisplayVersion}",
+                    Width = 560,
+                    Height = 560,
                     Topmost = true,
                     WindowStartupLocation = global::Avalonia.Controls.WindowStartupLocation.CenterScreen,
                     Content = new Skua.Shared.Avalonia.Views.AboutView { DataContext = vm }
@@ -496,6 +496,19 @@ public partial class App : Application
 
     private void TrayCheckUpdate_Click(object? sender, EventArgs e)
     {
+        if (OperatingSystem.IsMacOS())
+        {
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = "https://github.com/WStratos1101/MacSkua/releases/latest",
+                    UseShellExecute = true
+                });
+            }
+            catch { }
+            return;
+        }
         StrongReferenceMessenger.Default.Send<CheckClientUpdateMessage>();
     }
 

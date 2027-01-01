@@ -9,7 +9,7 @@
                 Background="{DynamicResource SkuaSurfaceBrush}"
                 BorderBrush="{DynamicResource SkuaBorderBrush}"
                 BorderThickness="1"
-                CornerRadius="8"
+                CornerRadius="0"
                 Padding="12,10">
             <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
                 <StackPanel Grid.Column="0" Spacing="2">
@@ -54,7 +54,7 @@
                     Background="{DynamicResource SkuaSurfaceBrush}"
                     BorderBrush="{DynamicResource SkuaBorderBrush}"
                     BorderThickness="1"
-                    CornerRadius="8"
+                    CornerRadius="0"
                     Padding="12">
                 <StackPanel Spacing="6">
                     <TextBlock Text="PROCESS &amp; CPU"
@@ -72,7 +72,7 @@
                     Background="{DynamicResource SkuaSurfaceBrush}"
                     BorderBrush="{DynamicResource SkuaBorderBrush}"
                     BorderThickness="1"
-                    CornerRadius="8"
+                    CornerRadius="0"
                     Padding="12">
                 <StackPanel Spacing="6">
                     <TextBlock Text="MEMORY USAGE"
@@ -90,7 +90,7 @@
                     Background="{DynamicResource SkuaSurfaceBrush}"
                     BorderBrush="{DynamicResource SkuaBorderBrush}"
                     BorderThickness="1"
-                    CornerRadius="8"
+                    CornerRadius="0"
                     Padding="12">
                 <StackPanel Spacing="6">
                     <TextBlock Text="RUNTIME &amp; GC"
@@ -108,7 +108,7 @@
                 Background="{DynamicResource SkuaPageBrush}"
                 BorderBrush="{DynamicResource SkuaBorderBrush}"
                 BorderThickness="1"
-                CornerRadius="8"
+                CornerRadius="0"
                 Padding="6">
             <DockPanel>
                 <TextBlock DockPanel.Dock="Top"
@@ -124,7 +124,7 @@
                         <DataTemplate>
                             <Border Classes="list-card"
                                     BorderThickness="1"
-                                    CornerRadius="6"
+                                    CornerRadius="0"
                                     Margin="0,0,0,4"
                                     Padding="10,6">
                                 <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="12" VerticalAlignment="Center">
@@ -137,7 +137,7 @@
                                             Background="{DynamicResource SkuaSurfaceAltBrush}"
                                             BorderBrush="{DynamicResource SkuaBorderBrush}"
                                             BorderThickness="1"
-                                            CornerRadius="10"
+                                            CornerRadius="0"
                                             Padding="6,2">
                                         <TextBlock Text="{Binding Category}"
                                                    FontSize="10"

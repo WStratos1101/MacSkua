@@ -230,6 +230,9 @@ public class HotKeyService : IHotKeyService, IDisposable
             hotkeys.Add($"{name}|{(alreadyAssigned ? "Unassigned" : gesture)}");
         }
 
+        string defaultFullScreen = OperatingSystem.IsMacOS() ? "Ctrl+Alt+0" : "F11";
+        string defaultGameFullScreen = OperatingSystem.IsMacOS() ? "Ctrl+Shift+0" : "Shift+F11";
+
         if (hotkeys.Count == 0)
         {
             hotkeys.Add("ToggleScript|F5");
@@ -239,11 +242,15 @@ public class HotKeyService : IHotKeyService, IDisposable
             hotkeys.Add("OpenConsole|Ctrl+Shift+C");
             hotkeys.Add("SearchScripts|Ctrl+Shift+F");
             hotkeys.Add("OpenQuickLaunch|Ctrl+Shift+L");
+            hotkeys.Add($"ToggleFullScreen|{defaultFullScreen}");
+            hotkeys.Add($"ToggleGameFullScreen|{defaultGameFullScreen}");
             return;
         }
 
         EnsureDefaultGesture("OpenBank", "F2");
         EnsureDefaultGesture("OpenQuickLaunch", "Ctrl+Shift+L");
+        EnsureDefaultGesture("ToggleFullScreen", defaultFullScreen);
+        EnsureDefaultGesture("ToggleGameFullScreen", defaultGameFullScreen);
     }
 
     private void AttachMainWindow()

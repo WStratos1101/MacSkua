@@ -36,7 +36,7 @@
                             Margin="2,0,1,0"
                             Padding="0"
                             Classes="skua-button"
-                            CornerRadius="4"
+                            CornerRadius="0"
                             Cursor="Hand"
                             IsVisible="False"
                             ToolTip.Tip="Scroll tabs left (more tabs hidden)">
@@ -66,14 +66,14 @@
                                     <Setter Property="Margin" Value="0,4,3,0" />
                                     <Setter Property="BorderThickness" Value="1,1,1,0" />
                                     <Setter Property="BorderBrush" Value="{DynamicResource SkuaBorderBrush}" />
-                                    <Setter Property="CornerRadius" Value="6,6,0,0" />
+                                    <Setter Property="CornerRadius" Value="0" />
                                     <Setter Property="FontSize" Value="12" />
                                 </Style>
                                 <Style Selector="TabItem /template/ Border#PART_LayoutRoot">
                                     <Setter Property="Background" Value="{DynamicResource SkuaSurfaceAltBrush}" />
                                     <Setter Property="BorderBrush" Value="{DynamicResource SkuaBorderBrush}" />
                                     <Setter Property="BorderThickness" Value="1,1,1,0" />
-                                    <Setter Property="CornerRadius" Value="6,6,0,0" />
+                                    <Setter Property="CornerRadius" Value="0" />
                                 </Style>
                                 <Style Selector="TabItem:pointerover /template/ Border#PART_LayoutRoot">
                                     <Setter Property="Background" Value="{DynamicResource SkuaNavHoverBrush}" />
@@ -85,7 +85,7 @@
                                     <Setter Property="Background" Value="{DynamicResource SkuaSurfaceBrush}" />
                                     <Setter Property="BorderBrush" Value="{DynamicResource SkuaAccentBrush}" />
                                     <Setter Property="BorderThickness" Value="1,2,1,0" />
-                                    <Setter Property="CornerRadius" Value="6,6,0,0" />
+                                    <Setter Property="CornerRadius" Value="0" />
                                 </Style>
                                 <Style Selector="TabItem:selected /template/ ContentPresenter#PART_ContentPresenter">
                                     <Setter Property="TextElement.Foreground" Value="{DynamicResource SkuaTextBrush}" />
@@ -119,7 +119,7 @@
                             Margin="1,0,2,0"
                             Padding="0"
                             Classes="skua-button"
-                            CornerRadius="4"
+                            CornerRadius="0"
                             Cursor="Hand"
                             IsVisible="False"
                             ToolTip.Tip="Scroll tabs right (more tabs hidden)">
@@ -140,7 +140,7 @@
                             VerticalAlignment="Center"
                             Padding="0"
                             Classes="skua-button"
-                            CornerRadius="6"
+                            CornerRadius="0"
                             Cursor="Hand"
                             ToolTip.Tip="Open New Client Tab">
                         <materialIcons:MaterialIcon Kind="Plus" Width="14" Height="14" Foreground="{DynamicResource SkuaAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -151,7 +151,7 @@
                                   VerticalAlignment="Center"
                                   Padding="0"
                                   Classes="skua-button"
-                                  CornerRadius="6"
+                                  CornerRadius="0"
                                   Cursor="Hand"
                                   Click="AccountLaunchToggle_Click"
                                   ToolTip.Tip="Launch saved Manager accounts">
@@ -166,7 +166,7 @@
                                 Background="{DynamicResource SkuaSurfaceBrush}"
                                 BorderBrush="{DynamicResource SkuaBorderBrush}"
                                 BorderThickness="1"
-                                CornerRadius="8"
+                                CornerRadius="0"
                                 Padding="12">
                             <StackPanel Spacing="9">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
@@ -243,7 +243,7 @@
                                 <Border Background="{DynamicResource SkuaSurfaceAltBrush}"
                                         BorderBrush="{DynamicResource SkuaBorderBrush}"
                                         BorderThickness="1"
-                                        CornerRadius="6"
+                                        CornerRadius="0"
                                         Padding="4">
                                     <ScrollViewer MaxHeight="260"
                                                   VerticalScrollBarVisibility="Auto"
@@ -301,7 +301,7 @@
                                         Background="{DynamicResource SkuaSurfaceAltBrush}"
                                         BorderBrush="{DynamicResource SkuaBorderBrush}"
                                         BorderThickness="1"
-                                        CornerRadius="6"
+                                        CornerRadius="0"
                                         Padding="8"
                                         IsVisible="False">
                                     <StackPanel Spacing="6">
@@ -344,7 +344,7 @@
                             BorderThickness="1"
                             BorderBrush="{DynamicResource SkuaBorderBrush}"
                             Background="{DynamicResource SkuaSurfaceAltBrush}"
-                            CornerRadius="6"
+                            CornerRadius="0"
                             Padding="10,0"
                             VerticalAlignment="Center"
                             PointerPressed="GlobeBorder_PointerPressed">
@@ -481,7 +481,7 @@
                             BorderThickness="1"
                             BorderBrush="{DynamicResource SkuaBorderBrush}"
                             Background="{DynamicResource SkuaSurfaceAltBrush}"
-                            CornerRadius="6"
+                            CornerRadius="0"
                             Padding="10,0"
                             VerticalAlignment="Center"
                             PointerPressed="GridViewBorder_PointerPressed">
@@ -499,7 +499,7 @@
                             BorderThickness="1"
                             BorderBrush="{DynamicResource SkuaBorderBrush}"
                             Background="{DynamicResource SkuaSurfaceAltBrush}"
-                            CornerRadius="6"
+                            CornerRadius="0"
                             Padding="9,0"
                             VerticalAlignment="Center"
                             PointerPressed="GridLayoutBorder_PointerPressed">

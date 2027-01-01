@@ -8,7 +8,7 @@
           BorderBrush="{DynamicResource SkuaBorderBrush}"
           BorderThickness="1"
           Padding="12"
-          CornerRadius="8"
+          CornerRadius="0"
           MinWidth="360"
           Width="360">
     <StackPanel Spacing="10">
@@ -22,7 +22,7 @@
 
         <!-- Active Status Indicator -->
         <Border Grid.Column="1"
-                CornerRadius="10"
+                CornerRadius="0"
                 Padding="8,2"
                 Background="#064E3B"
                 BorderBrush="#059669"
@@ -98,7 +98,7 @@
 
       <!-- Manual MapIDs -->
       <TextBox Height="34"
-               CornerRadius="6"
+               CornerRadius="0"
                VerticalContentAlignment="Center"
                Text="{Binding ManualMapIDs, UpdateSourceTrigger=PropertyChanged}"
                PlaceholderText="Manual MapIDs (optional, e.g. 1, 2)"

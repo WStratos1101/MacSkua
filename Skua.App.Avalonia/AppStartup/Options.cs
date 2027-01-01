@@ -91,10 +91,14 @@ internal class Options
         string memRaw = ReadTextTrimmed(dir, "mugetsu-memory-limit.txt");
         (string memLimit, int memLimitIdx) = memRaw switch
         {
-            "1024" => ("1024", 1),
-            "2048" => ("2048", 2),
-            "3072" => ("3072", 3),
-            "4096" => ("4096", 4),
+            "384" => ("384", 1),
+            "512" => ("512", 2),
+            "768" => ("768", 3),
+            "1024" => ("1024", 4),
+            "2048" => ("2048", 5),
+            "3072" => ("3072", 6),
+            "4096" => ("4096", 7),
+            _ when int.TryParse(memRaw, out int customMb) && customMb > 0 => (customMb.ToString(System.Globalization.CultureInfo.InvariantCulture), 0),
             _ => ("0", 0)
         };
 
@@ -330,7 +334,9 @@ internal class Options
         { "SkipCutscenes", "Automatically skips in-game story cutscenes and dialogs." },
         { "AbyssalMode", "Abyssal Mode: skips GPU rendering completely in MacSkuaPlayer and reclaims RAM while scripts keep running." },
         { "HeadlessMode", "Abyssal Mode: skips GPU rendering completely in MacSkuaPlayer and reclaims RAM while scripts keep running." },
-        { "ReloginServer", "The preferred server to reconnect to during auto-relogin." }
+        { "ReloginServer", "The preferred server to reconnect to during auto-relogin." },
+        { "CustomName", "Visual-only spoofed character name (auto-reapplies on map change; safe for bots/SKADI/shops)." },
+        { "CustomGuild", "Visual-only spoofed guild tag (auto-reapplies on map change)." }
     };
 
     private static string GetGameOptionDescription(string binding) =>
@@ -342,8 +348,21 @@ internal class Options
 
         List<DisplayOptionItemViewModelBase> options = new()
         {
-            new CommandOptionItemViewModel<bool>("Upgrade Name Colour", "Display your character name in upgrade/member blue colour", "1", CreateBoolCommand(b => Ioc.Default.GetRequiredService<IFlashUtil>().SetGameObject("world.myAvatar.pMC.pname.ti.textColor", b ? 0x8CD5FF : 0xFFFFFF))),
-            new CommandOptionItemViewModel<bool>("Staff Name Colour", "Display your character name in staff/moderator gold colour", "1", CreateBoolCommand(b => Ioc.Default.GetRequiredService<IFlashUtil>().SetGameObject("world.myAvatar.pMC.pname.ti.textColor", b ? 0xFECB38 : 0xFFFFFF))),
+            new CommandOptionItemViewModel<bool>("Upgrade Name Colour", "Display your character name in upgrade/member blue colour (persists across maps)", "1", CreateBoolCommand(b => scriptOpt.NameColor = b ? 0x8CD5FF : 0xFFFFFF)),
+            new CommandOptionItemViewModel<bool>("Staff Name Colour", "Display your character name in staff/moderator gold colour (persists across maps)", "1", CreateBoolCommand(b => scriptOpt.NameColor = b ? 0xFECB38 : 0xFFFFFF)),
+            new CommandOptionItemViewModel<string>("Custom Name Colour (Hex)", "Set any custom hex colour for your name (e.g. #FF55AA; leave empty for white)", "2", new RelayCommand<string>(hex =>
+            {
+                string clean = (hex ?? string.Empty).Trim().TrimStart('#');
+                if (clean.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+                    clean = clean[2..];
+                if (string.IsNullOrEmpty(clean))
+                {
+                    scriptOpt.NameColor = 0xFFFFFF;
+                    return;
+                }
+                if (int.TryParse(clean, System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out int rgb))
+                    scriptOpt.NameColor = rgb & 0xFFFFFF;
+            })),
             new CommandOptionItemViewModel<IRelayCommand>("Reload Map", "Reloads the current map room to refresh monsters and clear stuck states", "4", new RelayCommand(Ioc.Default.GetRequiredService<IScriptMap>().Reload)) { ActionText = "Reload" }
         };
 
@@ -500,7 +519,7 @@ internal class Options
         {
             if (_isSyncingFromDisk || e.PropertyName != nameof(DisplayOptionItemViewModelBase.Value))
                 return;
-            string? val = perfChoice.Value switch { 1 => "balanced\n", 2 => "fast\n", _ => null };
+            string val = perfChoice.Value switch { 1 => "balanced\n", 2 => "fast\n", _ => "off\n" };
             if (WritePlayerFile(playerDir, "mugetsu-performance.txt", val))
                 SyncPlayerSettingsFromDisk(sendLive: true);
         };
@@ -513,7 +532,7 @@ internal class Options
             (IRelayCommand)new RelayCommand<bool>(on =>
             {
                 if (_isSyncingFromDisk) return;
-                if (WritePlayerFile(playerDir, "mugetsu-interpolation.txt", on ? "on\n" : null))
+                if (WritePlayerFile(playerDir, "mugetsu-interpolation.txt", on ? "on\n" : "off\n"))
                     SyncPlayerSettingsFromDisk(sendLive: true);
             }),
             snapshot.Interpolation);
@@ -568,7 +587,7 @@ internal class Options
             "Memory Limit",
             "MacSkuaPlayer trims unused shapes, textures, and heap pages when exceeding this limit",
             "MugetsuMemoryLimitMb",
-            new List<string> { "Off", "1 GB (1024 MB)", "2 GB (2048 MB)", "3 GB (3072 MB)", "4 GB (4096 MB)" },
+            new List<string> { "Off", "384 MB (8 GB Saver)", "512 MB (Balanced)", "768 MB (Standard)", "1 GB (1024 MB)", "2 GB (2048 MB)", "3 GB (3072 MB)", "4 GB (4096 MB)" },
             snapshot.MemoryLimitIdx);
         _memLimitChoiceRef = new(memLimitChoice);
         memLimitChoice.PropertyChanged += (_, e) =>
@@ -577,10 +596,13 @@ internal class Options
                 return;
             string mb = memLimitChoice.Value switch
             {
-                1 => "1024",
-                2 => "2048",
-                3 => "3072",
-                4 => "4096",
+                1 => "384",
+                2 => "512",
+                3 => "768",
+                4 => "1024",
+                5 => "2048",
+                6 => "3072",
+                7 => "4096",
                 _ => "0"
             };
             if (WritePlayerFile(playerDir, "mugetsu-memory-limit.txt", mb == "0" ? null : mb))
@@ -606,6 +628,47 @@ internal class Options
             snapshot.ShowFps);
         _showFpsOptionRef = new(showFpsOption);
         appOptions.Add(showFpsOption);
+
+        appOptions.Add(new CommandOptionItemViewModel<IRelayCommand>(
+            "Export Settings",
+            "Export MacSkua, Player, and SKADI preferences to a JSON backup (account passwords are never exported)",
+            "ExportSettingsJson",
+            new RelayCommand(() =>
+            {
+                var fileDialog = Ioc.Default.GetRequiredService<IFileDialogService>();
+                var dialog = Ioc.Default.GetRequiredService<IDialogService>();
+                string? dest = fileDialog.Save(
+                    Skua.Core.Models.ClientFileSources.SkuaDIR,
+                    "MacSkua Settings (*.json)|*.json");
+                if (string.IsNullOrWhiteSpace(dest))
+                    return;
+                if (!dest.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+                    dest += ".json";
+                var (_, msg) = Skua.App.Avalonia.Services.MacSettingsBackupService.ExportToFile(dest);
+                dialog.ShowMessageBox(msg, "Export Settings");
+            })) { ActionText = "Export" });
+
+        appOptions.Add(new CommandOptionItemViewModel<IRelayCommand>(
+            "Import Settings",
+            "Import previously exported MacSkua, Player, and SKADI settings from a JSON backup",
+            "ImportSettingsJson",
+            new RelayCommand(() =>
+            {
+                var fileDialog = Ioc.Default.GetRequiredService<IFileDialogService>();
+                var dialog = Ioc.Default.GetRequiredService<IDialogService>();
+                string? src = fileDialog.OpenFile(
+                    Skua.Core.Models.ClientFileSources.SkuaDIR,
+                    "MacSkua Settings (*.json)|*.json");
+                if (string.IsNullOrWhiteSpace(src))
+                    return;
+                var (ok, msg) = Skua.App.Avalonia.Services.MacSettingsBackupService.ImportFromFile(src);
+                if (ok)
+                {
+                    try { Ioc.Default.GetService<ISettingsService>()?.ReloadSettings(); } catch { }
+                    SyncPlayerSettingsFromDisk(sendLive: true);
+                }
+                dialog.ShowMessageBox(msg, "Import Settings");
+            })) { ActionText = "Import" });
 
         return new ApplicationOptionsViewModel(appOptions);
 

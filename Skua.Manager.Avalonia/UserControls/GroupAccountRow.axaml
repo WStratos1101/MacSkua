@@ -23,8 +23,9 @@
                   VerticalAlignment="Center">
                 <TextBlock Grid.Row="0"
                            Text="{Binding DisplayOrUsername}"
-                           FontSize="12"
-                           FontWeight="Medium"
+                           FontSize="12.5"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource SkuaTextBrush}"
                            VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis" />
                 <ItemsControl ItemsSource="{Binding Tags}"

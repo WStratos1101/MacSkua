@@ -235,18 +235,14 @@ internal static class Program
 
         AppDomain.CurrentDomain.AssemblyResolve += (sender, args) =>
         {
-            if (args.Name.Contains(".resources", StringComparison.OrdinalIgnoreCase))
+            if (args.Name.Contains(".resources"))
                 return null;
 
             Assembly? existing = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.FullName == args.Name);
             if (existing != null)
                 return existing;
 
-            string? simpleName = new AssemblyName(args.Name).Name;
-            if (string.IsNullOrEmpty(simpleName))
-                return null;
-
-            string assemblyName = simpleName + ".dll";
+            string assemblyName = new AssemblyName(args.Name).Name + ".dll";
             if (assembliesSet != null && assembliesSet.Contains(assemblyName))
             {
                 return Assembly.LoadFrom(Path.Combine(assembliesDir, assemblyName));

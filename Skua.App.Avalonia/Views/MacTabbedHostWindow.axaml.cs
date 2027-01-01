@@ -94,6 +94,7 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost, IHostPluginContex
     private TabSession? _activeTab;
     private int _nextTabId = 1;
     private readonly string[] _initialClientArgs;
+    private readonly bool _isQaSelfTest;
     private TcpListener? _hostListener;
     private CancellationTokenSource? _cts;
     private DispatcherTimer? _statusTimer;
@@ -106,6 +107,168 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost, IHostPluginContex
     private DateTime _lastTabSpawnUtc = DateTime.MinValue;
     private const int TabSpawnStaggerMs = 1800;
 
+    private const int MaxTelemetryEvents = 150;
+    private readonly Queue<HostPluginTelemetryEvent> _telemetryEvents = new(MaxTelemetryEvents);
+    private IReadOnlyList<IHostPlugin> _hostPlugins = Array.Empty<IHostPlugin>();
+
+    Window IHostPluginContext.HostWindow => this;
+
+    void IHostPluginContext.ClearRecentEvents()
+    {
+        _telemetryEvents.Clear();
+    }
+
+    private void RecordTelemetryEvent(string memberName, string category, string message)
+    {
+        if (_telemetryEvents.Count >= MaxTelemetryEvents)
+            _telemetryEvents.Dequeue();
+        _telemetryEvents.Enqueue(new HostPluginTelemetryEvent(
+            DateTime.UtcNow,
+            string.IsNullOrWhiteSpace(memberName) ? "Account" : memberName,
+            category,
+            message));
+    }
+
+    HostPluginSnapshot IHostPluginContext.GetSnapshot()
+    {
+        var members = new List<HostPluginTelemetryMember>(_tabs.Count + 7);
+        DateTime nowUtc = DateTime.UtcNow;
+
+        foreach (TabSession tab in _tabs)
+        {
+            if (tab.IsClosing)
+                continue;
+            members.Add(new HostPluginTelemetryMember(
+                Name: tab.DisplayName,
+                Source: "TAB",
+                Online: tab.LoggedIn && !IsProcessExited(tab.Process),
+                Map: string.IsNullOrWhiteSpace(tab.FullMap) ? tab.Map : tab.FullMap,
+                Cell: tab.Cell,
+                ClassName: tab.ClassName,
+                Role: tab == _activeTab ? "Active" : (tab.Abyssal ? "Abyssal" : "Bg"),
+                Hp: tab.Hp,
+                MaxHp: tab.MaxHp,
+                ScriptName: tab.ScriptName,
+                ScriptRunning: tab.ScriptRunning,
+                Abyssal: tab.Abyssal,
+                DeathCount: tab.DeathCount,
+                DisconnectCount: tab.DisconnectCount,
+                Uptime: nowUtc - tab.CreatedUtc));
+        }
+
+        string skadiHeader = string.Empty;
+        if (_rawTcpWindow is not null)
+        {
+            try
+            {
+                IReadOnlyList<SkadiTelemetryEvent> skadiEvents = _rawTcpWindow.DrainTelemetryEvents();
+                foreach (SkadiTelemetryEvent ev in skadiEvents)
+                {
+                    if (_telemetryEvents.Count >= MaxTelemetryEvents)
+                        _telemetryEvents.Dequeue();
+                    _telemetryEvents.Enqueue(new HostPluginTelemetryEvent(
+                        ev.TimestampUtc,
+                        ev.Username,
+                        ev.Category,
+                        ev.Message));
+                }
+            }
+            catch { }
+
+            IReadOnlyList<SkadiSlotTelemetry> structured = Array.Empty<SkadiSlotTelemetry>();
+            try { structured = _rawTcpWindow.GetSquadTelemetry(); } catch { }
+
+            if (structured.Count > 0)
+            {
+                try
+                {
+                    string diag = _rawTcpWindow.GetDiagnosticSummary();
+                    if (!string.IsNullOrWhiteSpace(diag))
+                    {
+                        int nl = diag.IndexOf('\n');
+                        skadiHeader = (nl >= 0 ? diag[..nl] : diag).Trim();
+                    }
+                }
+                catch { }
+
+                foreach (SkadiSlotTelemetry s in structured)
+                {
+                    string modeOrScript = s.ScriptRunning
+                        ? s.ScriptName
+                        : (!string.IsNullOrWhiteSpace(s.AssistLabel) ? s.AssistLabel : s.ScriptName);
+                    members.Add(new HostPluginTelemetryMember(
+                        Name: s.Username,
+                        Source: "SKADI",
+                        Online: s.Online,
+                        Map: s.Map,
+                        Cell: s.Cell,
+                        ClassName: s.ClassName,
+                        Role: s.Role,
+                        Hp: s.Hp,
+                        MaxHp: s.MaxHp,
+                        ScriptName: modeOrScript,
+                        ScriptRunning: s.ScriptRunning,
+                        Abyssal: false,
+                        DeathCount: s.DeathCount,
+                        DisconnectCount: s.DisconnectCount,
+                        Uptime: s.ConnectedUtc != DateTime.MinValue ? (nowUtc - s.ConnectedUtc) : TimeSpan.Zero));
+                }
+            }
+            else
+            {
+                try
+                {
+                    string diag = _rawTcpWindow.GetDiagnosticSummary();
+                    if (!string.IsNullOrWhiteSpace(diag))
+                    {
+                        string[] lines = diag.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+                        if (lines.Length > 0)
+                            skadiHeader = lines[0].Trim();
+
+                        for (int i = 1; i < lines.Length; i++)
+                        {
+                            string line = lines[i].Trim();
+                            if (!line.StartsWith("- ", StringComparison.Ordinal))
+                                continue;
+                            string[] parts = line[2..].Split('|', StringSplitOptions.TrimEntries);
+                            if (parts.Length < 2)
+                                continue;
+                            string name = parts[0];
+                            bool online = string.Equals(parts[1], "Online", StringComparison.OrdinalIgnoreCase);
+                            string map = parts.Length > 2 && parts[2].StartsWith("Map:", StringComparison.OrdinalIgnoreCase) ? parts[2][4..].Trim() : string.Empty;
+                            string cls = parts.Length > 3 && parts[3].StartsWith("Class:", StringComparison.OrdinalIgnoreCase) ? parts[3][6..].Trim() : string.Empty;
+                            string role = parts.Length > 4 && parts[4].StartsWith("Role:", StringComparison.OrdinalIgnoreCase) ? parts[4][5..].Trim() : string.Empty;
+                            members.Add(new HostPluginTelemetryMember(
+                                Name: name,
+                                Source: "SKADI",
+                                Online: online,
+                                Map: map == "-" ? string.Empty : map,
+                                Cell: string.Empty,
+                                ClassName: cls == "-" ? string.Empty : cls,
+                                Role: role,
+                                Hp: 0,
+                                MaxHp: 0,
+                                ScriptName: string.Empty,
+                                ScriptRunning: false,
+                                Abyssal: false,
+                                DeathCount: 0,
+                                DisconnectCount: 0,
+                                Uptime: TimeSpan.Zero));
+                        }
+                    }
+                }
+                catch { }
+            }
+        }
+
+        return new HostPluginSnapshot(
+            CapturedUtc: nowUtc,
+            ActiveTabName: _activeTab?.DisplayName ?? "-",
+            SkadiSummaryHeader: skadiHeader,
+            Members: members,
+            RecentEvents: _telemetryEvents.ToArray());
+    }
+
     public MacTabbedHostWindow() : this(Array.Empty<string>())
     {
     }
@@ -113,6 +276,7 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost, IHostPluginContex
     public MacTabbedHostWindow(string[] initialClientArgs)
     {
         _initialClientArgs = initialClientArgs ?? Array.Empty<string>();
+        _isQaSelfTest = _initialClientArgs.Any(a => string.Equals(a, "--qa-self-test", StringComparison.OrdinalIgnoreCase));
         InitializeComponent();
 
         Opened += OnWindowOpened;
@@ -128,6 +292,7 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost, IHostPluginContex
             if (!FlashUtil.UseIosurfaceMode && !_closing && _activeTab is not null && !_hideForUnfocusedApp)
                 SyncActiveTabBounds(raise: true);
         }, RoutingStrategies.Tunnel | RoutingStrategies.Bubble, handledEventsToo: true);
+        AddHandler(InputElement.KeyDownEvent, OnMacFullScreenShortcutKeyDown, RoutingStrategies.Tunnel, handledEventsToo: true);
         ViewportContainer.SizeChanged += (_, _) => ScheduleSyncActiveTabBounds(raise: false);
         TryApplySkadiToolbarIcon();
         PropertyChanged += (_, args) =>
@@ -141,6 +306,8 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost, IHostPluginContex
                 }, DispatcherPriority.Render);
                 return;
             }
+            if (args.Property == WindowStateProperty && _gameOnlyFullScreen && OfficialTitleBarBorder is not null)
+                OfficialTitleBarBorder.IsVisible = WindowState != WindowState.FullScreen;
             if (args.Property == WindowStateProperty || args.Property == IsVisibleProperty)
                 SyncActiveTabBounds(raise: false);
         };
@@ -172,6 +339,15 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost, IHostPluginContex
     private static extern void ObjC_MsgSend_Void_ULong(IntPtr receiver, IntPtr selector, ulong arg);
 
     [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
+    private static extern IntPtr ObjC_MsgSend_Ptr(IntPtr receiver, IntPtr selector, IntPtr arg);
+
+    [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
+    private static extern void ObjC_MsgSend_Void_Ptr(IntPtr receiver, IntPtr selector, IntPtr arg);
+
+    [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
+    private static extern IntPtr ObjC_MsgSend_Utf8(IntPtr receiver, IntPtr selector, [MarshalAs(UnmanagedType.LPUTF8Str)] string arg);
+
+    [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
     private static extern IntPtr ObjC_MsgSend_IntArg(IntPtr receiver, IntPtr selector, int arg);
 
     [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
@@ -199,6 +375,13 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost, IHostPluginContex
     [DllImport("/usr/lib/libSystem.B.dylib", EntryPoint = "pthread_set_qos_class_self_np")]
     private static extern int MacSetThreadQoS(uint qosClass, int relativePriority);
 
+    internal static ulong ComputeMacCollectionBehavior(ulong current, bool useIosurfaceMode)
+    {
+        return useIosurfaceMode
+            ? (current & ~(1UL << 9)) | (1UL << 7)
+            : (current & ~(1UL << 7)) | (1UL << 9);
+    }
+
     private void ConfigureMacHostWindow()
     {
         if (!OperatingSystem.IsMacOS())
@@ -222,8 +405,45 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost, IHostPluginContex
             if (nsWin == IntPtr.Zero) return;
 
             ulong current = (ulong)ObjC_MsgSend_Long(nsWin, selCollectionBehavior);
-            ulong updated = (current & ~(1UL << 7)) | (1UL << 9);
+            ulong updated = ComputeMacCollectionBehavior(current, FlashUtil.UseIosurfaceMode);
             ObjC_MsgSend_Void_ULong(nsWin, ObjC_RegisterName("setCollectionBehavior:"), updated);
+        }
+        catch { }
+    }
+
+    private void SetMacWindowLightTitlebar(bool light)
+    {
+        if (!OperatingSystem.IsMacOS())
+            return;
+        try
+        {
+            IntPtr handle = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+            if (handle == IntPtr.Zero) return;
+
+            IntPtr nsWin = handle;
+            IntPtr selResponds = ObjC_RegisterName("respondsToSelector:");
+            IntPtr selSetAppearance = ObjC_RegisterName("setAppearance:");
+            if (!ObjC_MsgSend_Bool_Ptr(nsWin, selResponds, selSetAppearance))
+            {
+                IntPtr selWindow = ObjC_RegisterName("window");
+                if (ObjC_MsgSend_Bool_Ptr(nsWin, selResponds, selWindow))
+                    nsWin = ObjC_MsgSend(nsWin, selWindow);
+            }
+            if (nsWin == IntPtr.Zero) return;
+
+            IntPtr appearance = IntPtr.Zero;
+            if (light)
+            {
+                IntPtr nsStringCls = ObjC_GetClass("NSString");
+                IntPtr nsAppearanceCls = ObjC_GetClass("NSAppearance");
+                if (nsStringCls != IntPtr.Zero && nsAppearanceCls != IntPtr.Zero)
+                {
+                    IntPtr nameStr = ObjC_MsgSend_Utf8(nsStringCls, ObjC_RegisterName("stringWithUTF8String:"), "NSAppearanceNameAqua");
+                    if (nameStr != IntPtr.Zero)
+                        appearance = ObjC_MsgSend_Ptr(nsAppearanceCls, ObjC_RegisterName("appearanceNamed:"), nameStr);
+                }
+            }
+            ObjC_MsgSend_Void_Ptr(nsWin, selSetAppearance, appearance);
         }
         catch { }
     }
@@ -310,6 +530,8 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost, IHostPluginContex
         return false;
     }
 
+    public static bool IsExistingHostRunning() => IsHostAlive(out _);
+
     private static bool IsHostAlive(out int port)
     {
         port = 0;
@@ -395,6 +617,8 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost, IHostPluginContex
     private void OnWindowOpened(object? sender, EventArgs e)
     {
         ConfigureMacHostWindow();
+        Skua.Core.AppStartup.HotKeys.ToggleFullScreenRequested = () => Dispatcher.UIThread.Post(() => ToggleFullScreen());
+        Skua.Core.AppStartup.HotKeys.ToggleGameFullScreenRequested = () => Dispatcher.UIThread.Post(ToggleGameOnlyFullScreen);
         _cts = new CancellationTokenSource();
         StartSingleInstanceListener();
 
@@ -412,6 +636,8 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost, IHostPluginContex
 
     private void StartSingleInstanceListener()
     {
+        if (_isQaSelfTest)
+            return;
         try
         {
             Directory.CreateDirectory(HostDir);
@@ -642,9 +868,39 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost, IHostPluginContex
         _surfaceChannelPort = 0;
     }
 
-    private static bool TryParseSurfaceIdFast(string line, out uint sid)
+    private long _lastSurfaceHealTick;
+
+    private static bool TryParseIntField(string line, string token, out int value)
+    {
+        value = 0;
+        int idx = line.IndexOf(token, StringComparison.Ordinal);
+        if (idx < 0)
+            return false;
+        int pos = idx + token.Length;
+        int val = 0;
+        bool any = false;
+        while (pos < line.Length)
+        {
+            char c = line[pos++];
+            if (c >= '0' && c <= '9')
+            {
+                val = val * 10 + (c - '0');
+                any = true;
+            }
+            else if (any)
+            {
+                break;
+            }
+        }
+        value = val;
+        return any;
+    }
+
+    private static bool TryParseSurfaceFrameFast(string line, out uint sid, out int w, out int h)
     {
         sid = 0;
+        w = 0;
+        h = 0;
         int idx = line.IndexOf("\"sid\":", StringComparison.Ordinal);
         if (idx < 0)
             return false;
@@ -665,7 +921,11 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost, IHostPluginContex
             }
         }
         sid = val;
-        return any && val > 0;
+        if (!any || val == 0)
+            return false;
+        TryParseIntField(line, "\"w\":", out w);
+        TryParseIntField(line, "\"h\":", out h);
+        return true;
     }
 
     private void ConnectActiveSurfaceChannel(TabSession? tab)
@@ -736,9 +996,33 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost, IHostPluginContex
                         string? line = await reader.ReadLineAsync(connCt).ConfigureAwait(false);
                         if (line is null)
                             break;
-                        if (TryParseSurfaceIdFast(line, out uint sid))
+                        if (TryParseSurfaceFrameFast(line, out uint sid, out int surfW, out int surfH))
                         {
-                            GameSurfaceHost.PresentSurface(sid, RenderScaling);
+                            double scale = RenderScaling;
+                            GameSurfaceHost.PresentSurface(sid, scale);
+                            if (surfW > 0 && surfH > 0)
+                            {
+                                long now = Environment.TickCount64;
+                                if (now - _lastSurfaceHealTick >= 350)
+                                {
+                                    Dispatcher.UIThread.Post(() =>
+                                    {
+                                        if (_closing || _activeTab is null || _activeTab.Abyssal || !_activeTab.Loaded)
+                                            return;
+                                        double curScale = Math.Max(1.0, RenderScaling);
+                                        int expectedW = (int)Math.Round(ViewportContainer.Bounds.Width * curScale);
+                                        int expectedH = (int)Math.Round(ViewportContainer.Bounds.Height * curScale);
+                                        if (expectedW >= 100 && expectedH >= 100 &&
+                                            (Math.Abs(surfW - expectedW) > 4 || Math.Abs(surfH - expectedH) > 4))
+                                        {
+                                            _lastSurfaceHealTick = Environment.TickCount64;
+                                            _lastSentBounds = null;
+                                            GameSurfaceHost.ForceRefreshNativeLayout();
+                                            SyncActiveTabBounds(raise: false);
+                                        }
+                                    }, DispatcherPriority.Background);
+                                }
+                            }
                         }
                     }
 
@@ -1353,10 +1637,10 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost, IHostPluginContex
             {
                 content.Children.Add(new Border
                 {
-                    Width = 6,
-                    Height = 6,
-                    CornerRadius = new CornerRadius(3),
-                    Background = tab.ScriptRunning ? Brush.Parse("#34D399") : (tab.LoggedIn ? Brush.Parse("#60A5FA") : Brush.Parse("#71717A")),
+                    Width = 5,
+                    Height = 5,
+                    CornerRadius = new CornerRadius(0),
+                    Background = tab.ScriptRunning ? Brush.Parse("#34D399") : (tab.LoggedIn ? Brush.Parse("#60A5FA") : Brush.Parse("#52525B")),
                     VerticalAlignment = VerticalAlignment.Center
                 });
             }
@@ -1364,9 +1648,9 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost, IHostPluginContex
             content.Children.Add(new TextBlock
             {
                 Text = tab.DisplayName,
-                FontSize = 12,
-                FontWeight = isSelected ? FontWeight.Medium : FontWeight.Normal,
-                Foreground = isSelected ? Brush.Parse("#F5F5F5") : Brush.Parse("#A3A3A3"),
+                FontSize = 11.5,
+                FontWeight = isSelected ? FontWeight.SemiBold : FontWeight.Normal,
+                Foreground = isSelected ? Brush.Parse("#F8FAFC") : Brush.Parse("#94A3B8"),
                 VerticalAlignment = VerticalAlignment.Center,
                 MaxWidth = 135,
                 TextTrimming = TextTrimming.CharacterEllipsis
@@ -1379,8 +1663,8 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost, IHostPluginContex
                 Padding = new Thickness(0),
                 Background = Brushes.Transparent,
                 BorderThickness = new Thickness(0),
-                CornerRadius = new CornerRadius(4),
-                Content = new MaterialIcon { Kind = MaterialIconKind.Close, Width = 10, Height = 10, Foreground = Brush.Parse("#8A8A94") },
+                CornerRadius = new CornerRadius(0),
+                Content = new MaterialIcon { Kind = MaterialIconKind.Close, Width = 10, Height = 10, Foreground = Brush.Parse("#64748B") },
                 VerticalAlignment = VerticalAlignment.Center
             };
             TabSession captured = tab;
@@ -1394,13 +1678,13 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost, IHostPluginContex
             Button tabBtn = new()
             {
                 Content = content,
-                Height = 28,
-                Padding = new Thickness(10, 0, 6, 0),
-                CornerRadius = new CornerRadius(6, 6, 0, 0),
-                BorderThickness = isSelected ? new Thickness(1, 1, 1, 0) : new Thickness(0),
-                Background = isSelected ? Brush.Parse("#222226") : Brushes.Transparent,
-                BorderBrush = isSelected ? Brush.Parse("#34343A") : Brushes.Transparent,
-                VerticalAlignment = VerticalAlignment.Bottom
+                Height = 33,
+                Padding = new Thickness(12, 0, 8, 0),
+                CornerRadius = new CornerRadius(0),
+                BorderThickness = isSelected ? new Thickness(0, 2, 1, 0) : new Thickness(0, 0, 1, 0),
+                Background = isSelected ? Brush.Parse("#151820") : Brushes.Transparent,
+                BorderBrush = isSelected ? Brush.Parse("#E11D48") : Brush.Parse("#1E222C"),
+                VerticalAlignment = VerticalAlignment.Stretch
             };
             tabBtn.Click += (_, _) => SelectTab(captured);
 
@@ -1410,12 +1694,238 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost, IHostPluginContex
         TabCountText.Text = _tabs.Count == 1 ? "1 tab" : $"{_tabs.Count} tabs";
     }
 
+    private WindowState _stateBeforeFullScreen = WindowState.Normal;
+    private bool _gameOnlyFullScreen;
+    private bool _skadiDockedBeforeGameOnly;
+    private bool _skadiFloatingBeforeGameOnly;
+    private bool _hasPreOfficialBounds;
+    private double _preOfficialWindowWidth;
+    private double _preOfficialWindowHeight;
+    private int _preOfficialWindowX;
+    private int _preOfficialWindowY;
+
+    private const double OfficialModeDefaultWidth = 960;
+    private const double OfficialModeDefaultHeight = 580;
+
+    private void OfficialTitleBar_PointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+            return;
+        if (e.ClickCount == 2)
+        {
+            WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+            return;
+        }
+        try { BeginMoveDrag(e); } catch { }
+    }
+    private long _lastFullScreenToggleTick;
+
+    private void OnMacFullScreenShortcutKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (!e.KeyModifiers.HasFlag(KeyModifiers.Meta))
+            return;
+
+        bool shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        bool ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
+        bool alt = e.KeyModifiers.HasFlag(KeyModifiers.Alt);
+        bool isZero = e.Key is Key.D0 or Key.NumPad0;
+
+        if ((isZero && !shift && !ctrl && !alt) || (e.Key == Key.F && shift && !ctrl && !alt))
+        {
+            ToggleGameOnlyFullScreen();
+            e.Handled = true;
+        }
+        else if ((isZero && shift && !ctrl && !alt) || (e.Key == Key.F && ctrl && !shift && !alt))
+        {
+            ToggleFullScreen();
+            e.Handled = true;
+        }
+    }
+
+    private void NativeToggleGameOnlyFullScreen_Click(object? sender, EventArgs e) => ToggleGameOnlyFullScreen();
+    private void NativeToggleFullScreen_Click(object? sender, EventArgs e) => ToggleFullScreen();
+    private void MenuToggleGameOnlyFullScreen_Click(object? sender, RoutedEventArgs e) => ToggleGameOnlyFullScreen();
+    private void MenuToggleFullScreen_Click(object? sender, RoutedEventArgs e) => ToggleFullScreen();
+
+    private void ToggleFullScreen()
+    {
+        long now = Environment.TickCount64;
+        if (now - _lastFullScreenToggleTick < 150)
+            return;
+        _lastFullScreenToggleTick = now;
+
+        WindowState targetFull = FlashUtil.UseIosurfaceMode ? WindowState.FullScreen : WindowState.Maximized;
+        if (WindowState == targetFull)
+        {
+            WindowState = _stateBeforeFullScreen;
+            return;
+        }
+
+        _stateBeforeFullScreen = WindowState == WindowState.Minimized ? WindowState.Normal : WindowState;
+        WindowState = targetFull;
+    }
+
+    private void ToggleGameOnlyFullScreen()
+    {
+        long now = Environment.TickCount64;
+        if (now - _lastFullScreenToggleTick < 150)
+            return;
+        _lastFullScreenToggleTick = now;
+
+        ApplyGameOnlyChrome(!_gameOnlyFullScreen);
+    }
+
+    private void ApplyGameOnlyChrome(bool on)
+    {
+        _gameOnlyFullScreen = on;
+        TabBarBorder.IsVisible = !on;
+        ToolbarBorder.IsVisible = !on;
+        StatusBarBorder.IsVisible = !on;
+
+        if (on)
+        {
+            if (WindowState == WindowState.Normal)
+            {
+                _preOfficialWindowWidth = Width > 0 ? Width : Bounds.Width;
+                _preOfficialWindowHeight = Height > 0 ? Height : Bounds.Height;
+                _preOfficialWindowX = Position.X;
+                _preOfficialWindowY = Position.Y;
+                _hasPreOfficialBounds = _preOfficialWindowWidth >= MinWidth && _preOfficialWindowHeight >= MinHeight;
+            }
+
+            _skadiDockedBeforeGameOnly = SkadiLeftDockHost.IsVisible || SkadiRightDockHost.IsVisible;
+            SkadiLeftDockHost.IsVisible = false;
+            SkadiRightDockHost.IsVisible = false;
+            _skadiFloatingBeforeGameOnly = _skadiPoppedOut && _rawTcpWindow is not null && _rawTcpWindow.Window.IsVisible;
+            if (_skadiFloatingBeforeGameOnly)
+                _rawTcpWindow!.Window.Hide();
+
+            Title = "Artix Game Launcher";
+            if (OperatingSystem.IsMacOS())
+            {
+                ExtendClientAreaToDecorationsHint = true;
+                ExtendClientAreaTitleBarHeightHint = 28;
+                OfficialTitleBarBorder.IsVisible = WindowState != WindowState.FullScreen;
+            }
+            SetMacWindowLightTitlebar(true);
+
+            if (WindowState == WindowState.Normal)
+            {
+                Width = OfficialModeDefaultWidth;
+                Height = OfficialModeDefaultHeight;
+                try
+                {
+                    var screen = Screens.ScreenFromWindow(this) ?? Screens.Primary;
+                    if (screen is not null)
+                    {
+                        double scale = screen.Scaling > 0 ? screen.Scaling : 1.0;
+                        double workW = screen.WorkingArea.Width / scale;
+                        double workH = screen.WorkingArea.Height / scale;
+                        if (workW < 1000 && screen.WorkingArea.Width >= 1000)
+                        {
+                            scale = 1.0;
+                            workW = screen.WorkingArea.Width;
+                            workH = screen.WorkingArea.Height;
+                        }
+                        int cx = screen.WorkingArea.X + (int)Math.Round(Math.Max(0, (workW - OfficialModeDefaultWidth) / 2.0) * scale);
+                        int cy = screen.WorkingArea.Y + (int)Math.Round(Math.Max(0, (workH - OfficialModeDefaultHeight) / 2.0) * scale);
+                        Position = new PixelPoint(cx, cy);
+                    }
+                }
+                catch { }
+            }
+        }
+        else
+        {
+            OfficialTitleBarBorder.IsVisible = false;
+            if (OperatingSystem.IsMacOS())
+            {
+                ExtendClientAreaToDecorationsHint = false;
+                ExtendClientAreaTitleBarHeightHint = -1;
+            }
+
+            if (_skadiDockedBeforeGameOnly && !_skadiPoppedOut)
+            {
+                SkadiLeftDockHost.IsVisible = _skadiLeftWingVisible;
+                SkadiRightDockHost.IsVisible = _skadiRightWingVisible;
+            }
+            if (_skadiFloatingBeforeGameOnly && _skadiPoppedOut && _rawTcpWindow is not null)
+            {
+                _rawTcpWindow.Window.Show();
+                if (SkadiToggleButton is not null)
+                    SkadiToggleButton.IsChecked = true;
+            }
+            _skadiDockedBeforeGameOnly = false;
+            _skadiFloatingBeforeGameOnly = false;
+            SetMacWindowLightTitlebar(false);
+
+            if (_hasPreOfficialBounds && WindowState == WindowState.Normal)
+            {
+                Width = _preOfficialWindowWidth;
+                Height = _preOfficialWindowHeight;
+                Position = new PixelPoint(_preOfficialWindowX, _preOfficialWindowY);
+            }
+            _hasPreOfficialBounds = false;
+            UpdateStatusBar();
+        }
+
+        try
+        {
+            NativeMenu? root = NativeMenu.GetMenu(this);
+            if (root?.Items is not null)
+            {
+                foreach (NativeMenuItemBase top in root.Items)
+                {
+                    if (top is NativeMenuItem topItem && topItem.Menu?.Items is not null)
+                    {
+                        foreach (NativeMenuItemBase sub in topItem.Menu.Items)
+                        {
+                            if (sub is NativeMenuItem item && string.Equals(item.Header, "Official Mode", StringComparison.Ordinal))
+                            {
+                                item.IsChecked = on;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        catch { }
+
+        _lastSentBounds = null;
+        GameSurfaceHost.ForceRefreshNativeLayout();
+        ScheduleSyncActiveTabBounds(raise: !FlashUtil.UseIosurfaceMode);
+        Dispatcher.UIThread.Post(() =>
+        {
+            _lastSentBounds = null;
+            GameSurfaceHost.ForceRefreshNativeLayout();
+            ScheduleSyncActiveTabBounds(raise: !FlashUtil.UseIosurfaceMode);
+            if (on && FlashUtil.UseIosurfaceMode)
+                ViewportContainer.Focus();
+        }, DispatcherPriority.Background);
+        _ = Task.Run(async () =>
+        {
+            foreach (int delayMs in new[] { 350, 700 })
+            {
+                await Task.Delay(delayMs).ConfigureAwait(false);
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (_closing)
+                        return;
+                    _lastSentBounds = null;
+                    GameSurfaceHost.ForceRefreshNativeLayout();
+                    SyncActiveTabBounds(raise: false);
+                }, DispatcherPriority.Background);
+            }
+        });
+    }
+
     private void UpdateStatusBar()
     {
         if (_activeTab is null)
         {
             StatusText.Text = "No active tab";
-            Title = "MacSkua";
+            Title = _gameOnlyFullScreen ? "Artix Game Launcher" : "MacSkua";
             return;
         }
 
@@ -1425,7 +1935,7 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost, IHostPluginContex
         string map = !string.IsNullOrWhiteSpace(_activeTab.Map) ? $" · {_activeTab.Map}" : "";
         string hp = _activeTab.MaxHp > 0 ? $" · HP {_activeTab.Hp}/{_activeTab.MaxHp}" : "";
         StatusText.Text = $"{_activeTab.DisplayName}{mode}{map}{hp}{autoTag}{script}";
-        Title = $"MacSkua — {_activeTab.DisplayName}{mode}";
+        Title = _gameOnlyFullScreen ? "Artix Game Launcher" : $"MacSkua — {_activeTab.DisplayName}{mode}";
     }
 
     private sealed record TabStatusUpdate(
@@ -1779,8 +2289,13 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost, IHostPluginContex
 
     private void NativeOpenRawTcp_Click(object? sender, EventArgs e) => OpenRawTcp_Click(sender, new RoutedEventArgs());
 
+    private bool _legacySkadiEventsWired;
+
     private void OpenRawTcp_Click(object? sender, RoutedEventArgs e)
     {
+        if (_gameOnlyFullScreen)
+            ApplyGameOnlyChrome(false);
+
         if (_rawTcpWindow is null)
         {
             ISkadiModule? skadi = SkadiModuleLoader.TryLoad(out string? skadiError);
@@ -1822,27 +2337,78 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost, IHostPluginContex
             }
 
             _rawTcpWindow = skadi.CreateWindow(this);
+            _rawTcpWindow.LauncherSkillPreferenceChanged += (_, _) =>
+            {
+                Dispatcher.UIThread.Post(PushSkadiSkillContextToAllTabs);
+            };
+            _rawTcpWindow.Window.PropertyChanged += (_, propArgs) =>
+            {
+                if (propArgs.Property == IsVisibleProperty && _skadiPoppedOut && !_closing)
+                {
+                    bool visibleNow = _rawTcpWindow?.Window.IsVisible == true;
+                    if (SkadiToggleButton is not null)
+                        SkadiToggleButton.IsChecked = visibleNow;
+                    UpdateSkadiWingButtonsUi();
+                    PushSkadiSkillContextToAllTabs();
+                }
+            };
             if (_sameRoomEnabled && _sameRoomNumber > 0)
                 _rawTcpWindow.SetSameRoomFromHost(true, _sameRoomNumber);
+        }
+
+        if (_skadiPoppedOut)
+        {
+            if (_rawTcpWindow.Window.IsVisible)
+            {
+                _rawTcpWindow.Window.Hide();
+                if (SkadiToggleButton is not null)
+                    SkadiToggleButton.IsChecked = false;
+            }
+            else
+            {
+                _rawTcpWindow.RefreshLeaders();
+                _rawTcpWindow.Window.Show();
+                _rawTcpWindow.Window.Activate();
+                if (SkadiToggleButton is not null)
+                    SkadiToggleButton.IsChecked = true;
+            }
+            UpdateSkadiWingButtonsUi();
+            return;
+        }
+
+        if (SkadiLeftDockHost.Child is not null && SkadiRightDockHost.Child is not null)
+        {
+            SetSkadiDocksVisible(!_skadiDocksVisible);
+            return;
         }
 
         if (_rawTcpWindow.LeftDockControl is Control leftCtrl &&
             _rawTcpWindow.RightDockControl is Control rightCtrl)
         {
-            if (SkadiLeftDockHost.Child is null)
-                SkadiLeftDockHost.Child = leftCtrl;
-            if (SkadiRightDockHost.Child is null)
-                SkadiRightDockHost.Child = rightCtrl;
+            SkadiLeftDockHost.Child = leftCtrl;
+            SkadiRightDockHost.Child = rightCtrl;
 
             SetSkadiDocksVisible(!_skadiDocksVisible);
             return;
         }
 
         _rawTcpWindow.RefreshLeaders();
+        if (!_legacySkadiEventsWired)
+        {
+            _legacySkadiEventsWired = true;
+            _rawTcpWindow.Window.Closed += (_, _) =>
+            {
+                _rawTcpWindow = null;
+                _legacySkadiEventsWired = false;
+            };
+            _rawTcpWindow.Window.Opened += (_, _) =>
+            {
+                if (_rawTcpWindow is not null)
+                    SnapSideBySide(_rawTcpWindow.Window);
+            };
+        }
         if (!_rawTcpWindow.Window.IsVisible)
         {
-            _rawTcpWindow.Window.Closed += (_, _) => _rawTcpWindow = null;
-            _rawTcpWindow.Window.Opened += (_, _) => SnapSideBySide(_rawTcpWindow.Window);
             _rawTcpWindow.Window.Show();
         }
         else if (_rawTcpWindow.Window.WindowState == WindowState.Minimized)
@@ -1853,7 +2419,156 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost, IHostPluginContex
         _rawTcpWindow.Window.Activate();
     }
 
-    private void SetSkadiDocksVisible(bool visible)
+    private bool _skadiLeftWingVisible = true;
+    private bool _skadiRightWingVisible = true;
+    private bool _skadiPoppedOut;
+
+    private void UpdateSkadiWingButtonsUi()
+    {
+        if (SkadiWingControlsPanel is null)
+            return;
+
+        bool showStrip = _skadiDocksVisible || _skadiPoppedOut;
+        SkadiWingControlsPanel.IsVisible = showStrip;
+        if (SkadiLeftWingButton is not null)
+            SkadiLeftWingButton.IsVisible = _skadiDocksVisible && !_skadiPoppedOut;
+        if (SkadiRightWingButton is not null)
+            SkadiRightWingButton.IsVisible = _skadiDocksVisible && !_skadiPoppedOut;
+
+        if (SkadiLeftWingGlyph is not null)
+        {
+            SkadiLeftWingGlyph.Text = _skadiLeftWingVisible ? "◀" : "▶";
+            SkadiLeftWingGlyph.Opacity = _skadiLeftWingVisible ? 1.0 : 0.45;
+        }
+        if (SkadiRightWingGlyph is not null)
+        {
+            SkadiRightWingGlyph.Text = _skadiRightWingVisible ? "▶" : "◀";
+            SkadiRightWingGlyph.Opacity = _skadiRightWingVisible ? 1.0 : 0.45;
+        }
+        if (SkadiPopoutGlyph is not null)
+        {
+            SkadiPopoutGlyph.Text = _skadiPoppedOut ? "⊟" : "⧉";
+            ToolTip.SetTip(SkadiPopoutButton, _skadiPoppedOut
+                ? "Re-dock SKADI back into MacSkua Left/Right wings"
+                : "Pop-out SKADI into standalone floating window (⧉)");
+        }
+    }
+
+    private int _skadiLayoutSyncGen;
+
+    private void RefreshViewportAfterSkadiLayoutChange()
+    {
+        int gen = Interlocked.Increment(ref _skadiLayoutSyncGen);
+        _lastSentBounds = null;
+        ViewportContainer.InvalidateArrange();
+        GameSurfaceHost.ForceRefreshNativeLayout();
+        ScheduleSyncActiveTabBounds(raise: false);
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_closing || Volatile.Read(ref _skadiLayoutSyncGen) != gen)
+                return;
+            _lastSentBounds = null;
+            ViewportContainer.InvalidateArrange();
+            GameSurfaceHost.ForceRefreshNativeLayout();
+            SyncActiveTabBounds(raise: false);
+        }, DispatcherPriority.Render);
+
+        _ = Task.Run(async () =>
+        {
+            foreach (int delayMs in new[] { 60, 120, 180 })
+            {
+                await Task.Delay(delayMs).ConfigureAwait(false);
+                if (_closing || Volatile.Read(ref _skadiLayoutSyncGen) != gen)
+                    return;
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (_closing || Volatile.Read(ref _skadiLayoutSyncGen) != gen)
+                        return;
+                    _lastSentBounds = null;
+                    ViewportContainer.InvalidateArrange();
+                    GameSurfaceHost.ForceRefreshNativeLayout();
+                    SyncActiveTabBounds(raise: false);
+                }, DispatcherPriority.Background);
+            }
+        });
+    }
+
+    private void SkadiLeftWing_Click(object? sender, RoutedEventArgs e)
+    {
+        if (!_skadiDocksVisible || _skadiPoppedOut)
+            return;
+
+        _skadiLeftWingVisible = !_skadiLeftWingVisible;
+        SkadiLeftDockHost.IsVisible = _skadiLeftWingVisible;
+        UpdateSkadiWingButtonsUi();
+        RefreshViewportAfterSkadiLayoutChange();
+    }
+
+    private void SkadiRightWing_Click(object? sender, RoutedEventArgs e)
+    {
+        if (!_skadiDocksVisible || _skadiPoppedOut)
+            return;
+
+        _skadiRightWingVisible = !_skadiRightWingVisible;
+        SkadiRightDockHost.IsVisible = _skadiRightWingVisible;
+        UpdateSkadiWingButtonsUi();
+        RefreshViewportAfterSkadiLayoutChange();
+    }
+
+    private void SkadiPopout_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_rawTcpWindow is null)
+            return;
+
+        if (!_skadiPoppedOut)
+        {
+            SkadiLeftDockHost.IsVisible = false;
+            SkadiRightDockHost.IsVisible = false;
+            SkadiLeftDockHost.Child = null;
+            SkadiRightDockHost.Child = null;
+            _skadiDocksVisible = false;
+            _skadiPoppedOut = true;
+
+            if (WindowState == WindowState.Normal && _preSkadiWindowWidth >= MinWidth)
+            {
+                Width = _preSkadiWindowWidth;
+                if (_preSkadiWindowHeight >= MinHeight)
+                    Height = _preSkadiWindowHeight;
+                Position = new PixelPoint(_preSkadiWindowX, _preSkadiWindowY);
+            }
+
+            _rawTcpWindow.RestoreStandaloneDocks();
+            _rawTcpWindow.OnDockVisibilityChanged(true);
+            _rawTcpWindow.RefreshLeaders();
+            _rawTcpWindow.Window.Show();
+            SnapSideBySide(_rawTcpWindow.Window);
+            _rawTcpWindow.Window.Activate();
+
+            if (SkadiToggleButton is not null)
+                SkadiToggleButton.IsChecked = true;
+            UpdateSkadiWingButtonsUi();
+            PushSkadiSkillContextToAllTabs();
+            RefreshViewportAfterSkadiLayoutChange();
+        }
+        else
+        {
+            _rawTcpWindow.Window.Hide();
+            _skadiPoppedOut = false;
+            _skadiLeftWingVisible = true;
+            _skadiRightWingVisible = true;
+
+            if (_rawTcpWindow.LeftDockControl is Control leftCtrl)
+                SkadiLeftDockHost.Child = leftCtrl;
+            if (_rawTcpWindow.RightDockControl is Control rightCtrl)
+                SkadiRightDockHost.Child = rightCtrl;
+
+            SetSkadiDocksVisible(true, preservePreSkadiBounds: true);
+            UpdateSkadiWingButtonsUi();
+        }
+    }
+
+    private void SetSkadiDocksVisible(bool visible, bool preservePreSkadiBounds = false)
     {
         if (_skadiDocksVisible == visible)
             return;
@@ -1880,11 +2595,16 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost, IHostPluginContex
 
             if (visible)
             {
-                _preSkadiWindowWidth = Width > 0 ? Width : Bounds.Width;
-                _preSkadiWindowHeight = Height > 0 ? Height : Bounds.Height;
-                _preSkadiWindowX = Position.X;
-                _preSkadiWindowY = Position.Y;
+                if (!preservePreSkadiBounds)
+                {
+                    _preSkadiWindowWidth = Width > 0 ? Width : Bounds.Width;
+                    _preSkadiWindowHeight = Height > 0 ? Height : Bounds.Height;
+                    _preSkadiWindowX = Position.X;
+                    _preSkadiWindowY = Position.Y;
+                }
 
+                _skadiLeftWingVisible = true;
+                _skadiRightWingVisible = true;
                 SkadiLeftDockHost.IsVisible = true;
                 SkadiRightDockHost.IsVisible = true;
 
@@ -1910,8 +2630,8 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost, IHostPluginContex
 
                 _rawTcpWindow?.OnDockVisibilityChanged(true);
                 _rawTcpWindow?.RefreshLeaders();
-                ScheduleSyncActiveTabBounds(raise: false);
-                Dispatcher.UIThread.Post(() => ScheduleSyncActiveTabBounds(raise: false), DispatcherPriority.Background);
+                UpdateSkadiWingButtonsUi();
+                RefreshViewportAfterSkadiLayoutChange();
             }
             else
             {
@@ -1927,14 +2647,45 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost, IHostPluginContex
                 }
 
                 _rawTcpWindow?.OnDockVisibilityChanged(false);
-                ScheduleSyncActiveTabBounds(raise: false);
-                Dispatcher.UIThread.Post(() => ScheduleSyncActiveTabBounds(raise: false), DispatcherPriority.Background);
+                UpdateSkadiWingButtonsUi();
+                RefreshViewportAfterSkadiLayoutChange();
             }
         }
         catch
         {
             SkadiLeftDockHost.IsVisible = visible;
             SkadiRightDockHost.IsVisible = visible;
+            UpdateSkadiWingButtonsUi();
+        }
+        finally
+        {
+            PushSkadiSkillContextToAllTabs();
+        }
+    }
+
+    private bool IsSkadiPanelOpen()
+    {
+        if (_skadiDocksVisible)
+            return true;
+        if (_skadiPoppedOut && _rawTcpWindow?.Window.IsVisible == true)
+            return true;
+        if (_skadiDockedBeforeGameOnly || _skadiFloatingBeforeGameOnly)
+            return true;
+        return false;
+    }
+
+    private void PushSkadiSkillContextToAllTabs()
+    {
+        if (_closing)
+            return;
+
+        bool skadiOpen = IsSkadiPanelOpen();
+        string skillPreset = _rawTcpWindow?.SelectedSkillPreset ?? string.Empty;
+        foreach (TabSession tab in _tabs.ToArray())
+        {
+            if (tab.IsClosing || IsProcessExited(tab.Process))
+                continue;
+            _ = SendTabCommandAsync(tab, new { cmd = "syncSkadiSkillContext", skadiOpen, skillPreset });
         }
     }
 
@@ -2097,7 +2848,10 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost, IHostPluginContex
             }
 
             string baseDir = AppContext.BaseDirectory;
-            string managerExe = Path.Combine(baseDir, "MacSkua.Manager");
+            string sharedMacOs = Skua.App.Avalonia.Services.MacBundlePaths.ResolveBundleMacOsDirectory();
+            string managerExe = Path.Combine(sharedMacOs, "MacSkua.Manager");
+            if (!File.Exists(managerExe))
+                managerExe = Path.Combine(baseDir, "MacSkua.Manager");
             if (!File.Exists(managerExe))
             {
                 string? dir = baseDir;
@@ -2257,12 +3011,557 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost, IHostPluginContex
     private void NativeToggleDisableFx_Click(object? sender, EventArgs e) => ActiveDisableFx_Click(sender, new RoutedEventArgs());
     private void NativeToggleHidePlayers_Click(object? sender, EventArgs e) => ActiveHidePlayers_Click(sender, new RoutedEventArgs());
 
+    private const string AutoCheckUpdatesSettingKey = "AutoCheckUpdatesOnLaunch";
+    private const string LastAutoUpdateCheckSettingKey = "LastAutoUpdateCheckUtc";
+    private const string SnoozeUpdatesUntilUtcSettingKey = "SnoozeUpdatesUntilUtc";
+    private const string SkippedMacUpdateTagSettingKey = "SkippedMacUpdateTag";
+    private const string SkippedSkadiUpdateTagSettingKey = "SkippedSkadiUpdateTag";
+    private static readonly TimeSpan AutoUpdateCheckCooldown = TimeSpan.FromHours(12);
+
+    private static string FormatReleaseNotesPreview(string? notes)
+    {
+        if (string.IsNullOrWhiteSpace(notes))
+            return string.Empty;
+
+        string[] lines = notes.Replace("\r\n", "\n").Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        var sb = new StringBuilder();
+        int kept = 0;
+        foreach (string raw in lines)
+        {
+            string line = raw.Trim();
+            if (string.IsNullOrWhiteSpace(line) || line.StartsWith("```", StringComparison.Ordinal))
+                continue;
+            if (line.StartsWith("### SHA", StringComparison.OrdinalIgnoreCase))
+                break;
+            sb.AppendLine(line);
+            kept++;
+            if (kept >= 8 || sb.Length >= 480)
+                break;
+        }
+        string preview = sb.ToString().Trim();
+        return string.IsNullOrWhiteSpace(preview) ? string.Empty : $"\n\nWhat's new:\n{preview}";
+    }
+
+    private string? _pendingMacUpdateTag;
+    private string? _pendingSkadiUpdateTag;
+
+    private NativeMenuItem? FindNativeMenuItemByHeader(string header)
+    {
+        static NativeMenuItem? Search(NativeMenu? menu, string target)
+        {
+            if (menu is null) return null;
+            foreach (NativeMenuItemBase item in menu.Items)
+            {
+                if (item is NativeMenuItem mi)
+                {
+                    if (string.Equals(mi.Header, target, StringComparison.OrdinalIgnoreCase))
+                        return mi;
+                    NativeMenuItem? nested = Search(mi.Menu, target);
+                    if (nested is not null)
+                        return nested;
+                }
+            }
+            return null;
+        }
+        return Search(NativeMenu.GetMenu(this), header);
+    }
+
+    private void SyncAutoCheckUpdatesMenuState()
+    {
+        try
+        {
+            ISettingsService? settings = Ioc.Default.GetService<ISettingsService>();
+            bool enabled = settings?.Get(AutoCheckUpdatesSettingKey, true) ?? true;
+            NativeMenuItem? item = FindNativeMenuItemByHeader("Auto-Check Updates on Launch");
+            if (item is not null)
+                item.IsChecked = enabled;
+        }
+        catch { }
+    }
+
+    private void NativeToggleAutoCheckUpdates_Click(object? sender, EventArgs e)
+    {
+        try
+        {
+            ISettingsService? settings = Ioc.Default.GetService<ISettingsService>();
+            bool current = settings?.Get(AutoCheckUpdatesSettingKey, true) ?? true;
+            bool next = !current;
+            settings?.Set(AutoCheckUpdatesSettingKey, next);
+            NativeMenuItem? item = sender as NativeMenuItem ?? FindNativeMenuItemByHeader("Auto-Check Updates on Launch");
+            if (item is not null)
+                item.IsChecked = next;
+        }
+        catch { }
+    }
+
+    private void RefreshUpdateBadgeUi()
+    {
+        if (UpdateBadgeButton is null || UpdateBadgeText is null)
+            return;
+
+        bool hasMac = !string.IsNullOrWhiteSpace(_pendingMacUpdateTag);
+        bool hasSkadi = !string.IsNullOrWhiteSpace(_pendingSkadiUpdateTag);
+        if (!hasMac && !hasSkadi)
+        {
+            UpdateBadgeButton.IsVisible = false;
+            return;
+        }
+
+        if (hasMac && hasSkadi)
+            UpdateBadgeText.Text = $"Updates: MacSkua {_pendingMacUpdateTag} + SKADI {_pendingSkadiUpdateTag}";
+        else if (hasSkadi)
+            UpdateBadgeText.Text = $"SKADI {_pendingSkadiUpdateTag} available";
+        else
+            UpdateBadgeText.Text = $"MacSkua {_pendingMacUpdateTag} available";
+
+        UpdateBadgeButton.IsVisible = true;
+    }
+
+    private void UpdateBadgeButton_Click(object? sender, RoutedEventArgs e)
+    {
+        if (!string.IsNullOrWhiteSpace(_pendingSkadiUpdateTag))
+            NativeCheckSkadiUpdates_Click(sender, EventArgs.Empty);
+        else if (!string.IsNullOrWhiteSpace(_pendingMacUpdateTag))
+            NativeCheckUpdates_Click(sender, EventArgs.Empty);
+    }
+
+    private async Task RunSilentStartupUpdateCheckAsync(CancellationToken ct)
+    {
+        try
+        {
+            ISettingsService? settings = Ioc.Default.GetService<ISettingsService>();
+            if (settings is not null)
+            {
+                if (!settings.Get(AutoCheckUpdatesSettingKey, true))
+                    return;
+
+                string snoozeRaw = settings.Get(SnoozeUpdatesUntilUtcSettingKey, string.Empty) ?? string.Empty;
+                if (DateTimeOffset.TryParse(snoozeRaw, out DateTimeOffset snoozeUntil) &&
+                    DateTimeOffset.UtcNow < snoozeUntil)
+                {
+                    return;
+                }
+
+                string lastRaw = settings.Get(LastAutoUpdateCheckSettingKey, string.Empty) ?? string.Empty;
+                if (DateTimeOffset.TryParse(lastRaw, out DateTimeOffset lastCheck) &&
+                    (DateTimeOffset.UtcNow - lastCheck) < AutoUpdateCheckCooldown)
+                {
+                    return;
+                }
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(6), ct).ConfigureAwait(false);
+            if (_closing || ct.IsCancellationRequested)
+                return;
+
+            settings?.Set(LastAutoUpdateCheckSettingKey, DateTimeOffset.UtcNow.ToString("O"));
+
+            using CancellationTokenSource timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(TimeSpan.FromSeconds(8));
+
+            string? macTag = null;
+            string? skadiTag = null;
+            string skippedMac = settings?.Get(SkippedMacUpdateTagSettingKey, string.Empty) ?? string.Empty;
+            string skippedSkadi = settings?.Get(SkippedSkadiUpdateTagSettingKey, string.Empty) ?? string.Empty;
+
+            try
+            {
+                var (macRel, macNewer, _) = await Skua.App.Avalonia.Services.MacAppUpdaterService
+                    .CheckForUpdateAsync(timeoutCts.Token).ConfigureAwait(false);
+                if (macNewer && macRel is not null &&
+                    !string.Equals(macRel.TagName, skippedMac, StringComparison.OrdinalIgnoreCase))
+                    macTag = macRel.TagName;
+            }
+            catch { }
+
+            try
+            {
+                var (skadiRel, skadiNewer, _) = await Skua.App.Avalonia.Services.SkadiUpdaterService
+                    .CheckForUpdateAsync(timeoutCts.Token).ConfigureAwait(false);
+                if (skadiNewer && skadiRel is not null &&
+                    !string.Equals(skadiRel.TagName, skippedSkadi, StringComparison.OrdinalIgnoreCase))
+                    skadiTag = skadiRel.TagName;
+            }
+            catch { }
+
+            if (_closing || ct.IsCancellationRequested)
+                return;
+
+            if (!string.IsNullOrWhiteSpace(macTag) || !string.IsNullOrWhiteSpace(skadiTag))
+            {
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (_closing)
+                        return;
+                    _pendingMacUpdateTag = macTag;
+                    _pendingSkadiUpdateTag = skadiTag;
+                    RefreshUpdateBadgeUi();
+                });
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    private void MenuCheckUpdates_Click(object? sender, RoutedEventArgs e) => NativeCheckUpdates_Click(sender, EventArgs.Empty);
+    private void MenuCheckSkadiUpdates_Click(object? sender, RoutedEventArgs e) => NativeCheckSkadiUpdates_Click(sender, EventArgs.Empty);
+    private void MenuRollback_Click(object? sender, RoutedEventArgs e) => NativeRollback_Click(sender, EventArgs.Empty);
+    private void NativeOpenSetupWizard_Click(object? sender, EventArgs e) => MenuOpenSetupWizard_Click(sender, new RoutedEventArgs());
+
+    private MacSetupWizardWindow? _setupWizardWindow;
+
+    private void MenuOpenSetupWizard_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_setupWizardWindow is not null)
+        {
+            if (_setupWizardWindow.WindowState == WindowState.Minimized)
+                _setupWizardWindow.WindowState = WindowState.Normal;
+            _setupWizardWindow.Activate();
+            return;
+        }
+
+        var win = new MacSetupWizardWindow(onCompleted: () =>
+        {
+            StatusText.Text = "Hardware profile updated. New tabs will use the updated MacSkuaPlayer profile.";
+        }, reconfigureMode: true);
+        win.Closed += (_, _) => _setupWizardWindow = null;
+        _setupWizardWindow = win;
+        win.Show(this);
+    }
+
+    private async void NativeCheckSkadiUpdates_Click(object? sender, EventArgs e)
+    {
+        IDialogService dialog = Ioc.Default.GetRequiredService<IDialogService>();
+        StatusText.Text = "Checking GitHub Releases for SKADI Assistant updates...";
+        var (release, isNewer, error) = await Skua.App.Avalonia.Services.SkadiUpdaterService.CheckForUpdateAsync();
+        if (!string.IsNullOrEmpty(error) || release is null)
+        {
+            UpdateStatusBar();
+            dialog.ShowMessageBox($"Could not check for SKADI updates:\n{error ?? "Unknown error"}", "SKADI Assistant Update");
+            return;
+        }
+
+        string currentVer = Skua.App.Avalonia.Services.SkadiUpdaterService.CurrentVersionString;
+        if (!isNewer)
+        {
+            _pendingSkadiUpdateTag = null;
+            RefreshUpdateBadgeUi();
+            UpdateStatusBar();
+            dialog.ShowMessageBox($"SKADI Assistant v{currentVer} is up to date (latest: {release.TagName}).", "SKADI Assistant Update");
+            return;
+        }
+
+        _pendingSkadiUpdateTag = release.TagName;
+        RefreshUpdateBadgeUi();
+
+        double kb = release.DllSizeBytes / 1024.0;
+        string notesPreview = FormatReleaseNotesPreview(release.ReleaseNotes);
+        DialogResult choice = dialog.ShowMessageBox(
+            $"SKADI Assistant {release.TagName} is available (current: {currentVer}).\n\n" +
+            $"Module: MacSkua.Skadi.dll ({kb:F0} KB)\n" +
+            $"Install path: {Skua.App.Avalonia.Services.SkadiUpdaterService.UserModulesDir}" +
+            notesPreview,
+            "SKADI Update Available",
+            "Update Now", "Later (24h)", "Skip Version");
+        if (choice.Text == "Later (24h)")
+        {
+            Ioc.Default.GetService<ISettingsService>()?.Set(SnoozeUpdatesUntilUtcSettingKey, DateTimeOffset.UtcNow.AddHours(24).ToString("O"));
+            _pendingSkadiUpdateTag = null;
+            RefreshUpdateBadgeUi();
+            UpdateStatusBar();
+            return;
+        }
+        if (choice.Text == "Skip Version")
+        {
+            Ioc.Default.GetService<ISettingsService>()?.Set(SkippedSkadiUpdateTagSettingKey, release.TagName);
+            _pendingSkadiUpdateTag = null;
+            RefreshUpdateBadgeUi();
+            UpdateStatusBar();
+            return;
+        }
+        if (choice.Text != "Update Now")
+        {
+            UpdateStatusBar();
+            return;
+        }
+
+        var (ok, needsRestart, msg) = await Skua.App.Avalonia.Services.SkadiUpdaterService.DownloadAndInstallAsync(
+            release,
+            status => Dispatcher.UIThread.Post(() => StatusText.Text = status));
+        if (ok)
+        {
+            _pendingSkadiUpdateTag = null;
+            RefreshUpdateBadgeUi();
+        }
+        UpdateStatusBar();
+        if (ok && !needsRestart)
+            TryApplySkadiToolbarIcon();
+        dialog.ShowMessageBox(msg, ok ? "SKADI Update Installed" : "SKADI Update Failed");
+    }
+
+    private async void NativeCheckUpdates_Click(object? sender, EventArgs e)
+    {
+        IDialogService dialog = Ioc.Default.GetRequiredService<IDialogService>();
+        StatusText.Text = "Checking GitHub Releases for MacSkua updates...";
+        var (release, isNewer, error) = await Skua.App.Avalonia.Services.MacAppUpdaterService.CheckForUpdateAsync();
+        if (!string.IsNullOrEmpty(error) || release is null)
+        {
+            UpdateStatusBar();
+            dialog.ShowMessageBox($"Could not check for updates:\n{error ?? "Unknown error"}", "MacSkua Update");
+            return;
+        }
+
+        if (!isNewer)
+        {
+            _pendingMacUpdateTag = null;
+            RefreshUpdateBadgeUi();
+            UpdateStatusBar();
+            dialog.ShowMessageBox($"MacSkua v{Skua.App.Avalonia.Services.MacAppUpdaterService.CurrentVersionString} is up to date (latest: {release.TagName}).", "MacSkua Update");
+            return;
+        }
+
+        _pendingMacUpdateTag = release.TagName;
+        RefreshUpdateBadgeUi();
+
+        double mb = release.AssetSize / (1024.0 * 1024.0);
+        string notesPreview = FormatReleaseNotesPreview(release.ReleaseNotes);
+        DialogResult choice = dialog.ShowMessageBox(
+            $"MacSkua {release.TagName} is available (current: v{Skua.App.Avalonia.Services.MacAppUpdaterService.CurrentVersionString}).\n\n" +
+            $"Package: {release.AssetName} ({mb:F1} MB)\n" +
+            $"Your current version will be backed up automatically for 1-click Rollback." +
+            notesPreview,
+            "Update Available",
+            "Update Now", "Later (24h)", "Skip Version");
+        if (choice.Text == "Later (24h)")
+        {
+            Ioc.Default.GetService<ISettingsService>()?.Set(SnoozeUpdatesUntilUtcSettingKey, DateTimeOffset.UtcNow.AddHours(24).ToString("O"));
+            _pendingMacUpdateTag = null;
+            RefreshUpdateBadgeUi();
+            UpdateStatusBar();
+            return;
+        }
+        if (choice.Text == "Skip Version")
+        {
+            Ioc.Default.GetService<ISettingsService>()?.Set(SkippedMacUpdateTagSettingKey, release.TagName);
+            _pendingMacUpdateTag = null;
+            RefreshUpdateBadgeUi();
+            UpdateStatusBar();
+            return;
+        }
+        if (choice.Text != "Update Now")
+        {
+            UpdateStatusBar();
+            return;
+        }
+
+        var (ok, msg) = await Skua.App.Avalonia.Services.MacAppUpdaterService.DownloadAndStageUpdateAsync(
+            release,
+            status => Dispatcher.UIThread.Post(() => StatusText.Text = status));
+        if (!ok)
+        {
+            UpdateStatusBar();
+            dialog.ShowMessageBox(msg, "Update Failed");
+            return;
+        }
+
+        Close();
+    }
+
+    private void NativeRollback_Click(object? sender, EventArgs e)
+    {
+        IDialogService dialog = Ioc.Default.GetRequiredService<IDialogService>();
+        var backups = Skua.App.Avalonia.Services.MacAppUpdaterService.GetAvailableBackups();
+        if (backups.Count == 0)
+        {
+            dialog.ShowMessageBox(
+                $"No previous MacSkua backup found yet.\nBackups are created automatically in:\n{Skua.App.Avalonia.Services.MacAppUpdaterService.BackupsDir}",
+                "Rollback");
+            return;
+        }
+
+        var latest = backups[0];
+        bool? confirm = dialog.ShowMessageBox(
+            $"Go back to previous version MacSkua v{latest.VersionString}?\n" +
+            $"(Backed up on {latest.BackupTimeLocal:yyyy-MM-dd HH:mm})\n\n" +
+            "MacSkua will restore that version, clear quarantine attributes, and restart.",
+            "Rollback to Previous Version",
+            yesAndNo: true);
+        if (confirm != true)
+            return;
+
+        var (ok, msg) = Skua.App.Avalonia.Services.MacAppUpdaterService.RollbackToBackup(latest);
+        if (!ok)
+        {
+            dialog.ShowMessageBox(msg, "Rollback Failed");
+            return;
+        }
+
+        Close();
+    }
+
     private void AddTabButton_Click(object? sender, RoutedEventArgs e) => SpawnTab(Array.Empty<string>());
 
     private void MenuOpenWindow_Click(object? sender, RoutedEventArgs e)
     {
         if (sender is MenuItem mi && mi.Tag is string key && !string.IsNullOrWhiteSpace(key))
             OpenTabToolWindow(_activeTab, key);
+    }
+
+    private async void CopySafeDiagnosticReport_Click(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            string report = BuildSafeDiagnosticReport();
+            var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+            if (clipboard is not null)
+                await clipboard.SetTextAsync(report);
+
+            StatusText.Text = "Safe diagnostic report copied to clipboard";
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(3000).ConfigureAwait(false);
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (!_closing)
+                        UpdateStatusBar();
+                });
+            });
+        }
+        catch (Exception ex)
+        {
+            Trace.WriteLine($"[MacTabbedHostWindow] CopySafeDiagnosticReport failed: {ex.Message}");
+        }
+    }
+
+    private async void SaveAllLogs_Click(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            string outDir = Path.Combine(
+                ClientFileSources.SkuaDIR,
+                "saved_logs",
+                $"logs_{DateTime.Now:yyyyMMdd_HHmmss}");
+            Directory.CreateDirectory(outDir);
+
+            int savedCount = 0;
+            TabSession[] tabs = _tabs.Where(t => !t.IsClosing && t.ControlPort > 0).ToArray();
+            foreach (TabSession tab in tabs)
+            {
+                string? resp = await SendTabCommandAsync(tab, new { cmd = "getScriptLog" }, timeoutMs: 2000);
+                if (string.IsNullOrWhiteSpace(resp))
+                    continue;
+                try
+                {
+                    using JsonDocument doc = JsonDocument.Parse(resp);
+                    string text = doc.RootElement.TryGetProperty("text", out var tEl) ? (tEl.GetString() ?? string.Empty) : string.Empty;
+                    string safeName = string.Concat((string.IsNullOrWhiteSpace(tab.DisplayName) ? $"tab_{tab.Id}" : tab.DisplayName)
+                        .Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch));
+                    File.WriteAllText(Path.Combine(outDir, $"{safeName}_script.log"), text);
+                    savedCount++;
+                }
+                catch { }
+            }
+
+            try
+            {
+                string rawLogDir = Path.Combine(ClientFileSources.SkuaDIR, "raw_tcp_logs");
+                if (Directory.Exists(rawLogDir))
+                {
+                    FileInfo? latestSkadi = new DirectoryInfo(rawLogDir)
+                        .GetFiles("skadi_session_*.log")
+                        .OrderByDescending(f => f.LastWriteTimeUtc)
+                        .FirstOrDefault();
+                    if (latestSkadi is not null)
+                    {
+                        string content = Skua.Core.Utils.CredentialRedactor.Redact(File.ReadAllText(latestSkadi.FullName));
+                        File.WriteAllText(Path.Combine(outDir, latestSkadi.Name), content);
+                        savedCount++;
+                    }
+                }
+            }
+            catch { }
+
+            StatusText.Text = $"Saved {savedCount} log file(s) -> {outDir}";
+            try { Process.Start("open", outDir); } catch { }
+        }
+        catch (Exception ex)
+        {
+            Trace.WriteLine($"[MacTabbedHostWindow] SaveAllLogs failed: {ex.Message}");
+        }
+    }
+
+    public string BuildSafeDiagnosticReport()
+    {
+        var sb = new StringBuilder();
+        string version = typeof(MacTabbedHostWindow).Assembly.GetName().Version?.ToString() ?? "unknown";
+        sb.AppendLine("=== MacSkua Safe Diagnostic Report ===");
+        sb.AppendLine($"Generated (UTC): {DateTimeOffset.UtcNow:O}");
+        sb.AppendLine($"MacSkua Version: {version}");
+        sb.AppendLine($"OS: {RuntimeInformation.OSDescription} ({RuntimeInformation.ProcessArchitecture})");
+        try
+        {
+            MacHardwareSnapshot hw = MacHardwareProfileService.ProbeHardwareCore();
+            MacSetupProfileConfig? savedProf = MacHardwareProfileService.LoadSavedConfig();
+            sb.AppendLine($"Hardware: {hw.ModelIdentifier} | {hw.CpuBrand} | {hw.TotalRamGb:0.#} GB RAM | {hw.FriendlyProcessMode}");
+            sb.AppendLine($"Operating Profile: {savedProf?.SelectedProfile ?? "AutoRecommended"} (ConfirmedArch={savedProf?.ConfirmedArch ?? "unconfigured"})");
+        }
+        catch { }
+        sb.AppendLine($"Launcher Tabs: {_tabs.Count}");
+        foreach (TabSession tab in _tabs)
+        {
+            string script = tab.ScriptRunning ? $"Running ({tab.ScriptName})" : "Idle";
+            string map = string.IsNullOrWhiteSpace(tab.Map) ? "-" : tab.Map;
+            sb.AppendLine($"  - Tab #{tab.Id} ({tab.DisplayName}) | Backend: {tab.Backend} | Abyssal: {tab.Abyssal} | Map: {map} | Script: {script}");
+        }
+
+        if (_rawTcpWindow is not null)
+        {
+            sb.AppendLine(_rawTcpWindow.GetDiagnosticSummary());
+        }
+        else
+        {
+            sb.AppendLine("SKADI Slots: window not open");
+        }
+
+        sb.AppendLine();
+        sb.AppendLine("--- Recent Crash / Diagnostic Logs (last 50 lines) ---");
+        try
+        {
+            string crashDir = Path.Combine(ClientFileSources.SkuaDIR, "crash_logs");
+            if (Directory.Exists(crashDir))
+            {
+                FileInfo? latest = new DirectoryInfo(crashDir)
+                    .GetFiles("*.log")
+                    .OrderByDescending(f => f.LastWriteTimeUtc)
+                    .FirstOrDefault();
+                if (latest is not null)
+                {
+                    sb.AppendLine($"Source: ~/Library/Application Support/MacSkua/crash_logs/{latest.Name}");
+                    string[] lines = File.ReadAllLines(latest.FullName);
+                    foreach (string line in lines.TakeLast(50))
+                        sb.AppendLine(line);
+                }
+                else
+                {
+                    sb.AppendLine("(no crash logs found)");
+                }
+            }
+            else
+            {
+                sb.AppendLine("(no crash_logs directory)");
+            }
+        }
+        catch (Exception ex)
+        {
+            sb.AppendLine($"(unable to read crash logs: {ex.Message})");
+        }
+
+        string safe = Skua.Core.Utils.CredentialRedactor.Redact(sb.ToString());
+        string userHome = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (!string.IsNullOrWhiteSpace(userHome))
+            safe = safe.Replace(userHome, "~", StringComparison.Ordinal);
+        return safe;
     }
 
     private string _lastPluginsKey = string.Empty;
@@ -2414,7 +3713,9 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost, IHostPluginContex
         _activeTab.AutoRunning = !_activeTab.AutoRunning;
         ActiveAutoToggle.IsChecked = _activeTab.AutoRunning;
         UpdateStatusBar();
-        _ = SendTabCommandAsync(_activeTab, new { cmd = "toggleAutoAttack" });
+        bool skadiOpen = IsSkadiPanelOpen();
+        string skillPreset = _rawTcpWindow?.SelectedSkillPreset ?? string.Empty;
+        _ = SendTabCommandAsync(_activeTab, new { cmd = "toggleAutoAttack", skadiOpen, skillPreset });
     }
 
     private void ActiveAutoHunt_Click(object? sender, RoutedEventArgs e)
@@ -2642,6 +3943,17 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost, IHostPluginContex
         return result;
     }
 
+    internal bool IsOfficialModeActive => _gameOnlyFullScreen;
+    internal bool IsSkadiDocksVisible => _skadiDocksVisible;
+    internal bool IsSkadiPoppedOut => _skadiPoppedOut;
+    internal Window? QaFloatingSkadiWindow => _rawTcpWindow?.Window;
+    internal void QaToggleSkadi() => OpenRawTcp_Click(this, new RoutedEventArgs());
+    internal void QaToggleLeftWing() => SkadiLeftWing_Click(this, new RoutedEventArgs());
+    internal void QaToggleRightWing() => SkadiRightWing_Click(this, new RoutedEventArgs());
+    internal void QaTogglePopout() => SkadiPopout_Click(this, new RoutedEventArgs());
+    internal void QaToggleOfficialMode() { _lastFullScreenToggleTick = 0; ToggleGameOnlyFullScreen(); }
+    internal void QaToggleFullScreen() { _lastFullScreenToggleTick = 0; ToggleFullScreen(); }
+
     private void OnWindowClosed(object? sender, EventArgs e)
     {
         _closing = true;
@@ -2657,7 +3969,7 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost, IHostPluginContex
         _boundsSyncTimer?.Stop();
         try { _cts?.Cancel(); } catch { }
         try { _hostListener?.Stop(); } catch { }
-        try { if (File.Exists(HostPortFile)) File.Delete(HostPortFile); } catch { }
+        try { if (!_isQaSelfTest && File.Exists(HostPortFile)) File.Delete(HostPortFile); } catch { }
 
         TabSession[] remaining = _tabs.ToArray();
         _tabs.Clear();

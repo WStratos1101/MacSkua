@@ -23,7 +23,7 @@
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="CornerRadius" Value="0" />
         <Setter Property="Margin" Value="1,0" />
         <Setter Property="Template">
             <ControlTemplate TargetType="MenuItem">
@@ -62,10 +62,9 @@
                         <Border Background="{DynamicResource SkuaSurfaceBrush}"
                                 BorderBrush="{DynamicResource SkuaBorderBrush}"
                                 BorderThickness="1"
-                                CornerRadius="8"
+                                CornerRadius="0"
                                 Padding="4"
-                                Margin="0,2,0,0"
-                                BoxShadow="0 8 24 #30000000">
+                                Margin="0,2,0,0">
                             <ScrollViewer HorizontalScrollBarVisibility="Disabled"
                                           VerticalScrollBarVisibility="Auto"
                                           MaxHeight="520">
@@ -96,7 +95,7 @@
         <Setter Property="Background" Value="{DynamicResource SkuaSurfaceBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource SkuaBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="CornerRadius" Value="0" />
         <Setter Property="Padding" Value="4" />
         <Setter Property="MinWidth" Value="220" />
     </Style>
@@ -105,7 +104,7 @@
         <Setter Property="Background" Value="{DynamicResource SkuaSurfaceBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource SkuaBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="CornerRadius" Value="0" />
         <Setter Property="Padding" Value="8" />
     </Style>
 
@@ -113,7 +112,7 @@
         <Setter Property="Background" Value="{DynamicResource SkuaSurfaceBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource SkuaBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="CornerRadius" Value="0" />
         <Setter Property="Padding" Value="4" />
         <Setter Property="MinWidth" Value="220" />
     </Style>
@@ -134,7 +133,7 @@
         <Setter Property="Margin" Value="0,1" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="FontWeight" Value="Medium" />
-        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="CornerRadius" Value="0" />
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="Template">
             <ControlTemplate TargetType="MenuItem">
@@ -208,10 +207,9 @@
                         <Border Background="{DynamicResource SkuaSurfaceBrush}"
                                 BorderBrush="{DynamicResource SkuaBorderBrush}"
                                 BorderThickness="1"
-                                CornerRadius="8"
+                                CornerRadius="0"
                                 Padding="4"
-                                Margin="0"
-                                BoxShadow="0 8 24 #30000000">
+                                Margin="0">
                             <ScrollViewer HorizontalScrollBarVisibility="Disabled"
                                           VerticalScrollBarVisibility="Auto"
                                           MaxHeight="520">

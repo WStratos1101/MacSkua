@@ -55,6 +55,23 @@ public class CosmeticsService : IDisposable
 
     public bool OverrideInventoryPreview { get; private set; } = true;
 
+    /// <summary>
+    /// When true, Equip() applies visual cosmetics to the currently targeted player (world.myAvatar.target)
+    /// instead of Self, capturing the target's original slot snapshot for RevertTargetAsync().
+    /// </summary>
+    public bool ApplyToTarget { get; set; }
+
+    private sealed class TargetSlotSnapshot
+    {
+        public string File { get; init; } = string.Empty;
+        public string Link { get; init; } = string.Empty;
+        public string Type { get; init; } = string.Empty;
+        public string Meta { get; init; } = string.Empty;
+    }
+
+    private readonly Dictionary<string, Dictionary<string, TargetSlotSnapshot>> _targetOriginalSnapshots =
+        new(StringComparer.OrdinalIgnoreCase);
+
     public List<CosmeticItem> AllItems { get; private set; } = new();
     public List<CosmeticItem> FavoriteItems { get; private set; } = new();
     public ObservableCollection<CosmeticSet> SavedSets { get; private set; } = new();
@@ -731,12 +748,18 @@ public class CosmeticsService : IDisposable
         }
     }
 
-    public void Equip(CosmeticItem item)
+    public void Equip(CosmeticItem item, bool forceSelf = false)
+    {
+        TryEquip(item, forceSelf);
+    }
+
+    public (bool Ok, string Message) TryEquip(CosmeticItem item, bool forceSelf = false)
     {
         if (!_bot.Player.LoggedIn)
         {
-            _bot.Log("[Cosmetics] Cannot equip: You are not logged in.");
-            return;
+            const string msg = "Cannot equip: You are not logged in.";
+            _bot.Log($"[Cosmetics] {msg}");
+            return (false, msg);
         }
 
         CaptureOriginalColorsIfEmpty();
@@ -749,6 +772,9 @@ public class CosmeticsService : IDisposable
             val.sType = (item.Category == ItemCategory.Armor || item.Category == ItemCategory.Class) ? "Armor" : item.CategoryString;
             val.sMeta = item.Meta ?? string.Empty;
             string itemGroup = (item.ItemGroup == "ar") ? "co" : item.ItemGroup;
+
+            if (ApplyToTarget && !forceSelf)
+                return EquipToTarget(item, itemGroup, val);
 
             // Capture currently active (Shown or Equipped) file/link for this slot BEFORE overwriting eqp
             string? prevEqpFile = null;
@@ -793,20 +819,133 @@ public class CosmeticsService : IDisposable
 
             VisualsUpdated?.Invoke();
             _bot.Log($"[Cosmetics] Equipping {item.DisplayCategory}: {item.Name}");
+            return (true, $"Equipped '{item.Name}'.");
         }
         catch (Exception ex)
         {
             _bot.Log($"[Cosmetics] Equip error: {ex.Message}");
+            return (false, $"Equip failed: {ex.Message}");
         }
     }
 
-    public async Task EquipSetAsync(CosmeticSet set, CancellationToken cancellationToken = default)
+    private (bool Ok, string Message) EquipToTarget(CosmeticItem item, string itemGroup, dynamic val)
+    {
+        string targetUser = _bot.Flash.GetGameObject<string>("world.myAvatar.target.objData.strUsername") ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(targetUser))
+        {
+            const string msg = "No target player selected. Click a player in-game first.";
+            _bot.Log($"[Cosmetics] {msg}");
+            return (false, msg);
+        }
+
+        if (string.Equals(targetUser, _bot.Player.Username, StringComparison.OrdinalIgnoreCase))
+            return TryEquip(item, forceSelf: true);
+
+        if (!_targetOriginalSnapshots.TryGetValue(targetUser, out var slotMap))
+        {
+            slotMap = new Dictionary<string, TargetSlotSnapshot>(StringComparer.OrdinalIgnoreCase);
+            _targetOriginalSnapshots[targetUser] = slotMap;
+        }
+
+        if (!slotMap.ContainsKey(itemGroup))
+        {
+            try
+            {
+                slotMap[itemGroup] = new TargetSlotSnapshot
+                {
+                    File = _bot.Flash.GetGameObject<string>($"world.myAvatar.target.objData.eqp.{itemGroup}.sFile") ?? string.Empty,
+                    Link = _bot.Flash.GetGameObject<string>($"world.myAvatar.target.objData.eqp.{itemGroup}.sLink") ?? string.Empty,
+                    Type = _bot.Flash.GetGameObject<string>($"world.myAvatar.target.objData.eqp.{itemGroup}.sType") ?? string.Empty,
+                    Meta = _bot.Flash.GetGameObject<string>($"world.myAvatar.target.objData.eqp.{itemGroup}.sMeta") ?? string.Empty
+                };
+            }
+            catch { }
+        }
+
+        _bot.Flash.SetGameObject($"world.myAvatar.target.objData.eqp.{itemGroup}", val);
+        _bot.Flash.CallGameFunction("world.myAvatar.target.loadMovieAtES", itemGroup, val.sFile, val.sLink);
+        string okMsg = $"Applied '{item.Name}' to target '{targetUser}'.";
+        _bot.Log($"[Cosmetics] {okMsg}");
+        return (true, okMsg);
+    }
+
+    public async Task<(bool Ok, string Message)> RevertTargetAsync()
+    {
+        if (!_bot.Player.LoggedIn)
+            return (false, "Not logged in.");
+
+        string targetUser = _bot.Flash.GetGameObject<string>("world.myAvatar.target.objData.strUsername") ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(targetUser))
+            return (false, "Select the target player in-game to revert.");
+
+        if (string.Equals(targetUser, _bot.Player.Username, StringComparison.OrdinalIgnoreCase))
+        {
+            await RevertToRealGearAsync();
+            return (true, "Reverted your avatar back to actual equipped gear & colors!");
+        }
+
+        if (!_targetOriginalSnapshots.TryGetValue(targetUser, out var slotMap) || slotMap.Count == 0)
+            return (false, $"No cosmetic changes recorded for target '{targetUser}'.");
+
+        foreach (var kvp in slotMap.ToList())
+        {
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(kvp.Value.File))
+                {
+                    dynamic orig = new ExpandoObject();
+                    orig.sFile = kvp.Value.File;
+                    orig.sLink = kvp.Value.Link;
+                    orig.sType = kvp.Value.Type;
+                    orig.sMeta = kvp.Value.Meta;
+                    _bot.Flash.SetGameObject($"world.myAvatar.target.objData.eqp.{kvp.Key}", orig);
+                    _bot.Flash.CallGameFunction("world.myAvatar.target.loadMovieAtES", kvp.Key, kvp.Value.File, kvp.Value.Link);
+                }
+                else
+                {
+                    if (kvp.Key.Equals("pe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        try
+                        {
+                            _bot.Flash.SetGameObject("world.myAvatar.target.petMC.visible", false);
+                            _bot.Flash.SetGameObject("world.myAvatar.target.petMC.x", -10000);
+                            _bot.Flash.SetGameObject("world.myAvatar.target.petMC.y", -10000);
+                        }
+                        catch { }
+                        _bot.Flash.CallGameFunction("world.myAvatar.target.unloadMovieAtES", "pe");
+                        _bot.Flash.SetGameObject("world.myAvatar.target.objData.eqp.pe", null);
+                        try { _bot.Flash.SetGameObject("world.myAvatar.target.petMC", null); } catch { }
+                    }
+                    else
+                    {
+                        _bot.Flash.CallGameFunction("world.myAvatar.target.unloadMovieAtES", kvp.Key);
+                        _bot.Flash.SetGameObject($"world.myAvatar.target.objData.eqp.{kvp.Key}", null);
+                        if (kvp.Key.Equals("co", StringComparison.OrdinalIgnoreCase))
+                        {
+                            string arFile = _bot.Flash.GetGameObject<string>("world.myAvatar.target.objData.eqp.ar.sFile") ?? string.Empty;
+                            string arLink = _bot.Flash.GetGameObject<string>("world.myAvatar.target.objData.eqp.ar.sLink") ?? string.Empty;
+                            if (!string.IsNullOrWhiteSpace(arFile))
+                                _bot.Flash.CallGameFunction("world.myAvatar.target.loadMovieAtES", "ar", arFile, arLink);
+                        }
+                    }
+                }
+                await Task.Delay(50);
+            }
+            catch { }
+        }
+
+        _targetOriginalSnapshots.Remove(targetUser);
+        _bot.Log($"[Cosmetics] Reverted visual overrides on target '{targetUser}'.");
+        return (true, $"Reverted '{targetUser}' back to original gear.");
+    }
+
+    public async Task EquipSetAsync(CosmeticSet set, CancellationToken cancellationToken = default, bool forceSelf = false)
     {
         if (!_bot.Player.LoggedIn) return;
 
         CaptureOriginalColorsIfEmpty();
 
-        if (set.Gender.HasValue)
+        if (set.Gender.HasValue && (forceSelf || !ApplyToTarget))
         {
             cancellationToken.ThrowIfCancellationRequested();
             SwapGender(set.Gender.Value);
@@ -816,37 +955,37 @@ public class CosmeticsService : IDisposable
         if (set.Armor != null)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            Equip(set.Armor);
+            Equip(set.Armor, forceSelf);
             await Task.Delay(140, cancellationToken);
         }
         if (set.Helm != null)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            Equip(set.Helm);
+            Equip(set.Helm, forceSelf);
             await Task.Delay(140, cancellationToken);
         }
         if (set.Cape != null)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            Equip(set.Cape);
+            Equip(set.Cape, forceSelf);
             await Task.Delay(140, cancellationToken);
         }
         if (set.Weapon != null)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            Equip(set.Weapon);
+            Equip(set.Weapon, forceSelf);
             await Task.Delay(140, cancellationToken);
         }
         if (set.Pet != null)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            Equip(set.Pet);
+            Equip(set.Pet, forceSelf);
             await Task.Delay(140, cancellationToken);
         }
         if (set.Misc != null)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            Equip(set.Misc);
+            Equip(set.Misc, forceSelf);
             await Task.Delay(140, cancellationToken);
         }
 
@@ -857,7 +996,7 @@ public class CosmeticsService : IDisposable
     {
         if (!_bot.Player.LoggedIn || !CurrentVisualSet.HasAnyItem) return;
         _bot.Log("[Cosmetics] Auto-persisting cosmetic look across map/respawn...");
-        await EquipSetAsync(CurrentVisualSet, cancellationToken);
+        await EquipSetAsync(CurrentVisualSet, cancellationToken, forceSelf: true);
     }
 
     /// <summary>
@@ -901,7 +1040,7 @@ public class CosmeticsService : IDisposable
                 _bot.Flash.CallGameFunction("world.myAvatar.unloadMovieAtES", itemGroup);
                 try
                 {
-                    _bot.Flash.SetGameObject($"world.myAvatar.objData.eqp[{itemGroup}]", null);
+                    _bot.Flash.SetGameObject($"world.myAvatar.objData.eqp.{itemGroup}", null);
                 }
                 catch { }
 
@@ -995,7 +1134,7 @@ public class CosmeticsService : IDisposable
                 val.sType = item.CategoryString;
                 val.sMeta = item.Meta ?? string.Empty;
 
-                _bot.Flash.SetGameObject($"world.myAvatar.objData.eqp[{group}]", val);
+                _bot.Flash.SetGameObject($"world.myAvatar.objData.eqp.{group}", val);
                 _bot.Flash.CallGameFunction("world.myAvatar.loadMovieAtES", group, val.sFile, val.sLink);
                 await Task.Delay(100);
             }
@@ -1200,23 +1339,23 @@ public class CosmeticsService : IDisposable
                 SetColors(cBase, cTrim, cAcc, cEye, cSkin, cHair, reloadGear: false);
             }
 
-            // Equip items target has; explicitly UNEQUIP any slot the target does NOT have (e.g. no pet, no cape)
-            if (newSet.Armor != null) { Equip(newSet.Armor); await Task.Delay(120); }
+            // Equip items target has onto Self; explicitly UNEQUIP any slot the target does NOT have (e.g. no pet, no cape)
+            if (newSet.Armor != null) { Equip(newSet.Armor, forceSelf: true); await Task.Delay(120); }
             else { UnequipSlot("co"); }
 
-            if (newSet.Helm != null) { Equip(newSet.Helm); await Task.Delay(120); }
+            if (newSet.Helm != null) { Equip(newSet.Helm, forceSelf: true); await Task.Delay(120); }
             else { UnequipSlot("he"); }
 
-            if (newSet.Cape != null) { Equip(newSet.Cape); await Task.Delay(120); }
+            if (newSet.Cape != null) { Equip(newSet.Cape, forceSelf: true); await Task.Delay(120); }
             else { UnequipSlot("ba"); }
 
-            if (newSet.Weapon != null) { Equip(newSet.Weapon); await Task.Delay(120); }
+            if (newSet.Weapon != null) { Equip(newSet.Weapon, forceSelf: true); await Task.Delay(120); }
             else { UnequipSlot("Weapon"); }
 
-            if (newSet.Pet != null) { Equip(newSet.Pet); await Task.Delay(120); }
+            if (newSet.Pet != null) { Equip(newSet.Pet, forceSelf: true); await Task.Delay(120); }
             else { UnequipSlot("pe"); }
 
-            if (newSet.Misc != null) { Equip(newSet.Misc); await Task.Delay(120); }
+            if (newSet.Misc != null) { Equip(newSet.Misc, forceSelf: true); await Task.Delay(120); }
             else { UnequipSlot("mi"); }
 
             return (true, $"Copied look from {playerName}!");
@@ -1289,9 +1428,9 @@ public class CosmeticsService : IDisposable
 
             if (reloadGear)
             {
-                if (CurrentVisualSet.Armor != null) Equip(CurrentVisualSet.Armor);
-                if (CurrentVisualSet.Helm != null) Equip(CurrentVisualSet.Helm);
-                if (CurrentVisualSet.Cape != null) Equip(CurrentVisualSet.Cape);
+                if (CurrentVisualSet.Armor != null) Equip(CurrentVisualSet.Armor, forceSelf: true);
+                if (CurrentVisualSet.Helm != null) Equip(CurrentVisualSet.Helm, forceSelf: true);
+                if (CurrentVisualSet.Cape != null) Equip(CurrentVisualSet.Cape, forceSelf: true);
             }
 
             _bot.Log("[Cosmetics] Palette colors updated.");

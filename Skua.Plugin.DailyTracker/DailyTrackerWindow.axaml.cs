@@ -22,10 +22,14 @@ public partial class DailyTrackerWindow : Window
     private readonly IScriptInterface _bot;
     private CancellationTokenSource? _cts;
     private Timer? _refreshTimer;
+    private DispatcherTimer? _countdownTimer;
+    private string _activeFilter = "All";
     private static readonly TimeSpan _refreshInterval = TimeSpan.FromMinutes(5);
+    private static readonly TimeZoneInfo EasternZone = ResolveEasternTimeZone();
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
     private List<QuestCategory> _categories = [];
     private bool _isRefreshing;
+    private volatile bool _isClosed;
 
     private static readonly int[] _trackedQuests =
     [
@@ -96,6 +100,96 @@ public partial class DailyTrackerWindow : Window
         Skua.Shared.Avalonia.Services.WindowPlacementHelper.CenterOnActiveScreen(this);
         Loaded += OnLoaded;
         Closed += OnClosed;
+        UpdateResetCountdowns();
+        _countdownTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _countdownTimer.Tick += (_, _) => UpdateResetCountdowns();
+        _countdownTimer.Start();
+    }
+
+    private static TimeZoneInfo ResolveEasternTimeZone()
+    {
+        foreach (string id in new[] { "America/New_York", "Eastern Standard Time" })
+        {
+            try { return TimeZoneInfo.FindSystemTimeZoneById(id); } catch { }
+        }
+        return TimeZoneInfo.CreateCustomTimeZone("EST", TimeSpan.FromHours(-5), "EST", "EST");
+    }
+
+    private void UpdateResetCountdowns()
+    {
+        var (dailyRem, weeklyRem) = ComputeResetCountdowns(DateTime.UtcNow);
+        if (DailyCountdownText != null)
+            DailyCountdownText.Text = $"{(int)dailyRem.TotalHours:00}:{dailyRem.Minutes:00}:{dailyRem.Seconds:00}";
+        if (WeeklyCountdownText != null)
+            WeeklyCountdownText.Text = $"{weeklyRem.Days}d {weeklyRem.Hours:00}:{weeklyRem.Minutes:00}:{weeklyRem.Seconds:00}";
+    }
+
+    internal static (TimeSpan DailyRemaining, TimeSpan WeeklyRemaining) ComputeResetCountdowns(DateTime nowUtc)
+    {
+        if (nowUtc.Kind != DateTimeKind.Utc)
+            nowUtc = DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc);
+        DateTime nowEst = TimeZoneInfo.ConvertTimeFromUtc(nowUtc, EasternZone);
+
+        // Daily reset: 00:00 next day in Eastern Time (DST-exact via UTC conversion)
+        DateTime nextDailyLocal = DateTime.SpecifyKind(nowEst.Date.AddDays(1), DateTimeKind.Unspecified);
+        DateTime nextDailyUtc = ConvertEasternWallClockToUtc(nextDailyLocal);
+        TimeSpan dailyRem = nextDailyUtc > nowUtc ? nextDailyUtc - nowUtc : TimeSpan.Zero;
+
+        // Weekly reset: Friday 00:00 Eastern Time (AQW Ultra Weekly reset, DST-exact)
+        int daysUntilFriday = ((int)DayOfWeek.Friday - (int)nowEst.DayOfWeek + 7) % 7;
+        if (daysUntilFriday == 0)
+            daysUntilFriday = 7;
+        DateTime nextWeeklyLocal = DateTime.SpecifyKind(nowEst.Date.AddDays(daysUntilFriday), DateTimeKind.Unspecified);
+        DateTime nextWeeklyUtc = ConvertEasternWallClockToUtc(nextWeeklyLocal);
+        TimeSpan weeklyRem = nextWeeklyUtc > nowUtc ? nextWeeklyUtc - nowUtc : TimeSpan.Zero;
+
+        return (dailyRem, weeklyRem);
+    }
+
+    private static DateTime ConvertEasternWallClockToUtc(DateTime easternWallClock)
+    {
+        if (EasternZone.IsInvalidTime(easternWallClock))
+            easternWallClock = easternWallClock.AddHours(1);
+        return TimeZoneInfo.ConvertTimeToUtc(easternWallClock, EasternZone);
+    }
+
+    private void Filter_Click(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is string tag)
+        {
+            _activeFilter = tag;
+            UpdateFilterButtonsUi();
+            ApplyCategoryFilter();
+        }
+    }
+
+    private void UpdateFilterButtonsUi()
+    {
+        SetChipPrimary(FilterAllBtn, _activeFilter == "All");
+        SetChipPrimary(FilterUltraWeeklyBtn, _activeFilter == "UltraWeekly");
+        SetChipPrimary(FilterUltraDailyBtn, _activeFilter == "UltraDaily");
+        SetChipPrimary(FilterIncompleteBtn, _activeFilter == "Incomplete");
+    }
+
+    private static void SetChipPrimary(Button? btn, bool active)
+    {
+        if (btn == null) return;
+        btn.Classes.Set("skua-primary", active);
+    }
+
+    private void ApplyCategoryFilter()
+    {
+        IEnumerable<QuestCategory> filtered = _activeFilter switch
+        {
+            "UltraWeekly" => _categories.Where(c => c.Name == "Ultra Bosses (Weekly)"),
+            "UltraDaily" => _categories.Where(c => c.Name == "Ultra Bosses (Daily)"),
+            "Incomplete" => _categories
+                .Select(c => new QuestCategory { Name = c.Name, Quests = c.Quests.Where(q => !q.IsDone).ToList() })
+                .Where(c => c.Quests.Count > 0),
+            _ => _categories
+        };
+
+        CategoriesControl.ItemsSource = filtered.ToList();
     }
 
     private async void OnLoaded(object? sender, RoutedEventArgs e) => await InitializeAsync();
@@ -179,7 +273,7 @@ public partial class DailyTrackerWindow : Window
             new() { Name = "Ultra Bosses (Weekly)", Quests = [.. questItems.Skip(26)] }
         ];
 
-        Dispatcher.UIThread.Post(() => CategoriesControl.ItemsSource = _categories);
+        Dispatcher.UIThread.Post(ApplyCategoryFilter);
     }
 
     private void RegisterEventHandlers()
@@ -199,7 +293,12 @@ public partial class DailyTrackerWindow : Window
             QuestItem? item = cat.Quests.Find(q => q.ID == questId);
             if (item != null)
             {
-                Dispatcher.UIThread.Post(() => item.IsDone = true);
+                Dispatcher.UIThread.Post(() =>
+                {
+                    item.IsDone = true;
+                    if (_activeFilter == "Incomplete")
+                        ApplyCategoryFilter();
+                });
                 break;
             }
         }
@@ -232,21 +331,36 @@ public partial class DailyTrackerWindow : Window
 
     private async Task RefreshQuestStatesAsync()
     {
-        if (_bot == null)
+        if (_bot == null || _isClosed)
             return;
 
-        if (!await _refreshLock.WaitAsync(0))
+        bool acquired = false;
+        try
+        {
+            acquired = await _refreshLock.WaitAsync(0);
+        }
+        catch (ObjectDisposedException)
+        {
+            return;
+        }
+        if (!acquired)
             return;
 
         try
         {
             await Task.Run(() =>
             {
+                if (_isClosed)
+                    return;
                 EnsureAllQuestsLoaded();
                 foreach (QuestCategory category in _categories)
                 {
+                    if (_isClosed)
+                        return;
                     foreach (QuestItem quest in category.Quests)
                     {
+                        if (_isClosed)
+                            return;
                         bool newState;
                         try
                         {
@@ -270,7 +384,16 @@ public partial class DailyTrackerWindow : Window
                         }
 
                         if (quest.IsDone != newState)
-                            Dispatcher.UIThread.Post(() => quest.IsDone = newState);
+                        {
+                            Dispatcher.UIThread.Post(() =>
+                            {
+                                if (_isClosed || _cts is null || _cts.IsCancellationRequested)
+                                    return;
+                                quest.IsDone = newState;
+                                if (_activeFilter == "Incomplete")
+                                    ApplyCategoryFilter();
+                            });
+                        }
                     }
                 }
             });
@@ -281,7 +404,7 @@ public partial class DailyTrackerWindow : Window
         }
         finally
         {
-            _refreshLock.Release();
+            try { _refreshLock.Release(); } catch (ObjectDisposedException) { }
         }
     }
 
@@ -339,9 +462,20 @@ public partial class DailyTrackerWindow : Window
             StartScript("Dailies\\LordOfOrder.cs");
     }
 
+    internal static string ResolveScriptPath(string scriptName, string? scriptsRoot = null)
+    {
+        string normalized = scriptName
+            .Replace('\\', Path.DirectorySeparatorChar)
+            .Replace('/', Path.DirectorySeparatorChar)
+            .TrimStart(Path.DirectorySeparatorChar);
+        return Path.Combine(scriptsRoot ?? ClientFileSources.SkuaScriptsDIR, normalized);
+    }
+
     private void StartScript(string scriptName)
     {
-        string path = Path.Combine(ClientFileSources.SkuaScriptsDIR, scriptName);
+        if (_bot == null)
+            return;
+        string path = ResolveScriptPath(scriptName);
         if (!File.Exists(path))
         {
             System.Diagnostics.Trace.WriteLine($"Script not found: {path}");
@@ -363,6 +497,7 @@ public partial class DailyTrackerWindow : Window
 
     private void OnClosed(object? sender, EventArgs e)
     {
+        _isClosed = true;
         try
         {
             StrongReferenceMessenger.Default.UnregisterAll(this);
@@ -373,6 +508,9 @@ public partial class DailyTrackerWindow : Window
         _cts = null;
         _refreshTimer?.Dispose();
         _refreshTimer = null;
+        _countdownTimer?.Stop();
+        _countdownTimer = null;
+        try { _refreshLock.Dispose(); } catch { }
     }
 }
 

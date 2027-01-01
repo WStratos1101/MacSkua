@@ -33,6 +33,8 @@ public class HotKeys
     public static IntPtr ActiveChildHwnd { get; set; } = IntPtr.Zero;
     public static IntPtr HostHwnd { get; set; } = IntPtr.Zero;
     public static Func<uint, IntPtr>? GetChildHwndForPid { get; set; }
+    public static Action? ToggleFullScreenRequested { get; set; }
+    public static Action? ToggleGameFullScreenRequested { get; set; }
 
     private static readonly List<string> _actionList = new()
     {
@@ -112,7 +114,9 @@ public class HotKeys
         "ToggleUntargetSelf",
         "PlayerRest",
         "RejectAllDrops",
-        "TogglePauseScript"
+        "TogglePauseScript",
+        "ToggleFullScreen",
+        "ToggleGameFullScreen"
     };
 
     public static int GetActionId(string actionName) => _actionList.IndexOf(actionName);
@@ -132,6 +136,8 @@ public class HotKeys
         if (binding == "ToggleScript") return "Start Script";
         if (binding == "ArmyLoadScriptAll") return "Load Script to All";
         if (binding == "OpenQuickLaunch") return "Open Quick Account Launch";
+        if (binding == "ToggleFullScreen") return "Full Screen";
+        if (binding == "ToggleGameFullScreen") return "Official Mode";
         string decamelized = Regex.Replace(binding, "([a-z])([A-Z])", "$1 $2");
         if (decamelized.StartsWith("Toggle ")) return decamelized.Substring(7);
         if (decamelized.StartsWith("Toggle")) return decamelized.Substring(6);
@@ -143,6 +149,8 @@ public class HotKeys
         return binding switch
         {
             "OpenQuickLaunch" => "Opens Quick Account Launch to launch saved accounts or groups.",
+            "ToggleFullScreen" => "Toggles full screen mode for the client window (also exits Official Mode).",
+            "ToggleGameFullScreen" => "Official Mode (⌘0 / Shift+F11): hides bot tabs, toolbars, SKADI docks, and status bar with Artix Game Launcher titlebar.",
             // IScriptOption
             "ToggleRejectAllDrops" => "When enabled, will reject all items that drop.",
             "ToggleAggroAllMonsters" => "Provokes all monsters in the MAP, causing them to attack you simultaneously.",
@@ -404,6 +412,8 @@ public class HotKeys
         _hotkeyRegistry["ToggleAutoAttack"] = new RelayCommand(() => ExecuteOrForward("ToggleAutoAttack", ToggleAutoAttackLocal));
         _hotkeyRegistry["ToggleAutoHunt"] = new RelayCommand(() => ExecuteOrForward("ToggleAutoHunt", ToggleAutoHuntLocal));
         _hotkeyRegistry["ToggleLagKiller"] = new RelayCommand(() => ExecuteOrForward("ToggleLagKiller", ToggleLagKillerLocal));
+        _hotkeyRegistry["ToggleFullScreen"] = new RelayCommand(() => ToggleFullScreenRequested?.Invoke());
+        _hotkeyRegistry["ToggleGameFullScreen"] = new RelayCommand(() => ToggleGameFullScreenRequested?.Invoke());
 
         // Custom Vast Actions
         _hotkeyRegistry["ToggleAbyssalMode"] = new RelayCommand(() => ExecuteOrForward("ToggleAbyssalMode", () => Ioc.Default.GetRequiredService<IScriptOption>().AbyssalMode ^= true));

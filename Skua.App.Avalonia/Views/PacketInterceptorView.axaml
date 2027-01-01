@@ -92,7 +92,7 @@
         <Style Selector="ListBoxItem">
           <Setter Property="Padding" Value="6,2" />
           <Setter Property="MinHeight" Value="24" />
-          <Setter Property="CornerRadius" Value="4" />
+          <Setter Property="CornerRadius" Value="0" />
         </Style>
         <!-- Blocked packets: muted and struck through -->
         <Style Selector="Grid.blocked TextBlock.packet">

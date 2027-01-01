@@ -31,7 +31,7 @@
             <Setter Property="MinHeight" Value="34" />
             <Setter Property="Padding" Value="14,0" />
             <Setter Property="Margin" Value="0,0,6,0" />
-            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="CornerRadius" Value="0" />
             <Setter Property="Background" Value="{DynamicResource SkuaSurfaceAltBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource SkuaBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
@@ -44,7 +44,7 @@
             <Setter Property="Background" Value="{DynamicResource SkuaSurfaceAltBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource SkuaBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="CornerRadius" Value="0" />
         </Style>
 
         <Style Selector="TabControl.cosmetics-tabs TabItem /template/ ContentPresenter#PART_ContentPresenter">
@@ -66,7 +66,7 @@
             <Setter Property="Background" Value="{DynamicResource SkuaSurfaceBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource SkuaAccentBrush}" />
             <Setter Property="BorderThickness" Value="1.5" />
-            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="CornerRadius" Value="0" />
         </Style>
 
         <Style Selector="TabControl.cosmetics-tabs TabItem:selected /template/ ContentPresenter#PART_ContentPresenter">
@@ -101,7 +101,7 @@
             <Setter Property="Padding" Value="12,0" />
             <Setter Property="FontSize" Value="11" />
             <Setter Property="FontWeight" Value="Medium" />
-            <Setter Property="CornerRadius" Value="14" />
+            <Setter Property="CornerRadius" Value="0" />
             <Setter Property="Background" Value="{DynamicResource SkuaSurfaceAltBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource SkuaBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
@@ -109,7 +109,7 @@
             <Setter Property="Cursor" Value="Hand" />
         </Style>
         <Style Selector="Button.category-chip /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="CornerRadius" Value="14" />
+            <Setter Property="CornerRadius" Value="0" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="BorderBrush" Value="{DynamicResource SkuaBorderBrush}" />
             <Setter Property="Background" Value="{DynamicResource SkuaSurfaceAltBrush}" />
@@ -139,7 +139,7 @@
             <Setter Property="Foreground" Value="Black" />
             <Setter Property="FontWeight" Value="Bold" />
             <Setter Property="Height" Value="34" />
-            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="CornerRadius" Value="0" />
         </Style>
         <Style Selector="Button.primary-action /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="Background" Value="{DynamicResource SkuaAccentBrush}" />
@@ -150,12 +150,12 @@
             <Setter Property="Foreground" Value="White" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Height" Value="34" />
-            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="CornerRadius" Value="0" />
         </Style>
         <Style Selector="Button.preset-card">
             <Setter Property="Height" Value="52" />
             <Setter Property="Padding" Value="10,6" />
-            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="CornerRadius" Value="0" />
             <Setter Property="Background" Value="{DynamicResource SkuaSurfaceBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource SkuaBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
@@ -176,7 +176,7 @@
                     BorderBrush="{DynamicResource SkuaBorderBrush}"
                     BorderThickness="0,0,0,1"
                     Padding="14,8">
-                <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto">
+                <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto">
                     <!-- Copy Target Look -->
                     <Button Grid.Column="0"
                             x:Name="BtnCopyTarget"
@@ -192,9 +192,9 @@
                     </Button>
 
                     <!-- Room Players Picker -->
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" Margin="0,0,12,0">
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" Margin="0,0,10,0">
                         <ComboBox x:Name="RoomPlayersCombo"
-                                  Width="130"
+                                  Width="120"
                                   Height="30"
                                   FontSize="11"
                                   PlaceholderText="Room players..."
@@ -208,30 +208,46 @@
                         </Button>
                     </StackPanel>
 
-                    <!-- Reset to Real Gear -->
-                    <Button Grid.Column="2"
+                    <!-- Apply To: Self | Target -->
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" Margin="0,0,10,0" VerticalAlignment="Center">
+                        <TextBlock Text="Apply to:" FontSize="11" Foreground="{DynamicResource SkuaMutedTextBrush}" VerticalAlignment="Center" />
+                        <ComboBox x:Name="ApplyTargetCombo"
+                                  Width="82"
+                                  Height="30"
+                                  FontSize="11"
+                                  SelectedIndex="0"
+                                  SelectionChanged="ApplyTargetCombo_SelectionChanged"
+                                  ToolTip.Tip="Choose whether Equip applies visuals to your own avatar (Self) or your selected in-game Target">
+                            <ComboBoxItem Content="Self" Tag="Self" />
+                            <ComboBoxItem Content="Target" Tag="Target" />
+                        </ComboBox>
+                    </StackPanel>
+
+                    <!-- Revert (Self or Target depending on Apply To mode) -->
+                    <Button Grid.Column="3"
+                            x:Name="BtnRevertGear"
                             Height="30"
                             Padding="10,0"
-                            ToolTip.Tip="Revert avatar back to your actual equipped inventory items"
+                            ToolTip.Tip="Revert avatar (Self or Target) back to original equipped gear"
                             Click="BtnResetRealGear_Click">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <materialIcons:MaterialIcon Kind="Restore" Width="16" Height="16" Foreground="#FFB74D" />
-                            <TextBlock Text="Reset to Real Gear" VerticalAlignment="Center" FontSize="11" FontWeight="SemiBold" />
+                            <TextBlock x:Name="BtnRevertGearText" Text="Revert" VerticalAlignment="Center" FontSize="11" FontWeight="SemiBold" />
                         </StackPanel>
                     </Button>
 
                     <!-- Override Inventory Preview Toggle -->
-                    <CheckBox Grid.Column="3"
+                    <CheckBox Grid.Column="4"
                               x:Name="ChkOverridePreview"
                               Content="Override Preview"
-                              Margin="12,0,0,0"
+                              Margin="10,0,0,0"
                               FontSize="11"
                               VerticalAlignment="Center"
                               ToolTip.Tip="Show cosmetic name, description, and preview in the in-game Inventory window (client-side only; turn off while running bot scripts that check real item names)"
                               IsCheckedChanged="ChkOverridePreview_Changed" />
 
                     <!-- Status Notification Text -->
-                    <TextBlock Grid.Column="4"
+                    <TextBlock Grid.Column="5"
                                x:Name="QuickActionBarStatus"
                                Text=""
                                VerticalAlignment="Center"
@@ -241,11 +257,11 @@
                                TextTrimming="CharacterEllipsis" />
 
                     <!-- Gender Morpher Quick Buttons -->
-                    <Border Grid.Column="5"
+                    <Border Grid.Column="6"
                             Background="{DynamicResource SkuaSurfaceBrush}"
                             BorderBrush="{DynamicResource SkuaBorderBrush}"
                             BorderThickness="1"
-                            CornerRadius="4"
+                            CornerRadius="0"
                             Padding="2">
                         <StackPanel Orientation="Horizontal" Spacing="2">
                             <Button Height="26" Width="26" Padding="0" ToolTip.Tip="Morph Male" Click="GenderMale_Click">
@@ -384,7 +400,7 @@
                                         Background="{DynamicResource SkuaSurfaceAltBrush}"
                                         BorderBrush="{DynamicResource SkuaBorderBrush}"
                                         BorderThickness="1"
-                                        CornerRadius="6">
+                                        CornerRadius="0">
                                     <ListBox x:Name="ItemsListBox"
                                              Background="Transparent"
                                              BorderThickness="0"
@@ -400,7 +416,7 @@
                                                                        FontSize="12"
                                                                        Foreground="{DynamicResource SkuaTextBrush}" />
                                                             <Border Background="{DynamicResource SkuaNavHoverBrush}"
-                                                                    CornerRadius="4"
+                                                                    CornerRadius="0"
                                                                     Padding="5,1">
                                                                 <TextBlock Text="{Binding DisplayCategory}"
                                                                            FontSize="10"
@@ -476,7 +492,7 @@
                                     Background="{DynamicResource SkuaSurfaceAltBrush}"
                                     BorderBrush="{DynamicResource SkuaBorderBrush}"
                                     BorderThickness="1"
-                                    CornerRadius="6"
+                                    CornerRadius="0"
                                     Padding="14">
                                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                                     <StackPanel Spacing="12">
@@ -494,7 +510,7 @@
                                                        TextWrapping="Wrap" />
                                             <Border x:Name="DetailCategoryBadge"
                                                      Background="{DynamicResource SkuaNavHoverBrush}"
-                                                     CornerRadius="4"
+                                                     CornerRadius="0"
                                                      Padding="6,2"
                                                      HorizontalAlignment="Left"
                                                      IsVisible="False">
@@ -588,7 +604,7 @@
                                     Background="{DynamicResource SkuaSurfaceAltBrush}"
                                     BorderBrush="{DynamicResource SkuaBorderBrush}"
                                     BorderThickness="1"
-                                    CornerRadius="6">
+                                    CornerRadius="0">
                                 <ListBox Classes="card-list" x:Name="SetsListBox"
                                          Background="Transparent"
                                          BorderThickness="0"
@@ -598,7 +614,7 @@
                                         <DataTemplate x:DataType="models:CosmeticSet">
                                             <Border Classes="list-card"
                                                     BorderThickness="1"
-                                                    CornerRadius="6"
+                                                    CornerRadius="0"
                                                     Padding="12"
                                                     Margin="0,2">
                                                 <Grid ColumnDefinitions="*,Auto">
@@ -638,7 +654,7 @@
                                 Background="{DynamicResource SkuaSurfaceAltBrush}"
                                 BorderBrush="{DynamicResource SkuaBorderBrush}"
                                 BorderThickness="1"
-                                CornerRadius="6"
+                                CornerRadius="0"
                                 Padding="16">
                             <ScrollViewer VerticalScrollBarVisibility="Auto">
                                 <StackPanel Spacing="12">
@@ -663,7 +679,7 @@
                                     <!-- Slot Rows -->
                                     <StackPanel Spacing="8">
                                         <!-- Armor Slot -->
-                                        <Border Background="{DynamicResource SkuaSurfaceBrush}" CornerRadius="6" Padding="10,8" BorderBrush="{DynamicResource SkuaBorderBrush}" BorderThickness="1">
+                                        <Border Background="{DynamicResource SkuaSurfaceBrush}" CornerRadius="0" Padding="10,8" BorderBrush="{DynamicResource SkuaBorderBrush}" BorderThickness="1">
                                             <Grid ColumnDefinitions="Auto,*,Auto">
                                                 <materialIcons:MaterialIcon Grid.Column="0" Kind="ShieldAccount" Width="18" Height="18" Foreground="{DynamicResource SkuaAccentBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
                                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
@@ -675,7 +691,7 @@
                                         </Border>
 
                                         <!-- Helm Slot -->
-                                        <Border Background="{DynamicResource SkuaSurfaceBrush}" CornerRadius="6" Padding="10,8" BorderBrush="{DynamicResource SkuaBorderBrush}" BorderThickness="1">
+                                        <Border Background="{DynamicResource SkuaSurfaceBrush}" CornerRadius="0" Padding="10,8" BorderBrush="{DynamicResource SkuaBorderBrush}" BorderThickness="1">
                                             <Grid ColumnDefinitions="Auto,*,Auto">
                                                 <materialIcons:MaterialIcon Grid.Column="0" Kind="HardHat" Width="18" Height="18" Foreground="{DynamicResource SkuaAccentBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
                                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
@@ -687,7 +703,7 @@
                                         </Border>
 
                                         <!-- Cape Slot -->
-                                        <Border Background="{DynamicResource SkuaSurfaceBrush}" CornerRadius="6" Padding="10,8" BorderBrush="{DynamicResource SkuaBorderBrush}" BorderThickness="1">
+                                        <Border Background="{DynamicResource SkuaSurfaceBrush}" CornerRadius="0" Padding="10,8" BorderBrush="{DynamicResource SkuaBorderBrush}" BorderThickness="1">
                                             <Grid ColumnDefinitions="Auto,*,Auto">
                                                 <materialIcons:MaterialIcon Grid.Column="0" Kind="FlagVariant" Width="18" Height="18" Foreground="{DynamicResource SkuaAccentBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
                                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
@@ -699,7 +715,7 @@
                                         </Border>
 
                                         <!-- Weapon Slot -->
-                                        <Border Background="{DynamicResource SkuaSurfaceBrush}" CornerRadius="6" Padding="10,8" BorderBrush="{DynamicResource SkuaBorderBrush}" BorderThickness="1">
+                                        <Border Background="{DynamicResource SkuaSurfaceBrush}" CornerRadius="0" Padding="10,8" BorderBrush="{DynamicResource SkuaBorderBrush}" BorderThickness="1">
                                             <Grid ColumnDefinitions="Auto,*,Auto">
                                                 <materialIcons:MaterialIcon Grid.Column="0" Kind="Sword" Width="18" Height="18" Foreground="{DynamicResource SkuaAccentBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
                                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
@@ -711,7 +727,7 @@
                                         </Border>
 
                                         <!-- Pet Slot -->
-                                        <Border Background="{DynamicResource SkuaSurfaceBrush}" CornerRadius="6" Padding="10,8" BorderBrush="{DynamicResource SkuaBorderBrush}" BorderThickness="1">
+                                        <Border Background="{DynamicResource SkuaSurfaceBrush}" CornerRadius="0" Padding="10,8" BorderBrush="{DynamicResource SkuaBorderBrush}" BorderThickness="1">
                                             <Grid ColumnDefinitions="Auto,*,Auto">
                                                 <materialIcons:MaterialIcon Grid.Column="0" Kind="Paw" Width="18" Height="18" Foreground="{DynamicResource SkuaAccentBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
                                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
@@ -723,7 +739,7 @@
                                         </Border>
 
                                         <!-- Rune Slot -->
-                                        <Border Background="{DynamicResource SkuaSurfaceBrush}" CornerRadius="6" Padding="10,8" BorderBrush="{DynamicResource SkuaBorderBrush}" BorderThickness="1">
+                                        <Border Background="{DynamicResource SkuaSurfaceBrush}" CornerRadius="0" Padding="10,8" BorderBrush="{DynamicResource SkuaBorderBrush}" BorderThickness="1">
                                             <Grid ColumnDefinitions="Auto,*,Auto">
                                                 <materialIcons:MaterialIcon Grid.Column="0" Kind="CircleDouble" Width="18" Height="18" Foreground="{DynamicResource SkuaAccentBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
                                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
@@ -782,7 +798,7 @@
                                 Background="{DynamicResource SkuaSurfaceAltBrush}"
                                 BorderBrush="{DynamicResource SkuaBorderBrush}"
                                 BorderThickness="1"
-                                CornerRadius="8"
+                                CornerRadius="0"
                                 Padding="18"
                                 Margin="0,0,12,0">
                             <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -807,7 +823,7 @@
                                             <TextBlock Text="Primary Armor / Clothes" FontSize="10" Foreground="{DynamicResource SkuaMutedTextBrush}" />
                                         </StackPanel>
                                         <TextBox Grid.Row="0" Grid.Column="1" x:Name="CcBaseHex" PlaceholderText="#RRGGBB" Height="32" VerticalContentAlignment="Center" Margin="10,0" TextChanged="CcHex_TextChanged" />
-                                        <Border Grid.Row="0" Grid.Column="2" x:Name="CcBaseSwatch" CornerRadius="4" Height="32" BorderBrush="{DynamicResource SkuaBorderBrush}" BorderThickness="1" />
+                                        <Border Grid.Row="0" Grid.Column="2" x:Name="CcBaseSwatch" CornerRadius="0" Height="32" BorderBrush="{DynamicResource SkuaBorderBrush}" BorderThickness="1" />
 
                                         <!-- Trim Color -->
                                         <StackPanel Grid.Row="1" Grid.Column="0" VerticalAlignment="Center">
@@ -815,7 +831,7 @@
                                             <TextBlock Text="Secondary Highlights" FontSize="10" Foreground="{DynamicResource SkuaMutedTextBrush}" />
                                         </StackPanel>
                                         <TextBox Grid.Row="1" Grid.Column="1" x:Name="CcTrimHex" PlaceholderText="#RRGGBB" Height="32" VerticalContentAlignment="Center" Margin="10,0" TextChanged="CcHex_TextChanged" />
-                                        <Border Grid.Row="1" Grid.Column="2" x:Name="CcTrimSwatch" CornerRadius="4" Height="32" BorderBrush="{DynamicResource SkuaBorderBrush}" BorderThickness="1" />
+                                        <Border Grid.Row="1" Grid.Column="2" x:Name="CcTrimSwatch" CornerRadius="0" Height="32" BorderBrush="{DynamicResource SkuaBorderBrush}" BorderThickness="1" />
 
                                         <!-- Accessory Color -->
                                         <StackPanel Grid.Row="2" Grid.Column="0" VerticalAlignment="Center">
@@ -823,7 +839,7 @@
                                             <TextBlock Text="Gems, Accents, Glows" FontSize="10" Foreground="{DynamicResource SkuaMutedTextBrush}" />
                                         </StackPanel>
                                         <TextBox Grid.Row="2" Grid.Column="1" x:Name="CcAccHex" PlaceholderText="#RRGGBB" Height="32" VerticalContentAlignment="Center" Margin="10,0" TextChanged="CcHex_TextChanged" />
-                                        <Border Grid.Row="2" Grid.Column="2" x:Name="CcAccSwatch" CornerRadius="4" Height="32" BorderBrush="{DynamicResource SkuaBorderBrush}" BorderThickness="1" />
+                                        <Border Grid.Row="2" Grid.Column="2" x:Name="CcAccSwatch" CornerRadius="0" Height="32" BorderBrush="{DynamicResource SkuaBorderBrush}" BorderThickness="1" />
 
                                         <!-- Eye Color -->
                                         <StackPanel Grid.Row="3" Grid.Column="0" VerticalAlignment="Center">
@@ -831,7 +847,7 @@
                                             <TextBlock Text="Pupils &amp; Eyes" FontSize="10" Foreground="{DynamicResource SkuaMutedTextBrush}" />
                                         </StackPanel>
                                         <TextBox Grid.Row="3" Grid.Column="1" x:Name="CcEyeHex" PlaceholderText="#RRGGBB" Height="32" VerticalContentAlignment="Center" Margin="10,0" TextChanged="CcHex_TextChanged" />
-                                        <Border Grid.Row="3" Grid.Column="2" x:Name="CcEyeSwatch" CornerRadius="4" Height="32" BorderBrush="{DynamicResource SkuaBorderBrush}" BorderThickness="1" />
+                                        <Border Grid.Row="3" Grid.Column="2" x:Name="CcEyeSwatch" CornerRadius="0" Height="32" BorderBrush="{DynamicResource SkuaBorderBrush}" BorderThickness="1" />
 
                                         <!-- Skin Color -->
                                         <StackPanel Grid.Row="4" Grid.Column="0" VerticalAlignment="Center">
@@ -839,7 +855,7 @@
                                             <TextBlock Text="Body &amp; Face Tone" FontSize="10" Foreground="{DynamicResource SkuaMutedTextBrush}" />
                                         </StackPanel>
                                         <TextBox Grid.Row="4" Grid.Column="1" x:Name="CcSkinHex" PlaceholderText="#RRGGBB" Height="32" VerticalContentAlignment="Center" Margin="10,0" TextChanged="CcHex_TextChanged" />
-                                        <Border Grid.Row="4" Grid.Column="2" x:Name="CcSkinSwatch" CornerRadius="4" Height="32" BorderBrush="{DynamicResource SkuaBorderBrush}" BorderThickness="1" />
+                                        <Border Grid.Row="4" Grid.Column="2" x:Name="CcSkinSwatch" CornerRadius="0" Height="32" BorderBrush="{DynamicResource SkuaBorderBrush}" BorderThickness="1" />
 
                                         <!-- Hair Color -->
                                         <StackPanel Grid.Row="5" Grid.Column="0" VerticalAlignment="Center">
@@ -847,7 +863,7 @@
                                             <TextBlock Text="Hair &amp; Eyebrows" FontSize="10" Foreground="{DynamicResource SkuaMutedTextBrush}" />
                                         </StackPanel>
                                         <TextBox Grid.Row="5" Grid.Column="1" x:Name="CcHairHex" PlaceholderText="#RRGGBB" Height="32" VerticalContentAlignment="Center" Margin="10,0" TextChanged="CcHex_TextChanged" />
-                                        <Border Grid.Row="5" Grid.Column="2" x:Name="CcHairSwatch" CornerRadius="4" Height="32" BorderBrush="{DynamicResource SkuaBorderBrush}" BorderThickness="1" />
+                                        <Border Grid.Row="5" Grid.Column="2" x:Name="CcHairSwatch" CornerRadius="0" Height="32" BorderBrush="{DynamicResource SkuaBorderBrush}" BorderThickness="1" />
                                     </Grid>
 
                                     <Separator Background="{DynamicResource SkuaBorderBrush}" />
@@ -879,7 +895,7 @@
                                 Background="{DynamicResource SkuaSurfaceAltBrush}"
                                 BorderBrush="{DynamicResource SkuaBorderBrush}"
                                 BorderThickness="1"
-                                CornerRadius="8"
+                                CornerRadius="0"
                                 Padding="16">
                             <ScrollViewer VerticalScrollBarVisibility="Auto">
                                 <StackPanel Spacing="10">
@@ -896,9 +912,9 @@
                                                 <TextBlock Text="Deep obsidian purple" FontSize="10" Foreground="{DynamicResource SkuaMutedTextBrush}" />
                                             </StackPanel>
                                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                                <Border Width="14" Height="24" CornerRadius="2" Background="#1A0826" />
-                                                <Border Width="14" Height="24" CornerRadius="2" Background="#8A2BE2" />
-                                                <Border Width="14" Height="24" CornerRadius="2" Background="#E0B0FF" />
+                                                <Border Width="14" Height="24" CornerRadius="0" Background="#1A0826" />
+                                                <Border Width="14" Height="24" CornerRadius="0" Background="#8A2BE2" />
+                                                <Border Width="14" Height="24" CornerRadius="0" Background="#E0B0FF" />
                                             </StackPanel>
                                         </Grid>
                                     </Button>
@@ -911,9 +927,9 @@
                                                 <TextBlock Text="Underworld cyan glow" FontSize="10" Foreground="{DynamicResource SkuaMutedTextBrush}" />
                                             </StackPanel>
                                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                                <Border Width="14" Height="24" CornerRadius="2" Background="#0D1117" />
-                                                <Border Width="14" Height="24" CornerRadius="2" Background="#00E5FF" />
-                                                <Border Width="14" Height="24" CornerRadius="2" Background="#1DE9B6" />
+                                                <Border Width="14" Height="24" CornerRadius="0" Background="#0D1117" />
+                                                <Border Width="14" Height="24" CornerRadius="0" Background="#00E5FF" />
+                                                <Border Width="14" Height="24" CornerRadius="0" Background="#1DE9B6" />
                                             </StackPanel>
                                         </Grid>
                                     </Button>
@@ -926,9 +942,9 @@
                                                 <TextBlock Text="Pure stealth black &amp; crimson" FontSize="10" Foreground="{DynamicResource SkuaMutedTextBrush}" />
                                             </StackPanel>
                                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                                <Border Width="14" Height="24" CornerRadius="2" Background="#0D0D0D" />
-                                                <Border Width="14" Height="24" CornerRadius="2" Background="#262626" />
-                                                <Border Width="14" Height="24" CornerRadius="2" Background="#FF1744" />
+                                                <Border Width="14" Height="24" CornerRadius="0" Background="#0D0D0D" />
+                                                <Border Width="14" Height="24" CornerRadius="0" Background="#262626" />
+                                                <Border Width="14" Height="24" CornerRadius="0" Background="#FF1744" />
                                             </StackPanel>
                                         </Grid>
                                     </Button>
@@ -941,9 +957,9 @@
                                                 <TextBlock Text="Pure white &amp; heavenly gold" FontSize="10" Foreground="{DynamicResource SkuaMutedTextBrush}" />
                                             </StackPanel>
                                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                                <Border Width="14" Height="24" CornerRadius="2" Background="#F5F5F5" />
-                                                <Border Width="14" Height="24" CornerRadius="2" Background="#FFD700" />
-                                                <Border Width="14" Height="24" CornerRadius="2" Background="#FFB300" />
+                                                <Border Width="14" Height="24" CornerRadius="0" Background="#F5F5F5" />
+                                                <Border Width="14" Height="24" CornerRadius="0" Background="#FFD700" />
+                                                <Border Width="14" Height="24" CornerRadius="0" Background="#FFB300" />
                                             </StackPanel>
                                         </Grid>
                                     </Button>
@@ -956,9 +972,9 @@
                                                 <TextBlock Text="Blood vampire scarlet" FontSize="10" Foreground="{DynamicResource SkuaMutedTextBrush}" />
                                             </StackPanel>
                                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                                <Border Width="14" Height="24" CornerRadius="2" Background="#1F0000" />
-                                                <Border Width="14" Height="24" CornerRadius="2" Background="#800000" />
-                                                <Border Width="14" Height="24" CornerRadius="2" Background="#FF1A1A" />
+                                                <Border Width="14" Height="24" CornerRadius="0" Background="#1F0000" />
+                                                <Border Width="14" Height="24" CornerRadius="0" Background="#800000" />
+                                                <Border Width="14" Height="24" CornerRadius="0" Background="#FF1A1A" />
                                             </StackPanel>
                                         </Grid>
                                     </Button>
@@ -971,9 +987,9 @@
                                                 <TextBlock Text="Neon magenta &amp; cyan" FontSize="10" Foreground="{DynamicResource SkuaMutedTextBrush}" />
                                             </StackPanel>
                                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                                <Border Width="14" Height="24" CornerRadius="2" Background="#180033" />
-                                                <Border Width="14" Height="24" CornerRadius="2" Background="#FF007F" />
-                                                <Border Width="14" Height="24" CornerRadius="2" Background="#00F0FF" />
+                                                <Border Width="14" Height="24" CornerRadius="0" Background="#180033" />
+                                                <Border Width="14" Height="24" CornerRadius="0" Background="#FF007F" />
+                                                <Border Width="14" Height="24" CornerRadius="0" Background="#00F0FF" />
                                             </StackPanel>
                                         </Grid>
                                     </Button>
@@ -986,9 +1002,9 @@
                                                 <TextBlock Text="Gilded imperial regalia" FontSize="10" Foreground="{DynamicResource SkuaMutedTextBrush}" />
                                             </StackPanel>
                                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                                <Border Width="14" Height="24" CornerRadius="2" Background="#1C1C1C" />
-                                                <Border Width="14" Height="24" CornerRadius="2" Background="#D4AF37" />
-                                                <Border Width="14" Height="24" CornerRadius="2" Background="#F3E5AB" />
+                                                <Border Width="14" Height="24" CornerRadius="0" Background="#1C1C1C" />
+                                                <Border Width="14" Height="24" CornerRadius="0" Background="#D4AF37" />
+                                                <Border Width="14" Height="24" CornerRadius="0" Background="#F3E5AB" />
                                             </StackPanel>
                                         </Grid>
                                     </Button>
@@ -1001,9 +1017,9 @@
                                                 <TextBlock Text="Glacial crystalline ice" FontSize="10" Foreground="{DynamicResource SkuaMutedTextBrush}" />
                                             </StackPanel>
                                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                                <Border Width="14" Height="24" CornerRadius="2" Background="#E0F7FA" />
-                                                <Border Width="14" Height="24" CornerRadius="2" Background="#80DEEA" />
-                                                <Border Width="14" Height="24" CornerRadius="2" Background="#00BCD4" />
+                                                <Border Width="14" Height="24" CornerRadius="0" Background="#E0F7FA" />
+                                                <Border Width="14" Height="24" CornerRadius="0" Background="#80DEEA" />
+                                                <Border Width="14" Height="24" CornerRadius="0" Background="#00BCD4" />
                                             </StackPanel>
                                         </Grid>
                                     </Button>
@@ -1026,7 +1042,7 @@
                         <Border Background="{DynamicResource SkuaSurfaceAltBrush}"
                                 BorderBrush="{DynamicResource SkuaBorderBrush}"
                                 BorderThickness="1"
-                                CornerRadius="8"
+                                CornerRadius="0"
                                 Padding="20"
                                 MaxWidth="620"
                                 HorizontalAlignment="Center">

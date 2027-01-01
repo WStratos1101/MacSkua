@@ -23,7 +23,7 @@
                             VerticalAlignment="Center"
                             HorizontalAlignment="Left">
                     <Border Width="44" Height="44"
-                            CornerRadius="10"
+                            CornerRadius="0"
                             ClipToBounds="True"
                             VerticalAlignment="Center">
                         <Image Source="avares://Skua.Shared.Avalonia/Assets/SkuaClientShellImage.png"
@@ -46,14 +46,14 @@
                         Margin="16,4"
                         Background="{DynamicResource SkuaBorderBrush}" />
 
-                <!-- Right: SKADI Assistant (Proprietary Partner Module) -->
+                <!-- Right: Skadi Assistant (Abyssal System) -->
                 <StackPanel Grid.Column="2"
                             Orientation="Horizontal"
                             Spacing="12"
                             VerticalAlignment="Center"
                             HorizontalAlignment="Right">
                     <Border Width="44" Height="44"
-                            CornerRadius="10"
+                            CornerRadius="0"
                             ClipToBounds="True"
                             VerticalAlignment="Center">
                         <Image Source="avares://Skua.Shared.Avalonia/Assets/skadi-icon.png"
@@ -63,7 +63,7 @@
                         <TextBlock FontSize="16"
                                    FontWeight="SemiBold"
                                    Foreground="{DynamicResource SkuaTextBrush}"
-                                   Text="SKADI Assistant" />
+                                   Text="Skadi Assistant" />
                         <TextBlock FontSize="12"
                                    Foreground="{DynamicResource SkuaMutedTextBrush}"
                                    Text="{Binding SkadiSubtitle}" />

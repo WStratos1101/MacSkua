@@ -24,8 +24,6 @@ internal class SkuaManager
             new((string)"Accounts", s.GetRequiredService<AccountManagerViewModel>()),
             new((string)"Army Queue", s.GetRequiredService<ArmyQueueViewModel>()),
             new((string)"Task Scheduler", s.GetRequiredService<SchedulerViewModel>()),
-            new((string)"Launcher", s.GetRequiredService<LauncherViewModel>()),
-            new((string)"Updater", s.GetRequiredService<AppUpdaterViewModel>()),
             new((string)"Scripts", s.GetRequiredService<ScriptUpdaterViewModel>()),
             new((string)"Options", s.GetRequiredService<ManagerOptionsViewModel>()),
             new((string)"Themes", s.GetRequiredService<ApplicationThemesViewModel>()),
@@ -38,7 +36,7 @@ internal class SkuaManager
     {
         List<DisplayOptionItemViewModelBase> options = new()
         {
-            CreateSettingOptionItem<bool>("Use Manager theme on MacSkua", "Whether to use, when launching from the Launcher tab, the same theme as the Manager in any launched App", "syncTheme"),
+            CreateSettingOptionItem<bool>("Use Manager theme on MacSkua", "Whether to use the same theme as Manager when launching accounts from Manager", "syncTheme"),
             new CommandOptionItemViewModel<int>("High Latency Threshold", "Servers at or above this ping are marked high latency in the Manager server list (default: 200 ms).", "ServerLatencyThresholdMs", "ms", new RelayCommand<string>(value =>
             {
                 if (!int.TryParse(value, out int result) || result < 50 || result > 2000)

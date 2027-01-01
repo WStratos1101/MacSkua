@@ -47,6 +47,10 @@ public interface ISkadiAssistController : IDisposable
     string UltraPhaseName { get; }
     string UltraRoleName { get; }
     int UltraCounter { get; }
+    string UltraBossName => string.Empty;
+    int UltraBossHp => 0;
+    int UltraBossMaxHp => 0;
+    IReadOnlyList<(string Name, int Hp, int MaxHp)> UltraAddStatus => Array.Empty<(string, int, int)>();
 
     void SetMode(string mode);
     void SyncQuestFromLeader(string action, int questId);
@@ -108,12 +112,16 @@ public interface ISkadiWindow
     bool HasConfiguredSlots { get; }
 
     void OnDockVisibilityChanged(bool visible);
+    void RestoreStandaloneDocks() { }
     void RefreshLeaders();
     void ForwardLeaderQuestEvents(string leaderName, IReadOnlyList<(string Action, int QuestId)> events);
     void ForwardLeaderMap(string leaderName, string fullMap, string cell = "", string pad = "", string leaderClass = "");
     string GetDiagnosticSummary();
     IReadOnlyList<SkadiSlotTelemetry> GetSquadTelemetry() => Array.Empty<SkadiSlotTelemetry>();
     IReadOnlyList<SkadiTelemetryEvent> DrainTelemetryEvents() => Array.Empty<SkadiTelemetryEvent>();
+    string SelectedSkillPreset => string.Empty;
+    bool IsSkillPinnedForLauncher => false;
+    event Action<string, bool>? LauncherSkillPreferenceChanged { add { } remove { } }
     Task StartAllFromHostAsync(bool calledFromLauncherHost = false);
     void StopAllFromHost();
     void LoadBotScriptFromHost(string path);
@@ -159,4 +167,15 @@ public interface ISkadiModule
     SkadiAutopilotConfig LoadAutopilotConfig();
     bool TryResolveNamedSkillPreset(string presetName, out SkadiSkillPreset? preset, out ClassUseMode? useMode);
     bool TryGetOptimizedClassSkillPreset(string className, out SkadiSkillPreset? preset);
+    bool TryResolveLauncherAutoSkill(
+        string currentClass,
+        bool skadiOpen,
+        string? selectedSkillPreset,
+        out SkadiSkillPreset? preset,
+        out ClassUseMode? useMode)
+    {
+        preset = null;
+        useMode = null;
+        return skadiOpen && TryGetOptimizedClassSkillPreset(currentClass, out preset) && preset is not null;
+    }
 }

@@ -112,7 +112,7 @@
                                     <!-- Top Row: Status Dot, Name, Toggle, Next Run, Actions -->
                                     <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10" VerticalAlignment="Center">
                                         <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                            <Border Width="7" Height="7" CornerRadius="3.5" Background="{Binding StatusBrush}" VerticalAlignment="Center" />
+                                            <Border Width="7" Height="7" CornerRadius="0" Background="{Binding StatusBrush}" VerticalAlignment="Center" />
                                             <TextBlock Text="{Binding StatusText}" Foreground="{DynamicResource SkuaMutedTextBrush}" FontSize="11" VerticalAlignment="Center" />
                                         </StackPanel>
 
@@ -194,7 +194,7 @@
                                                     </Button>
                                                 </Grid>
 
-                                                <Border Grid.Row="1" Background="{DynamicResource SkuaSurfaceBrush}" BorderBrush="{DynamicResource SkuaBorderBrush}" BorderThickness="1" CornerRadius="6" Height="180" ClipToBounds="True">
+                                                <Border Grid.Row="1" Background="{DynamicResource SkuaSurfaceBrush}" BorderBrush="{DynamicResource SkuaBorderBrush}" BorderThickness="1" CornerRadius="0" Height="180" ClipToBounds="True">
                                                     <Grid>
                                                         <TextBlock IsVisible="{Binding !HasHistory}" Text="No past executions" FontSize="11" Foreground="{DynamicResource SkuaMutedTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
 
@@ -267,7 +267,7 @@
                                                     </Button>
                                                 </Grid>
 
-                                                <Border Grid.Row="1" Background="{DynamicResource SkuaSurfaceBrush}" BorderBrush="{DynamicResource SkuaBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="8,6" Height="180">
+                                                <Border Grid.Row="1" Background="{DynamicResource SkuaSurfaceBrush}" BorderBrush="{DynamicResource SkuaBorderBrush}" BorderThickness="1" CornerRadius="0" Padding="8,6" Height="180">
                                                     <Grid>
                                                         <TextBlock IsVisible="{Binding !HasActiveLogs}" Text="No logs yet" FontSize="11" Foreground="{DynamicResource SkuaMutedTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
 

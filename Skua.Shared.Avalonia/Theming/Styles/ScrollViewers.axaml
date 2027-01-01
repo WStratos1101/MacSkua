@@ -74,7 +74,7 @@
         <Setter Property="MinWidth" Value="5" />
         <Setter Property="MaxWidth" Value="5" />
         <Setter Property="MinHeight" Value="16" />
-        <Setter Property="CornerRadius" Value="2.5" />
+        <Setter Property="CornerRadius" Value="0" />
     </Style>
 
     <Style Selector="ScrollBar:horizontal /template/ Thumb#PART_Thumb, ScrollBar:horizontal /template/ Thumb">
@@ -82,7 +82,7 @@
         <Setter Property="MinHeight" Value="5" />
         <Setter Property="MaxHeight" Value="5" />
         <Setter Property="MinWidth" Value="16" />
-        <Setter Property="CornerRadius" Value="2.5" />
+        <Setter Property="CornerRadius" Value="0" />
     </Style>
 
     <Style Selector="ScrollBar /template/ Thumb#PART_Thumb:pointerover, ScrollBar /template/ Thumb:pointerover">

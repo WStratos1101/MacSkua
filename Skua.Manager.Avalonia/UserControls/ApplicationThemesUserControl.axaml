@@ -104,7 +104,7 @@
                         <StackPanel Grid.Column="0" Spacing="6" Margin="0,0,8,0">
                             <TextBlock Text="Color Picker" FontWeight="SemiBold" />
                             <Border Height="80"
-                                    CornerRadius="4"
+                                    CornerRadius="0"
                                     Background="{DynamicResource SkuaAccentBrush}"
                                     BorderBrush="{DynamicResource SkuaBorderBrush}"
                                     BorderThickness="1">

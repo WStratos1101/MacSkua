@@ -22,7 +22,7 @@
                             Background="{DynamicResource SkuaSurfaceBrush}"
                             BorderBrush="{DynamicResource SkuaBorderBrush}"
                             BorderThickness="1"
-                            CornerRadius="8"
+                            CornerRadius="0"
                             Padding="12">
                         <StackPanel Spacing="8">
                             <TextBlock Text="SKILL TIMEOUT"
@@ -42,7 +42,7 @@
                             Background="{DynamicResource SkuaSurfaceBrush}"
                             BorderBrush="{DynamicResource SkuaBorderBrush}"
                             BorderThickness="1"
-                            CornerRadius="8"
+                            CornerRadius="0"
                             Padding="12">
                         <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
                             <TextBlock Grid.Row="0"
@@ -98,7 +98,7 @@
                             Background="{DynamicResource SkuaSurfaceBrush}"
                             BorderBrush="{DynamicResource SkuaBorderBrush}"
                             BorderThickness="1"
-                            CornerRadius="8"
+                            CornerRadius="0"
                             Padding="12">
                         <TextBox Classes="bottom-line"
                                  PlaceholderText="Class Name (e.g. Void Highlord)"
@@ -110,7 +110,7 @@
                             Background="{DynamicResource SkuaSurfaceBrush}"
                             BorderBrush="{DynamicResource SkuaBorderBrush}"
                             BorderThickness="1"
-                            CornerRadius="8"
+                            CornerRadius="0"
                             Padding="12">
                         <StackPanel Spacing="8">
                             <TextBlock Text="USE MODE"
@@ -140,7 +140,7 @@
                             Background="{DynamicResource SkuaSurfaceBrush}"
                             BorderBrush="{DynamicResource SkuaBorderBrush}"
                             BorderThickness="1"
-                            CornerRadius="8"
+                            CornerRadius="0"
                             Padding="12">
                         <Grid RowDefinitions="Auto,*" RowSpacing="8">
                             <Grid Grid.Row="0" ColumnDefinitions="Auto,Auto,*,Auto" VerticalAlignment="Center">
@@ -323,7 +323,7 @@
                             Background="{DynamicResource SkuaSurfaceBrush}"
                             BorderBrush="{DynamicResource SkuaBorderBrush}"
                             BorderThickness="1"
-                            CornerRadius="8"
+                            CornerRadius="0"
                             Padding="12">
                         <Grid ColumnDefinitions="*, Auto" ColumnSpacing="8">
                             <ComboBox Grid.Column="0"
@@ -348,7 +348,7 @@
                 <Border Background="{DynamicResource SkuaSurfaceBrush}"
                         BorderBrush="{DynamicResource SkuaBorderBrush}"
                         BorderThickness="1"
-                        CornerRadius="8"
+                        CornerRadius="0"
                         Padding="12"
                         Margin="8">
                     <Grid DataContext="{Binding SavedViewModel}"

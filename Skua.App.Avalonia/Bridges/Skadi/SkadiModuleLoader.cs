@@ -96,10 +96,14 @@ public static class SkadiModuleLoader
         string macUserSupport = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
             "Library", "Application Support", "MacSkua", "Modules", "SKADI", "MacSkua.Skadi.dll");
+        string sharedResources = Services.MacBundlePaths.ResolveBundleResourcesDirectory();
+        string bundledResPath = Path.Combine(sharedResources, "Modules", "SKADI", "MacSkua.Skadi.dll");
+        string sharedMacOs = Services.MacBundlePaths.ResolveBundleMacOsDirectory();
+        string bundledSharedPath = Path.Combine(sharedMacOs, "Modules", "SKADI", "MacSkua.Skadi.dll");
         string bundledPath = Path.Combine(AppContext.BaseDirectory, "Modules", "SKADI", "MacSkua.Skadi.dll");
         string siblingPath = Path.Combine(AppContext.BaseDirectory, "MacSkua.Skadi.dll");
 
-        return OrderCandidatesByVersion(envOverride, new[] { bundledPath, siblingPath, macUserSupport, userAppSupport });
+        return OrderCandidatesByVersion(envOverride, new[] { bundledResPath, bundledSharedPath, bundledPath, siblingPath, macUserSupport, userAppSupport });
     }
 
     internal static string[] OrderCandidatesByVersion(string? envOverride, string[] defaultCandidates)

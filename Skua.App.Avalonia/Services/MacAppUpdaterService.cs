@@ -122,10 +122,10 @@ public static class MacAppUpdaterService
             if (!TryParseVersion(tag, out Version remoteVersion))
                 return (null, false, $"Could not parse release tag '{tag}'.");
 
-            string archToken = RuntimeInformation.ProcessArchitecture == Architecture.X64 ? "x64" : "arm64";
-            string? assetName = null;
-            string? downloadUrl = null;
-            long assetSize = 0;
+            string archToken = OperatingSystem.IsMacOS()
+                ? MacHardwareProfileService.ProbeHardwareCore().DetectedArch
+                : (RuntimeInformation.ProcessArchitecture == Architecture.X64 ? "x64" : "arm64");
+            List<(string Name, string Url, long Size)> candidates = new();
 
             if (root.TryGetProperty("assets", out var assetsEl) && assetsEl.ValueKind == JsonValueKind.Array)
             {
@@ -133,30 +133,22 @@ public static class MacAppUpdaterService
                 {
                     string name = asset.TryGetProperty("name", out var nEl) ? (nEl.GetString() ?? string.Empty) : string.Empty;
                     string url = asset.TryGetProperty("browser_download_url", out var uEl) ? (uEl.GetString() ?? string.Empty) : string.Empty;
-                    long size = asset.TryGetProperty("size", out var sEl) ? sEl.GetInt64() : 0;
-
-                    if (name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
-                        && name.Contains($"macos-{archToken}", StringComparison.OrdinalIgnoreCase)
-                        && url.StartsWith("https://github.com/WStratos1101/MacSkua/releases/download/", StringComparison.OrdinalIgnoreCase))
-                    {
-                        assetName = name;
-                        downloadUrl = url;
-                        assetSize = size;
-                        break;
-                    }
+                    long size = asset.TryGetProperty("size", out var sEl) && sEl.TryGetInt64(out long parsedSize) ? parsedSize : 0;
+                    candidates.Add((name, url, size));
                 }
             }
 
-            if (string.IsNullOrEmpty(downloadUrl) || string.IsNullOrEmpty(assetName))
-                return (null, false, $"Release {tag} does not include a macos-{archToken}.zip package.");
+            var selected = SelectBestMacAsset(candidates, archToken);
+            if (selected is null)
+                return (null, false, $"Release {tag} does not include a macos-universal.zip or macos-{archToken}.zip package.");
 
             MacReleaseInfo info = new(
                 tag,
                 $"{remoteVersion.Major}.{remoteVersion.Minor}.{remoteVersion.Build}",
                 remoteVersion,
-                assetName,
-                downloadUrl,
-                assetSize,
+                selected.Value.Name,
+                selected.Value.Url,
+                selected.Value.Size,
                 notes);
 
             return (info, remoteVersion > CurrentVersion, null);
@@ -165,6 +157,29 @@ public static class MacAppUpdaterService
         {
             return (null, false, ex.Message);
         }
+    }
+
+    internal static (string Name, string Url, long Size)? SelectBestMacAsset(
+        IEnumerable<(string Name, string Url, long Size)> assets,
+        string archToken)
+    {
+        (string Name, string Url, long Size)? archMatch = null;
+        foreach (var asset in assets)
+        {
+            if (string.IsNullOrWhiteSpace(asset.Name) || string.IsNullOrWhiteSpace(asset.Url))
+                continue;
+            if (!asset.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (!asset.Url.StartsWith("https://github.com/WStratos1101/MacSkua/releases/download/", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            if (asset.Name.Contains("macos-universal", StringComparison.OrdinalIgnoreCase))
+                return asset;
+
+            if (archMatch is null && asset.Name.Contains($"macos-{archToken}", StringComparison.OrdinalIgnoreCase))
+                archMatch = asset;
+        }
+        return archMatch;
     }
 
     public static List<MacBackupInfo> GetAvailableBackups()
@@ -205,7 +220,10 @@ public static class MacAppUpdaterService
             return (false, $"Installed app bundle not found at '{targetApp}'.");
 
         string stageRoot = Path.Combine(UpdatesRootDir, "stage");
-        string zipPath = Path.Combine(stageRoot, release.AssetName);
+        string safeAssetName = Path.GetFileName(release.AssetName);
+        if (string.IsNullOrWhiteSpace(safeAssetName))
+            return (false, "Invalid update asset filename.");
+        string zipPath = Path.Combine(stageRoot, safeAssetName);
         string extractDir = Path.Combine(stageRoot, "extracted");
 
         try
@@ -311,9 +329,7 @@ public static class MacAppUpdaterService
     {
         ProcessStartInfo psi = new(fileName)
         {
-            UseShellExecute = false,
-            RedirectStandardError = true,
-            RedirectStandardOutput = true
+            UseShellExecute = false
         };
         foreach (string arg in args)
             psi.ArgumentList.Add(arg);
@@ -332,7 +348,7 @@ public static class MacAppUpdaterService
         string script = new StringBuilder()
             .AppendLine("#!/bin/sh")
             .AppendLine("set -e")
-            .AppendLine($"PID={pid}")
+            .AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"PID={pid}")
             .AppendLine("i=0")
             .AppendLine("while kill -0 \"$PID\" 2>/dev/null && [ \"$i\" -lt 120 ]; do")
             .AppendLine("  sleep 0.25")
@@ -346,12 +362,12 @@ public static class MacAppUpdaterService
             .AppendLine("    j=$((j + 1))")
             .AppendLine("  done")
             .AppendLine("fi")
-            .AppendLine($"TARGET={ShellQuote(targetApp)}")
-            .AppendLine($"SRC={ShellQuote(sourceApp)}")
-            .AppendLine($"CLEAN={ShellQuote(cleanupSourceDir)}")
+            .AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"TARGET={ShellQuote(targetApp)}")
+            .AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"SRC={ShellQuote(sourceApp)}")
+            .AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"CLEAN={ShellQuote(cleanupSourceDir)}")
             .AppendLine("if kill -0 \"$PID\" 2>/dev/null; then")
             .AppendLine("  rm -rf \"$CLEAN\"")
-            .AppendLine($"  rm -f {ShellQuote(scriptPath)}")
+            .AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"  rm -f {ShellQuote(scriptPath)}")
             .AppendLine("  exit 1")
             .AppendLine("fi")
             .AppendLine("OLD=\"${TARGET}.old.$$\"")
@@ -362,9 +378,9 @@ public static class MacAppUpdaterService
             .AppendLine("  if [ -d \"$OLD\" ] && [ ! -d \"$TARGET\" ]; then mv \"$OLD\" \"$TARGET\"; fi")
             .AppendLine("  exit 1")
             .AppendLine("fi")
-            .AppendLine("/usr/bin/xattr -cr \"$TARGET\" 2>/dev/null || true")
+            .AppendLine("/usr/bin/xattr -dr com.apple.quarantine \"$TARGET\" 2>/dev/null || true")
             .AppendLine("/usr/bin/open -n \"$TARGET\"")
-            .AppendLine($"rm -f {ShellQuote(scriptPath)}")
+            .AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"rm -f {ShellQuote(scriptPath)}")
             .ToString();
 
         File.WriteAllText(scriptPath, script, new UTF8Encoding(false));

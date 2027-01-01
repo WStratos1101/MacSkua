@@ -177,7 +177,10 @@ internal static class Program
         catch (Exception ex)
         {
             WriteCrashLog("manager", "MainFatalException", ex.ToString());
-            try { File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "crash_manager.txt"), ex.ToString()); } catch { }
+            if (OperatingSystem.IsWindows())
+            {
+                try { File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "crash_manager.txt"), ex.ToString()); } catch { }
+            }
         }
     }
 

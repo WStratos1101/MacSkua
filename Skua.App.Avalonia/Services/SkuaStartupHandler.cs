@@ -19,7 +19,7 @@ public sealed class SkuaStartupHandler : IDisposable
     private readonly IThemeService _themeService;
     private readonly StartupOptions _options;
     private readonly bool _optionsParsed;
-    private long _lastClientLoadTickMs;
+    private bool _clientLoadRequested;
     private bool _loginTriggered;
     private bool _disposed;
 
@@ -94,18 +94,12 @@ public sealed class SkuaStartupHandler : IDisposable
 
     private void LoadGame(string function, params object[] args)
     {
-        if (function != "requestLoadGame" || _disposed)
+        if (function != "requestLoadGame" || _clientLoadRequested)
             return;
 
-        // Debounce duplicate callbacks within 500 ms, but stay subscribed so player crash/RAM restarts reload cleanly.
-        long now = Environment.TickCount64;
-        long prev = Interlocked.Read(ref _lastClientLoadTickMs);
-        if (prev != 0 && (now - prev) < 500)
-            return;
-        if (Interlocked.CompareExchange(ref _lastClientLoadTickMs, now, prev) != prev)
-            return;
-
+        _clientLoadRequested = true;
         _bot.Flash.Call("loadClient");
+        _bot.Flash.FlashCall -= LoadGame;
     }
 
     private void Login(string function, params object[] args)

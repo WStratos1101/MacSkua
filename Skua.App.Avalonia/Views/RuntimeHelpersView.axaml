@@ -10,7 +10,7 @@
                 Background="{DynamicResource SkuaSurfaceBrush}"
                 BorderBrush="{DynamicResource SkuaBorderBrush}"
                 BorderThickness="1"
-                CornerRadius="8"
+                CornerRadius="0"
                 Padding="12"
                 DataContext="{Binding ToPickupDropsViewModel}">
             <Grid RowDefinitions="Auto,*,Auto,Auto,Auto,Auto" RowSpacing="8">
@@ -82,7 +82,7 @@
                     Background="{DynamicResource SkuaSurfaceBrush}"
                     BorderBrush="{DynamicResource SkuaBorderBrush}"
                     BorderThickness="1"
-                    CornerRadius="8"
+                    CornerRadius="0"
                     Padding="12"
                     DataContext="{Binding RegisteredQuestsViewModel}">
                 <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
@@ -127,7 +127,7 @@
                     Background="{DynamicResource SkuaSurfaceBrush}"
                     BorderBrush="{DynamicResource SkuaBorderBrush}"
                     BorderThickness="1"
-                    CornerRadius="8"
+                    CornerRadius="0"
                     Padding="12"
                     DataContext="{Binding BoostsViewModel}">
                 <Grid RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8">
@@ -152,7 +152,7 @@
                             Background="{DynamicResource SkuaSurfaceAltBrush}"
                             BorderBrush="{DynamicResource SkuaBorderBrush}"
                             BorderThickness="1"
-                            CornerRadius="6"
+                            CornerRadius="0"
                             Padding="8">
                         <Grid RowDefinitions="Auto,Auto,Auto,Auto" ColumnDefinitions="*, Auto" RowSpacing="4">
                             <!-- Class boost -->

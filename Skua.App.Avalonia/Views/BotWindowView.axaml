@@ -11,7 +11,7 @@
             Background="{DynamicResource SkuaSurfaceBrush}"
             BorderBrush="{DynamicResource SkuaBorderBrush}"
             BorderThickness="1"
-            CornerRadius="8"
+            CornerRadius="0"
             Padding="8,6">
       <DockPanel LastChildFill="True">
         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -61,14 +61,14 @@
               Background="{DynamicResource SkuaSurfaceBrush}"
               BorderBrush="{DynamicResource SkuaBorderBrush}"
               BorderThickness="1"
-              CornerRadius="8"
+              CornerRadius="0"
               Width="220"
               Padding="8"
               IsVisible="{Binding IsSidebarOpen}">
         <Grid RowDefinitions="Auto,*">
           <Grid Grid.Row="0" Margin="0,0,0,8">
             <TextBox Height="32"
-                     CornerRadius="6"
+                     CornerRadius="0"
                      VerticalContentAlignment="Center"
                      Padding="28,0,8,0"
                      PlaceholderText="Search tools..."
@@ -102,7 +102,7 @@
               Background="{DynamicResource SkuaSurfaceBrush}"
               BorderBrush="{DynamicResource SkuaBorderBrush}"
               BorderThickness="1"
-              CornerRadius="8"
+              CornerRadius="0"
               Padding="6"
               ClipToBounds="True">
         <ContentControl Content="{Binding CurrentView}"

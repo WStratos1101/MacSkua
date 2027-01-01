@@ -30,6 +30,20 @@ public class AdvancedSkillContainer : ObservableRecipient, IAdvancedSkillContain
         _userSkillsSetsPath = Path.Combine(ClientFileSources.SkuaDIR, "UserAdvancedSkills.json");
 
         string rootDefaultSkills = Path.Combine(AppContext.BaseDirectory, "AdvancedSkills.json");
+        if (!File.Exists(rootDefaultSkills))
+        {
+            string? probeDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            for (int i = 0; i < 4 && !string.IsNullOrEmpty(probeDir); i++)
+            {
+                string sharedSkills = Path.Combine(probeDir, "AdvancedSkills.json");
+                if (File.Exists(sharedSkills))
+                {
+                    rootDefaultSkills = sharedSkills;
+                    break;
+                }
+                probeDir = Directory.GetParent(probeDir)?.FullName;
+            }
+        }
         if (File.Exists(rootDefaultSkills) && !File.Exists(_defaultSkillsSetsPath))
         {
             File.Copy(rootDefaultSkills, _defaultSkillsSetsPath, true);

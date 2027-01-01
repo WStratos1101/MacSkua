@@ -32,7 +32,7 @@
                 Foreground="#E6EAF2"
                 BorderBrush="#2E3444"
                 BorderThickness="1"
-                CornerRadius="6" />
+                CornerRadius="0" />
         <Button x:Name="CopySummaryButton"
                 Content="Copy Summary"
                 Click="CopySummaryButton_Click"
@@ -42,7 +42,7 @@
                 Foreground="#E6EAF2"
                 BorderBrush="#2E3444"
                 BorderThickness="1"
-                CornerRadius="6" />
+                CornerRadius="0" />
         <Button x:Name="ClearEventsButton"
                 Content="Clear Events"
                 Click="ClearEventsButton_Click"
@@ -52,37 +52,37 @@
                 Foreground="#E6EAF2"
                 BorderBrush="#2E3444"
                 BorderThickness="1"
-                CornerRadius="6" />
+                CornerRadius="0" />
       </StackPanel>
     </Grid>
 
     <!-- KPI Strip -->
     <Grid Grid.Row="1" ColumnDefinitions="*,*,*,*,*" ColumnSpacing="8">
-      <Border Grid.Column="0" Background="#191C24" BorderBrush="#262B38" BorderThickness="1" CornerRadius="8" Padding="10,8">
+      <Border Grid.Column="0" Background="#191C24" BorderBrush="#262B38" BorderThickness="1" CornerRadius="0" Padding="10,8">
         <StackPanel Spacing="2">
           <TextBlock Text="ONLINE" FontSize="10" Foreground="#8E96A8" />
           <TextBlock x:Name="KpiOnlineText" Text="0 / 0" FontSize="18" FontWeight="SemiBold" Foreground="#4ADE80" />
         </StackPanel>
       </Border>
-      <Border Grid.Column="1" Background="#191C24" BorderBrush="#262B38" BorderThickness="1" CornerRadius="8" Padding="10,8">
+      <Border Grid.Column="1" Background="#191C24" BorderBrush="#262B38" BorderThickness="1" CornerRadius="0" Padding="10,8">
         <StackPanel Spacing="2">
           <TextBlock Text="TABS / SKADI" FontSize="10" Foreground="#8E96A8" />
           <TextBlock x:Name="KpiSourcesText" Text="0 / 0" FontSize="18" FontWeight="SemiBold" Foreground="#60A5FA" />
         </StackPanel>
       </Border>
-      <Border Grid.Column="2" Background="#191C24" BorderBrush="#262B38" BorderThickness="1" CornerRadius="8" Padding="10,8">
+      <Border Grid.Column="2" Background="#191C24" BorderBrush="#262B38" BorderThickness="1" CornerRadius="0" Padding="10,8">
         <StackPanel Spacing="2">
           <TextBlock Text="SCRIPTS ACTIVE" FontSize="10" Foreground="#8E96A8" />
           <TextBlock x:Name="KpiScriptsText" Text="0" FontSize="18" FontWeight="SemiBold" Foreground="#C084FC" />
         </StackPanel>
       </Border>
-      <Border Grid.Column="3" Background="#191C24" BorderBrush="#262B38" BorderThickness="1" CornerRadius="8" Padding="10,8">
+      <Border Grid.Column="3" Background="#191C24" BorderBrush="#262B38" BorderThickness="1" CornerRadius="0" Padding="10,8">
         <StackPanel Spacing="2">
           <TextBlock Text="DEATHS" FontSize="10" Foreground="#8E96A8" />
           <TextBlock x:Name="KpiDeathsText" Text="0" FontSize="18" FontWeight="SemiBold" Foreground="#F87171" />
         </StackPanel>
       </Border>
-      <Border Grid.Column="4" Background="#191C24" BorderBrush="#262B38" BorderThickness="1" CornerRadius="8" Padding="10,8">
+      <Border Grid.Column="4" Background="#191C24" BorderBrush="#262B38" BorderThickness="1" CornerRadius="0" Padding="10,8">
         <StackPanel Spacing="2">
           <TextBlock Text="DISCONNECTS" FontSize="10" Foreground="#8E96A8" />
           <TextBlock x:Name="KpiDisconnectsText" Text="0" FontSize="18" FontWeight="SemiBold" Foreground="#FBBF24" />
@@ -94,7 +94,7 @@
     <Grid Grid.Row="2" RowDefinitions="1.3*,Auto,1*" RowSpacing="8">
 
       <!-- Squad Roster -->
-      <Border Grid.Row="0" Background="#161921" BorderBrush="#262B38" BorderThickness="1" CornerRadius="8" Padding="10">
+      <Border Grid.Row="0" Background="#161921" BorderBrush="#262B38" BorderThickness="1" CornerRadius="0" Padding="10">
         <Grid RowDefinitions="Auto,*">
           <Grid Grid.Row="0" ColumnDefinitions="150,70,150,120,100,*,75" Margin="4,0,4,6">
             <TextBlock Grid.Column="0" Text="ACCOUNT" FontSize="10" FontWeight="SemiBold" Foreground="#7B8498" />
@@ -137,7 +137,7 @@
       </Grid>
 
       <!-- Event Feed -->
-      <Border Grid.Row="2" Background="#161921" BorderBrush="#262B38" BorderThickness="1" CornerRadius="8" Padding="8">
+      <Border Grid.Row="2" Background="#161921" BorderBrush="#262B38" BorderThickness="1" CornerRadius="0" Padding="8">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
           <StackPanel x:Name="EventsPanel" Spacing="3" />
         </ScrollViewer>

@@ -126,7 +126,7 @@ public class Main extends MovieClip {
         this.stg.removeChildAt(0);
         this.game = this.stg.addChild(this.loader.content);
         this.stg.scaleMode = StageScaleMode.SHOW_ALL;
-        this.stg.align = StageAlign.TOP;
+        this.stg.align = "";
 
         for (var param:String in root.loaderInfo.parameters) {
             this.game.params[param] = root.loaderInfo.parameters[param];

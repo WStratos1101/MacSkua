@@ -50,7 +50,7 @@ if ($null -eq $flexHome) {
     $archivePath = Join-Path $downloadDirectory 'apache-flex-sdk-4.16.1-bin.zip'
     $extractPath = Join-Path $downloadDirectory 'sdk'
     $downloadUrl = 'https://dlcdn.apache.org/flex/4.16.1/binaries/apache-flex-sdk-4.16.1-bin.zip'
-    $expectedChecksum = '8841c64bd5e32f8575eba86e2574873a'
+    $expectedChecksum = '757aa19299c8a9c8af0901c1ae35f97fa94b7af0b0a9abc2bab04fe61d756e8b'
 
     New-Item -ItemType Directory -Path $downloadDirectory -Force | Out-Null
 
@@ -59,7 +59,7 @@ if ($null -eq $flexHome) {
         Invoke-WebRequest -Uri $downloadUrl -OutFile $archivePath
     }
 
-    $actualChecksum = (Get-FileHash -LiteralPath $archivePath -Algorithm MD5).Hash.ToLowerInvariant()
+    $actualChecksum = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
     if ($actualChecksum -ne $expectedChecksum) {
         Remove-Item -LiteralPath $archivePath -Force -ErrorAction SilentlyContinue
         throw "Apache Flex SDK checksum mismatch. Expected $expectedChecksum, received $actualChecksum."

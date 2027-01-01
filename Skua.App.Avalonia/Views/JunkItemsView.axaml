@@ -12,7 +12,7 @@
     <Style Selector="Border.junk-row">
       <Setter Property="MinHeight" Value="30" />
       <Setter Property="Padding" Value="8,0" />
-      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="CornerRadius" Value="0" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="BorderBrush" Value="Transparent" />
       <Setter Property="Background" Value="Transparent" />

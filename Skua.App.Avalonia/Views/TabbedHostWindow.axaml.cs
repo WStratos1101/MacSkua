@@ -2181,7 +2181,7 @@ public partial class TabbedHostWindow : Window
             };
             Border statusBubble = new()
             {
-                CornerRadius = new CornerRadius(8),
+                CornerRadius = new CornerRadius(0),
                 Padding = new Thickness(6, 2),
                 VerticalAlignment = VerticalAlignment.Center,
                 Child = statusText
@@ -3810,7 +3810,7 @@ public partial class TabbedHostWindow : Window
             Padding = new Thickness(4, 1, 4, 1),
             Margin = new Thickness(0, 0, 6, 0),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(4)
+            CornerRadius = new CornerRadius(0)
         };
         editTitle[!TextBox.BackgroundProperty] = new global::Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("SkuaSurfaceAltBrush");
         editTitle[!TextBox.ForegroundProperty] = new global::Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("SkuaTextBrush");
@@ -3833,7 +3833,7 @@ public partial class TabbedHostWindow : Window
             Cursor = new global::Avalonia.Input.Cursor(global::Avalonia.Input.StandardCursorType.Hand),
             Width = 18,
             Height = 18,
-            CornerRadius = new CornerRadius(9),
+            CornerRadius = new CornerRadius(0),
             VerticalAlignment = VerticalAlignment.Center
         };
         TextBlock closeTxt = new TextBlock

@@ -20,7 +20,7 @@
         <Setter Property="MinHeight" Value="0" />
         <Setter Property="MinWidth" Value="56" />
         <Setter Property="Padding" Value="10,0" />
-        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="CornerRadius" Value="0" />
         <Setter Property="Background" Value="{DynamicResource SkuaSurfaceAltBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource SkuaBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
@@ -76,10 +76,9 @@
                         <Border Background="{DynamicResource SkuaSurfaceBrush}"
                                 BorderBrush="{DynamicResource SkuaBorderBrush}"
                                 BorderThickness="1"
-                                CornerRadius="8"
+                                CornerRadius="0"
                                 Padding="4"
-                                Margin="0,4,0,0"
-                                BoxShadow="0 8 24 #30000000">
+                                Margin="0,4,0,0">
                             <ScrollViewer HorizontalScrollBarVisibility="Disabled"
                                           VerticalScrollBarVisibility="Auto">
                                 <ItemsPresenter x:Name="PART_ItemsPresenter"
@@ -109,7 +108,7 @@
         <Setter Property="Padding" Value="10,0" />
         <Setter Property="MinHeight" Value="30" />
         <Setter Property="Margin" Value="0,1" />
-        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="CornerRadius" Value="0" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="Foreground" Value="{DynamicResource SkuaTextBrush}" />
         <Setter Property="Background" Value="Transparent" />
@@ -120,7 +119,7 @@
     <Style Selector="ComboBoxItem /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="{DynamicResource SkuaTextBrush}" />
-        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="CornerRadius" Value="0" />
     </Style>
 
     <Style Selector="ComboBoxItem:pointerover">

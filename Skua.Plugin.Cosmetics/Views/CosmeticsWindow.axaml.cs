@@ -34,10 +34,12 @@ public partial class CosmeticsWindow : Window
     private string _activeCategory = "All";
     private string _activeWeaponSubcategory = "All Weapons";
     private CancellationTokenSource? _searchDebounceCts;
+    private bool _isInitialized;
 
     public CosmeticsWindow()
     {
         InitializeComponent();
+        _isInitialized = true;
         _bot = null!;
         _service = null!;
     }
@@ -48,6 +50,7 @@ public partial class CosmeticsWindow : Window
         _service = service;
 
         InitializeComponent();
+        _isInitialized = true;
 
         _service.CatalogUpdated += OnServiceCatalogUpdated;
         _service.FavoritesUpdated += OnServiceFavoritesUpdated;
@@ -68,6 +71,10 @@ public partial class CosmeticsWindow : Window
             _service.CaptureOriginalStateIfEmpty();
             if (ChkOverridePreview != null)
                 ChkOverridePreview.IsChecked = _service.OverrideInventoryPreview;
+            if (ApplyTargetCombo != null)
+                ApplyTargetCombo.SelectedIndex = _service.ApplyToTarget ? 1 : 0;
+            if (BtnRevertGearText != null)
+                BtnRevertGearText.Text = _service.ApplyToTarget ? "Revert Target" : "Revert";
             RefreshSetsList();
             RefreshCcTabFromAvatar();
 
@@ -101,6 +108,14 @@ public partial class CosmeticsWindow : Window
     }
     private void CosmeticsWindow_Closing(object? sender, WindowClosingEventArgs e)
     {
+        try
+        {
+            _searchDebounceCts?.Cancel();
+            _searchDebounceCts?.Dispose();
+            _searchDebounceCts = null;
+        }
+        catch { }
+
         if (_service != null)
         {
             _service.CatalogUpdated -= OnServiceCatalogUpdated;
@@ -151,8 +166,32 @@ public partial class CosmeticsWindow : Window
             RefreshCcTabFromAvatar();
     }
 
+    private void ApplyTargetCombo_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (!_isInitialized || _service == null || !IsVisible)
+            return;
+
+        bool toTarget = (ApplyTargetCombo?.SelectedItem as ComboBoxItem)?.Tag?.ToString() == "Target";
+        _service.ApplyToTarget = toTarget;
+        if (BtnRevertGearText != null)
+            BtnRevertGearText.Text = toTarget ? "Revert Target" : "Revert";
+        QuickActionBarStatus.Text = toTarget
+            ? "Apply target: Target player (click a player in-game, then Equip)."
+            : "Apply target: Self (your own avatar).";
+    }
+
     private async void BtnResetRealGear_Click(object? sender, RoutedEventArgs e)
     {
+        if (_service.ApplyToTarget)
+        {
+            QuickActionBarStatus.Text = "Reverting targeted player's visuals...";
+            var (ok, msg) = await _service.RevertTargetAsync();
+            if (ok)
+                RefreshCcTabFromAvatar();
+            QuickActionBarStatus.Text = msg;
+            return;
+        }
+
         QuickActionBarStatus.Text = "Reverting to real inventory gear & colors...";
         await _service.RevertToRealGearAsync();
         RefreshCcTabFromAvatar();
@@ -211,7 +250,7 @@ public partial class CosmeticsWindow : Window
 
     private void FilterCatalog()
     {
-        if (_service == null || !_service.IsCatalogLoaded) return;
+        if (!_isInitialized || _service == null || !_service.IsCatalogLoaded) return;
 
         string query = SearchBox?.Text?.Trim() ?? "";
         bool hasQuery = !string.IsNullOrEmpty(query);
@@ -292,8 +331,10 @@ public partial class CosmeticsWindow : Window
             .Take(_pageSize)
             .ToList();
 
-        ItemsListBox.ItemsSource = pageItems;
-        PaginationInfoText.Text = $"Page {_currentPage} of {_totalPages} ({totalItems:N0} items)";
+        if (ItemsListBox != null)
+            ItemsListBox.ItemsSource = pageItems;
+        if (PaginationInfoText != null)
+            PaginationInfoText.Text = $"Page {_currentPage} of {_totalPages} ({totalItems:N0} items)";
     }
 
     private void CategoryChip_Click(object? sender, RoutedEventArgs e)
@@ -329,13 +370,23 @@ public partial class CosmeticsWindow : Window
 
     private void SortCombo_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        FilterCatalog();
+        if (_isInitialized && IsVisible)
+            FilterCatalog();
     }
 
     private void SearchBox_TextChanged(object? sender, TextChangedEventArgs e)
     {
-        _searchDebounceCts?.Cancel();
+        if (!_isInitialized)
+            return;
+
+        var prev = _searchDebounceCts;
         _searchDebounceCts = new CancellationTokenSource();
+        try
+        {
+            prev?.Cancel();
+            prev?.Dispose();
+        }
+        catch { }
         var token = _searchDebounceCts.Token;
 
         Task.Delay(180, token).ContinueWith(t =>
@@ -423,6 +474,8 @@ public partial class CosmeticsWindow : Window
 
     private void PageSizeCombo_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
+        if (!_isInitialized || !IsVisible)
+            return;
         if (PageSizeCombo?.SelectedItem is ComboBoxItem item && int.TryParse(item.Content?.ToString(), out int size))
         {
             _pageSize = size;
@@ -448,7 +501,9 @@ public partial class CosmeticsWindow : Window
     {
         if (ItemsListBox.SelectedItem is CosmeticItem item)
         {
-            _service.Equip(item);
+            var (_, msg) = _service.TryEquip(item);
+            if (QuickActionBarStatus != null)
+                QuickActionBarStatus.Text = msg;
         }
     }
 
@@ -479,7 +534,9 @@ public partial class CosmeticsWindow : Window
     {
         if (_selectedItem != null)
         {
-            _service.Equip(_selectedItem);
+            var (_, msg) = _service.TryEquip(_selectedItem);
+            if (QuickActionBarStatus != null)
+                QuickActionBarStatus.Text = msg;
         }
     }
 
@@ -582,7 +639,9 @@ public partial class CosmeticsWindow : Window
 
         if (itemToEquip != null)
         {
-            _service.Equip(itemToEquip);
+            var (_, msg) = _service.TryEquip(itemToEquip);
+            if (QuickActionBarStatus != null)
+                QuickActionBarStatus.Text = msg;
         }
     }
 
@@ -767,9 +826,11 @@ public partial class CosmeticsWindow : Window
         };
 
         var customItem = new CosmeticItem("Manual Injected Item", 0, sFile, category, slotTag, sLink, sMeta);
-        _service.Equip(customItem);
+        var (ok, msg) = _service.TryEquip(customItem);
 
-        ManualStatusText.Text = $"Injected '{sLink}' into slot '{slotTag}'!";
+        ManualStatusText.Text = ok
+            ? $"Injected '{sLink}' into slot '{slotTag}'! ({msg})"
+            : msg;
     }
 
     #endregion

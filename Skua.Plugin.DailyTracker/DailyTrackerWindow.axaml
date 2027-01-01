@@ -19,8 +19,8 @@
         <Grid RowDefinitions="Auto,*">
             <shell:WindowTitleBar Grid.Row="0" TitleText="Daily &amp; Weekly Tracker" />
 
-            <Grid Grid.Row="1" Margin="16" RowDefinitions="Auto,*">
-                <DockPanel Grid.Row="0" Margin="0,0,0,16">
+            <Grid Grid.Row="1" Margin="16" RowDefinitions="Auto,Auto,Auto,*">
+                <DockPanel Grid.Row="0" Margin="0,0,0,10">
                     <TextBlock Text="Task Tracker"
                                FontSize="20"
                                FontWeight="Bold"
@@ -42,16 +42,45 @@
                     </Button>
                 </DockPanel>
 
-                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                <!-- EST Reset Countdown Strip (flat hairline-divided, zero rounding) -->
+                <Border Grid.Row="1"
+                        Background="{DynamicResource SkuaSurfaceAltBrush}"
+                        BorderBrush="{DynamicResource SkuaBorderBrush}"
+                        BorderThickness="0,1,0,1"
+                        CornerRadius="0"
+                        Padding="12,8"
+                        Margin="-16,0,-16,10">
+                    <Grid ColumnDefinitions="*,Auto,*">
+                        <StackPanel Grid.Column="0" Spacing="1">
+                            <TextBlock Text="DAILY RESET (00:00 EST)" FontSize="10" Foreground="{DynamicResource SkuaMutedTextBrush}" FontWeight="SemiBold" />
+                            <TextBlock x:Name="DailyCountdownText" Text="--:--:--" FontSize="13.5" FontWeight="Bold" Foreground="#34D399" />
+                        </StackPanel>
+                        <Border Grid.Column="1" Width="1" Background="{DynamicResource SkuaBorderBrush}" Margin="10,2" />
+                        <StackPanel Grid.Column="2" Spacing="1">
+                            <TextBlock Text="WEEKLY RESET (FRI 00:00 EST)" FontSize="10" Foreground="{DynamicResource SkuaMutedTextBrush}" FontWeight="SemiBold" />
+                            <TextBlock x:Name="WeeklyCountdownText" Text="-d --:--:--" FontSize="13.5" FontWeight="Bold" Foreground="#60A5FA" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- Filter Chips -->
+                <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="6" Margin="0,0,0,12">
+                    <Button x:Name="FilterAllBtn" Classes="skua-button skua-primary" Content="All" Height="26" Padding="10,0" FontSize="11" Click="Filter_Click" Tag="All" />
+                    <Button x:Name="FilterUltraWeeklyBtn" Classes="skua-button" Content="Ultra Weekly" Height="26" Padding="10,0" FontSize="11" Click="Filter_Click" Tag="UltraWeekly" />
+                    <Button x:Name="FilterUltraDailyBtn" Classes="skua-button" Content="Ultra Daily" Height="26" Padding="10,0" FontSize="11" Click="Filter_Click" Tag="UltraDaily" />
+                    <Button x:Name="FilterIncompleteBtn" Classes="skua-button" Content="Incomplete Only" Height="26" Padding="10,0" FontSize="11" Click="Filter_Click" Tag="Incomplete" />
+                </StackPanel>
+
+                <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto">
                     <ItemsControl x:Name="CategoriesControl" Grid.IsSharedSizeScope="True">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="local:QuestCategory">
-                                <Border Background="{DynamicResource SkuaSurfaceAltBrush}"
+                                <Border Background="Transparent"
                                         BorderBrush="{DynamicResource SkuaBorderBrush}"
-                                        BorderThickness="1"
-                                        CornerRadius="8"
-                                        Padding="12"
-                                        Margin="0,0,0,12">
+                                        BorderThickness="0,0,0,1"
+                                        CornerRadius="0"
+                                        Padding="0,8,0,12"
+                                        Margin="0,0,0,8">
                                     <StackPanel Spacing="8">
                                         <DockPanel Margin="0,0,0,4">
                                             <TextBlock Text="{Binding Name}"
@@ -98,7 +127,7 @@
                                                                    VerticalAlignment="Center"/>
                                                         <Border Grid.Column="2"
                                                                 Background="{Binding StatusBrush}"
-                                                                CornerRadius="4"
+                                                                CornerRadius="0"
                                                                 Height="22"
                                                                 MinWidth="80"
                                                                 Padding="8,0"

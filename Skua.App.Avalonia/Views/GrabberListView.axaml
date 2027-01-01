@@ -121,7 +121,7 @@
               Background="{DynamicResource SkuaSurfaceBrush}"
               BorderBrush="{DynamicResource SkuaBorderBrush}"
               BorderThickness="1"
-              CornerRadius="10"
+              CornerRadius="0"
               Padding="10">
         <controls:PropertyGridControl SelectedObject="{Binding SelectedItem}" />
       </Border>

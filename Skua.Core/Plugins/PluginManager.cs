@@ -21,29 +21,104 @@ public class PluginManager : IPluginManager
     {
         Directory.CreateDirectory(Path.Combine(ClientFileSources.SkuaPluginsDIR, "options"));
 
-        string localPluginsDir = Path.Combine(AppContext.BaseDirectory, "plugins");
-        if (Directory.Exists(localPluginsDir))
+        foreach (string localPluginsDir in GetBundledPluginDirectories())
         {
+            if (!Directory.Exists(localPluginsDir))
+                continue;
+
             foreach (string file in Directory.GetFiles(localPluginsDir, "*.dll"))
             {
                 string dest = Path.Combine(ClientFileSources.SkuaPluginsDIR, Path.GetFileName(file));
                 try
                 {
-                    if (!File.Exists(dest) || File.GetLastWriteTimeUtc(file) > File.GetLastWriteTimeUtc(dest))
-                        File.Copy(file, dest, true);
+                    if (ShouldUpdatePluginBinary(file, dest))
+                        CopyFileAtomically(file, dest);
                 }
                 catch { }
             }
         }
 
         Directory.GetFiles(ClientFileSources.SkuaPluginsDIR)
-            .Where(f => f.EndsWith(".dll"))
+            .Where(f => f.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
             .ForEach(f =>
             {
                 Exception? e = Load(f);
                 if (e is not null)
                     Trace.WriteLine($"Error while loading plugin '{f}': {e.Message}");
             });
+    }
+
+    internal static string[] GetBundledPluginDirectories(string? baseDirectory = null)
+    {
+        List<string> candidates = new();
+        string effectiveBase = (baseDirectory ?? AppContext.BaseDirectory)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+        if (!string.IsNullOrWhiteSpace(effectiveBase))
+            candidates.Add(Path.Combine(effectiveBase, "plugins"));
+
+        string? envResDir = Environment.GetEnvironmentVariable("MACSKUA_BUNDLE_RESOURCES_DIR");
+        if (!string.IsNullOrWhiteSpace(envResDir))
+            candidates.Add(Path.Combine(envResDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), "plugins"));
+
+        if (!string.IsNullOrWhiteSpace(effectiveBase))
+        {
+            DirectoryInfo? dir = new(effectiveBase);
+            for (int i = 0; i < 6 && dir is not null; i++)
+            {
+                if (dir.Name.Equals("Contents", StringComparison.OrdinalIgnoreCase))
+                {
+                    candidates.Add(Path.Combine(dir.FullName, "Resources", "plugins"));
+                    candidates.Add(Path.Combine(dir.FullName, "MacOS", "plugins"));
+                    break;
+                }
+                dir = dir.Parent;
+            }
+        }
+
+        return candidates.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
+    private static bool ShouldUpdatePluginBinary(string sourcePath, string destPath)
+    {
+        if (!File.Exists(destPath))
+            return true;
+
+        try
+        {
+            Version srcVer = AssemblyName.GetAssemblyName(sourcePath).Version ?? new Version(0, 0, 0, 0);
+            Version dstVer = AssemblyName.GetAssemblyName(destPath).Version ?? new Version(0, 0, 0, 0);
+            if (srcVer > dstVer)
+                return true;
+            if (srcVer < dstVer)
+                return false;
+        }
+        catch { }
+
+        FileInfo srcInfo = new(sourcePath);
+        FileInfo dstInfo = new(destPath);
+        return srcInfo.LastWriteTimeUtc > dstInfo.LastWriteTimeUtc || srcInfo.Length != dstInfo.Length;
+    }
+
+    private static void CopyFileAtomically(string sourcePath, string destPath)
+    {
+        string dir = Path.GetDirectoryName(destPath) ?? ClientFileSources.SkuaPluginsDIR;
+        Directory.CreateDirectory(dir);
+        string tmp = Path.Combine(dir, $".{Path.GetFileName(destPath)}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp");
+        try
+        {
+            File.Copy(sourcePath, tmp, overwrite: true);
+            File.Move(tmp, destPath, overwrite: true);
+        }
+        finally
+        {
+            try
+            {
+                if (File.Exists(tmp))
+                    File.Delete(tmp);
+            }
+            catch { }
+        }
     }
 
     public Exception? Load(string path)

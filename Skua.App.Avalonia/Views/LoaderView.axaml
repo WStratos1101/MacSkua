@@ -73,7 +73,7 @@
             Background="{DynamicResource SkuaSurfaceBrush}"
             BorderBrush="{DynamicResource SkuaBorderBrush}"
             BorderThickness="1"
-            CornerRadius="10"
+            CornerRadius="0"
             Padding="12,8,8,8">
       <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto" ColumnSpacing="6">
         <TextBlock Grid.Column="0" Text="Update cache" FontSize="11" Foreground="{DynamicResource SkuaMutedTextBrush}" VerticalAlignment="Center" Margin="0,0,4,0"

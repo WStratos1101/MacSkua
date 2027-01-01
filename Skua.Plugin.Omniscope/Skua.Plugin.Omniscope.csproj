@@ -5,7 +5,6 @@
     <Nullable>enable</Nullable>
     <AssemblyName>Skua.Plugin.Omniscope</AssemblyName>
     <RootNamespace>Skua.Plugin.Omniscope</RootNamespace>
-    <Version>1.0.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" />

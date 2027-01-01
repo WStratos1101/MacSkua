@@ -6,10 +6,10 @@
         Classes="skua"
         Title="MacSkua"
         Icon="avares://Skua.Shared.Avalonia/Assets/SkuaClientIcon.ico"
-        Width="1060" Height="680"
+        Width="960" Height="640"
         MinWidth="760" MinHeight="480"
         WindowStartupLocation="CenterScreen"
-        Background="#141414">
+        Background="#0D0E11">
 
   <NativeMenu.Menu>
     <NativeMenu>
@@ -47,6 +47,15 @@
           <NativeMenuItem Header="Toggle Disable FX (Active Tab)" Click="NativeToggleDisableFx_Click" />
           <NativeMenuItem Header="Toggle Hide Players (Active Tab)" Click="NativeToggleHidePlayers_Click" />
           <NativeMenuItemSeparator />
+          <NativeMenuItem Header="Official Mode"
+                          Gesture="CMD+D0"
+                          ToggleType="CheckBox"
+                          IsChecked="False"
+                          Click="NativeToggleGameOnlyFullScreen_Click" />
+          <NativeMenuItem Header="Full Screen"
+                          Gesture="CMD+SHIFT+D0"
+                          Click="NativeToggleFullScreen_Click" />
+          <NativeMenuItemSeparator />
           <NativeMenuItem Header="Check for MacSkua Updates..." Click="NativeCheckUpdates_Click" />
           <NativeMenuItem Header="Check for SKADI Updates..." Click="NativeCheckSkadiUpdates_Click" />
           <NativeMenuItem Header="Auto-Check Updates on Launch"
@@ -54,6 +63,8 @@
                           IsChecked="True"
                           Click="NativeToggleAutoCheckUpdates_Click" />
           <NativeMenuItem Header="Rollback to Previous Version..." Click="NativeRollback_Click" />
+          <NativeMenuItemSeparator />
+          <NativeMenuItem Header="Hardware &amp; Setup Wizard..." Click="NativeOpenSetupWizard_Click" />
         </NativeMenu>
       </NativeMenuItem>
     </NativeMenu>
@@ -61,13 +72,32 @@
 
   <Grid RowDefinitions="Auto,Auto,*,Auto">
 
-    <!-- Row 0: Tab Bar + Army Controls -->
-    <Border Grid.Row="0"
-            Background="{DynamicResource SkuaSurfaceBrush}"
-            BorderBrush="{DynamicResource SkuaBorderBrush}"
+    <!-- Row 0 (Official Mode only): Classic centered macOS AE Artix Game Launcher titlebar (28px, light gray) -->
+    <Border x:Name="OfficialTitleBarBorder"
+            Grid.Row="0"
+            IsVisible="False"
+            Background="#E8E8E8"
+            BorderBrush="#C6C6C6"
             BorderThickness="0,0,0,1"
-            Height="36"
-            Padding="8,0">
+            Height="28"
+            PointerPressed="OfficialTitleBar_PointerPressed">
+      <TextBlock Text="Artix Game Launcher"
+                 HorizontalAlignment="Center"
+                 VerticalAlignment="Center"
+                 FontSize="12.5"
+                 FontWeight="SemiBold"
+                 Foreground="#262626"
+                 IsHitTestVisible="False" />
+    </Border>
+
+    <!-- Row 0: Tab Bar + Army Controls (sharp, flat, hairline-bordered) -->
+    <Border x:Name="TabBarBorder"
+            Grid.Row="0"
+            Background="#0F1116"
+            BorderBrush="#222631"
+            BorderThickness="0,0,0,1"
+            Height="34"
+            Padding="0,0,8,0">
       <Grid ColumnDefinitions="*,Auto">
         <!-- Tabs + Add Tab -->
         <DockPanel Grid.Column="0" LastChildFill="True">
@@ -114,6 +144,33 @@
               <TextBlock Text="SKADI" FontSize="11.5" FontWeight="Medium" VerticalAlignment="Center" />
             </StackPanel>
           </ToggleButton>
+          <StackPanel x:Name="SkadiWingControlsPanel"
+                      Orientation="Horizontal"
+                      Spacing="1"
+                      IsVisible="False"
+                      VerticalAlignment="Center">
+            <Button x:Name="SkadiLeftWingButton"
+                    Click="SkadiLeftWing_Click"
+                    Classes="top-nav-item"
+                    Width="20" Height="24" Padding="0"
+                    ToolTip.Tip="Collapse / Expand SKADI Left Settings Wing (◀)">
+              <TextBlock x:Name="SkadiLeftWingGlyph" Text="◀" FontSize="9.5" VerticalAlignment="Center" HorizontalAlignment="Center" />
+            </Button>
+            <Button x:Name="SkadiRightWingButton"
+                    Click="SkadiRightWing_Click"
+                    Classes="top-nav-item"
+                    Width="20" Height="24" Padding="0"
+                    ToolTip.Tip="Collapse / Expand SKADI Right Squad Wing (▶)">
+              <TextBlock x:Name="SkadiRightWingGlyph" Text="▶" FontSize="9.5" VerticalAlignment="Center" HorizontalAlignment="Center" />
+            </Button>
+            <Button x:Name="SkadiPopoutButton"
+                    Click="SkadiPopout_Click"
+                    Classes="top-nav-item"
+                    Width="22" Height="24" Padding="0"
+                    ToolTip.Tip="Pop-out SKADI into Floating Window / Re-dock (⧉)">
+              <TextBlock x:Name="SkadiPopoutGlyph" Text="⧉" FontSize="11" VerticalAlignment="Center" HorizontalAlignment="Center" />
+            </Button>
+          </StackPanel>
           <Border Width="1" Height="16" Background="{DynamicResource SkuaBorderBrush}" Margin="4,0" />
           <Button Click="ArmyStartAll_Click" Classes="top-nav-item" Height="24" Padding="7,0" ToolTip.Tip="Start Scripts on All Tabs">
             <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
@@ -195,12 +252,13 @@
     </Border>
 
     <!-- Row 1: Active Tab Toolbar -->
-    <Border Grid.Row="1"
-            Background="{DynamicResource SkuaPageBrush}"
-            BorderBrush="{DynamicResource SkuaBorderBrush}"
+    <Border x:Name="ToolbarBorder"
+            Grid.Row="1"
+            Background="#0D0E11"
+            BorderBrush="#1E222C"
             BorderThickness="0,0,0,1"
-            Height="32"
-            Padding="8,0">
+            Height="30"
+            Padding="6,0">
       <DockPanel LastChildFill="True">
         <!-- Right-side Quick Controls for Active Tab -->
         <StackPanel DockPanel.Dock="Right"
@@ -264,8 +322,14 @@
             <MenuItem Header="Toggle Disable FX" Click="ActiveDisableFx_Click" />
             <MenuItem Header="Toggle Hide Players" Click="ActiveHidePlayers_Click" />
             <Separator />
+            <MenuItem Header="Official Mode (⌘0)" Click="MenuToggleGameOnlyFullScreen_Click" />
+            <MenuItem Header="Full Screen (⌘⇧0)" Click="MenuToggleFullScreen_Click" />
+            <Separator />
             <MenuItem Header="Check for MacSkua Updates..." Click="MenuCheckUpdates_Click" />
             <MenuItem Header="Check for SKADI Updates..." Click="MenuCheckSkadiUpdates_Click" />
+            <MenuItem Header="Rollback to Previous Version..." Click="MenuRollback_Click" />
+            <Separator />
+            <MenuItem Header="Hardware &amp; Setup Wizard..." Click="MenuOpenSetupWizard_Click" />
           </MenuItem>
 
           <MenuItem Header="Tools &amp; Helpers">
@@ -374,7 +438,8 @@
     </Grid>
 
     <!-- Row 3: Status Bar -->
-    <Border Grid.Row="3"
+    <Border x:Name="StatusBarBorder"
+            Grid.Row="3"
             Background="{DynamicResource SkuaSurfaceBrush}"
             BorderBrush="{DynamicResource SkuaBorderBrush}"
             BorderThickness="0,1,0,0"
@@ -401,7 +466,7 @@
                 VerticalAlignment="Center"
                 ToolTip.Tip="Click to view available update">
           <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-            <Border Width="6" Height="6" CornerRadius="3" Background="#F43F5E" VerticalAlignment="Center" />
+            <Border Width="6" Height="6" CornerRadius="0" Background="#F43F5E" VerticalAlignment="Center" />
             <TextBlock x:Name="UpdateBadgeText"
                        Text="Update"
                        FontSize="10.5"

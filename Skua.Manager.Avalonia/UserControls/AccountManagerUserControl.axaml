@@ -411,7 +411,7 @@
                         <Border Height="30"
                                 BorderBrush="{DynamicResource SkuaBorderBrush}"
                                 BorderThickness="1"
-                                CornerRadius="6"
+                                CornerRadius="0"
                                 Background="{DynamicResource SkuaSurfaceAltBrush}"
                                 ToolTip.Tip="Path to a script which will be loaded and started after launching an account">
                             <TextBlock Margin="10,0"

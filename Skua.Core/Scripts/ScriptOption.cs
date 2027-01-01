@@ -69,6 +69,49 @@ public partial class ScriptOption : ObservableRecipient, IScriptOption, IOptionD
                 catch { }
             });
         }
+        else if (!string.IsNullOrWhiteSpace(recipient._customName) ||
+                 !string.IsNullOrWhiteSpace(recipient._customGuild) ||
+                 (recipient._nameColor != 0 && recipient._nameColor != 0xFFFFFF) ||
+                 recipient._guildColor != 0)
+        {
+            Task.Run(async () =>
+            {
+                await Task.Delay(650).ConfigureAwait(false);
+                recipient.ApplyCustomIdentityVisuals();
+            });
+        }
+    }
+
+    public void ApplyCustomIdentityVisuals()
+    {
+        if (StreamerMode)
+            return;
+        try
+        {
+            IFlashUtil? flash = _lazyFlash.Value;
+            if (flash is null)
+                return;
+
+            // Visual-only overrides: never mutate world.myAvatar.objData.strUsername so bots, SKADI, and shops stay 100% intact.
+            if (!string.IsNullOrWhiteSpace(_customName))
+            {
+                flash.Call("setGameObject", "world.rootClass.ui.mcPortrait.strName.text", _customName);
+                flash.Call("setGameObject", "world.myAvatar.pMC.pname.ti.text", _customName);
+            }
+            if (!string.IsNullOrWhiteSpace(_customGuild))
+            {
+                flash.Call("setGameObject", "world.myAvatar.pMC.pname.tg.text", _customGuild);
+            }
+            if (_nameColor != 0 && _nameColor != 0xFFFFFF)
+            {
+                flash.SetGameObject("world.myAvatar.pMC.pname.ti.textColor", _nameColor);
+            }
+            if (_guildColor != 0)
+            {
+                flash.SetGameObject("world.myAvatar.pMC.pname.tg.textColor", _guildColor);
+            }
+        }
+        catch { }
     }
 
     private void ScriptStopped(ScriptOption recipient, ScriptStoppedMessage message)
@@ -384,7 +427,8 @@ public partial class ScriptOption : ObservableRecipient, IScriptOption, IOptionD
         set => SetProperty(ref _reloginServer, value, true);
     }
 
-    [ObjectBinding("world.myAvatar.objData.strUsername", "world.rootClass.ui.mcPortrait.strName.text", "world.myAvatar.pMC.pname.ti.text", Get = false, HasSetter = true, Default = "string.Empty")]
+    // Visual-only name spoofing: never overwrite world.myAvatar.objData.strUsername (keeps bots/SKADI/shops intact).
+    [ObjectBinding("world.rootClass.ui.mcPortrait.strName.text", "world.myAvatar.pMC.pname.ti.text", Get = false, HasSetter = true, Default = "string.Empty")]
     private string _customName = string.Empty;
 
     [ObjectBinding("world.myAvatar.pMC.pname.ti.textColor", Get = false, HasSetter = true, Default = "0xFFFFFF")]

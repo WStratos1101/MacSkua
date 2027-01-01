@@ -27,14 +27,12 @@ public static class HostPluginLoader
             _loaded = true;
             var discovered = new Dictionary<string, (string Path, int Priority, Version Version)>(StringComparer.OrdinalIgnoreCase);
 
-            string[] dirs =
-            {
-                Path.Combine(AppContext.BaseDirectory, "HostPlugins"),
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                    "Library", "Application Support", "MacSkua", "HostPlugins"),
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                    "MacSkua", "HostPlugins")
-            };
+            var dirList = new List<string>(Services.MacBundlePaths.GetBundledSubdirectories("HostPlugins"));
+            dirList.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                "Library", "Application Support", "MacSkua", "HostPlugins"));
+            dirList.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                "MacSkua", "HostPlugins"));
+            string[] dirs = dirList.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
 
             for (int priority = 0; priority < dirs.Length; priority++)
             {

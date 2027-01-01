@@ -9,7 +9,7 @@
     <Style Selector="Border.travel-card">
       <Setter Property="Height" Value="48" />
       <Setter Property="Margin" Value="3" />
-      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="CornerRadius" Value="0" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="Background" Value="{DynamicResource SkuaSurfaceBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource SkuaBorderBrush}" />
@@ -32,7 +32,7 @@
       <Setter Property="VerticalAlignment" Value="Stretch" />
       <Setter Property="HorizontalContentAlignment" Value="Stretch" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
-      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="CornerRadius" Value="0" />
       <Setter Property="Cursor" Value="Hand" />
     </Style>
     <Style Selector="Button.card-hit /template/ ContentPresenter#PART_ContentPresenter, Button.card-hit:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.card-hit:pressed /template/ ContentPresenter#PART_ContentPresenter">
@@ -139,7 +139,7 @@
             Background="{DynamicResource SkuaSurfaceBrush}"
             BorderBrush="{DynamicResource SkuaBorderBrush}"
             BorderThickness="1"
-            CornerRadius="8"
+            CornerRadius="0"
             Padding="6">
       <Grid ColumnDefinitions="1.4*,*,84,84,Auto,Auto" ColumnSpacing="6">
         <TextBox Grid.Column="0" Height="26" PlaceholderText="Name, e.g. Ultra Alteon" Text="{Binding Editor.Travel.DescriptionName, Mode=TwoWay}" />

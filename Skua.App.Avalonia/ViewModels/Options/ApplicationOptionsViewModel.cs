@@ -49,7 +49,12 @@ public class OptionGroupViewModel
 public partial class ApplicationOptionsViewModel : BotControlViewModelBase
 {
     // Sections by settings key (the option's Tag); everything else is a webhook option
-    private static readonly string[] GeneralKeys = { "ShowUsernameInTitle", "AutoJumpOnPositionChange", "GrandpaMode", "ClientAnim", "ReloginTryDelay", "ReloginWatchdog", "ProtectFavoritesFromBank", "ClearFlashCache" };
+    private static readonly string[] GeneralKeys =
+    {
+        "ShowUsernameInTitle", "AutoJumpOnPositionChange", "GrandpaMode", "ClientAnim",
+        "ReloginTryDelay", "ReloginWatchdog", "ProtectFavoritesFromBank", "ClearFlashCache",
+        "ExportSettingsJson", "ImportSettingsJson"
+    };
     private static readonly string[] PlayerKeys =
     {
         "MugetsuPerformanceMode", "MugetsuFrameInterpolation", "MugetsuFramePacing",

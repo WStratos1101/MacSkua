@@ -38,7 +38,7 @@
       <ListBox.ItemTemplate>
         <DataTemplate>
           <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10" MinHeight="40" ToolTip.Tip="{Binding Description}">
-            <Border Grid.Column="0" Width="32" Height="32" CornerRadius="8" Background="{DynamicResource SkuaSurfaceAltBrush}" VerticalAlignment="Center">
+            <Border Grid.Column="0" Width="32" Height="32" CornerRadius="0" Background="{DynamicResource SkuaSurfaceAltBrush}" VerticalAlignment="Center">
               <materialIcons:MaterialIcon Kind="PuzzleOutline" Width="18" Height="18" Foreground="{DynamicResource SkuaAccentBrush}" />
             </Border>
             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">

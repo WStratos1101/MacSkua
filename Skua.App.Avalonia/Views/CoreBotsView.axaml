@@ -8,7 +8,7 @@
   <Grid Margin="12" RowDefinitions="Auto,Auto,*" RowSpacing="10">
     <!-- Profile and its actions -->
     <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="8">
-      <Border Grid.Column="0" Width="32" Height="32" CornerRadius="16"
+      <Border Grid.Column="0" Width="32" Height="32" CornerRadius="0"
               Background="{DynamicResource SkuaSurfaceAltBrush}"
               BorderBrush="{DynamicResource SkuaBorderBrush}"
               BorderThickness="1">

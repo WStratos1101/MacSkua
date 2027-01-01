@@ -14,9 +14,10 @@ public class AboutViewModel : BotControlViewModelBase
     {
         _processService = processService;
         AppVersion = ResolveAppVersion();
-        MacSkuaSubtitle = $"v{AppVersion} · Metal · Open-Source (MIT)";
-        SkadiSubtitle = $"v{AppVersion} · Partner Module (All Rights Reserved)";
-        _markDownContent = BuildAboutContent(AppVersion);
+        SkadiVersion = ResolveSkadiVersion();
+        MacSkuaSubtitle = $"Version {AppVersion} · Universal (arm64 + x86_64)";
+        SkadiSubtitle = $"Version {SkadiVersion} · Abyssal System";
+        _markDownContent = BuildAboutContent(AppVersion, SkadiVersion);
 
         NavigateCommand = new RelayCommand<string>(NavigateToUrl);
     }
@@ -24,6 +25,8 @@ public class AboutViewModel : BotControlViewModelBase
     private readonly IProcessService? _processService;
 
     public string AppVersion { get; }
+
+    public string SkadiVersion { get; }
 
     public string MacSkuaSubtitle { get; }
 
@@ -50,7 +53,32 @@ public class AboutViewModel : BotControlViewModelBase
         if (ver is not null)
             return $"{ver.Major}.{ver.Minor}.{Math.Max(0, ver.Build)}";
 
-        return "2.5.0";
+        return "2.7.0";
+    }
+
+    private static string ResolveSkadiVersion()
+    {
+        try
+        {
+            foreach (Assembly asm in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                if (string.Equals(asm.GetName().Name, "MacSkua.Skadi", StringComparison.OrdinalIgnoreCase))
+                {
+                    var infoVer = asm.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+                    if (!string.IsNullOrWhiteSpace(infoVer))
+                    {
+                        int plus = infoVer.IndexOf('+');
+                        return plus > 0 ? infoVer[..plus] : infoVer;
+                    }
+                    var ver = asm.GetName().Version;
+                    if (ver is not null)
+                        return $"{ver.Major}.{ver.Minor}.{Math.Max(0, ver.Build)}";
+                }
+            }
+        }
+        catch { }
+
+        return "2.8.5";
     }
 
     private void NavigateToUrl(string? url)
@@ -75,51 +103,31 @@ public class AboutViewModel : BotControlViewModelBase
         }
     }
 
-    private static string BuildAboutContent(string version)
+    private static string BuildAboutContent(string version, string skadiVersion)
     {
-        return $@"MacSkua × SKADI Assistant v{version}
-Two independent projects distributed together under strict module-level license separation.
+        return $@"MacSkua v{version}
+Skua for Universal Mac Users — A native Universal macOS (Apple Silicon arm64 + Intel x86_64) multi-account AQW client and automation toolkit built on the Skua & VibeSkua framework, featuring SKADI Assistant.
 
-────────────────────────────────────────
-1. MacSkua (Open-Source Host — MIT)
-────────────────────────────────────────
-Native macOS port of Skua & VibeSkua (Apple Silicon arm64 + Metal IOSurface primary; Intel x86_64 build available, untested on real hardware).
+What's New in v{version}
+• Universal macOS Bundle & First-Run Hardware Setup Wizard: Single .dmg supporting native Apple Silicon (arm64) and Intel (x86_64) with anti-Rosetta auto-reexec, hardware auto-detection, and thermal/performance presets.
+• Official Mode (⌘0 / Shift+F11): Distraction-free Artix Game Launcher chrome with native Metal-IOSurface Full Screen, automatic SKADI hide/restore, and self-healing viewport layout.
+• SKADI Assistant v{skadiVersion}: Collapsible Left/Right wings (◀/▶), floating Pop-out window (⧉), Raw TCP + Flash unified quest telemetry, and Ultra Boss Assistant presets at 0% GPU.
+• Cosmetics, DailyTracker & Options: Cosmetics Apply to Self/Target + Revert, DailyTracker EST/EDT DST-exact reset countdown & Ultra Weekly filter, streamlined Manager, and secret-safe Settings Export/Import.
+• Upgraded Metal Player (MacSkuaPlayer): Mugetsu 3.0.0 runtime with --open-url-mode allow, live two-way player tuning, AES-256-GCM (enc2:) account protection, and 1-click Self-Update & Rollback.
 
-What's New in MacSkua v{version}
-• True Single-Window Metal IOSurface: Replaced the 2-window overlay with a triple-buffer IOSurface pipeline — no toolbar flicker, window drift, or black backdrop flashes.
-• Mugetsu 3.0.0-skua.1 Core (Ruffle 0.8.0): Cleaner MacSkuaPlayer patch set, no-sharp-snapshots for crisp aura icons, and Abyssal Zero-Render mode (~0.3–0.4% CPU/tab hidden) with proactive VRAM/heap cleanup.
-• Native .gbot Runner: Built-in Grimoire .gbot parser and runner alongside Skua .cs scripts.
-• Bundled Cosmetics Plugin: Skua.Plugin.Cosmetics.dll ships inside MacSkua.app with client-side Override Preview and CustomCosmetics support.
-• Multi-Tab Stability & Security: Persistent loopback TCP IPC, log credential redaction, Hardened Runtime signing, and automated release audit (12/12 PASS).
+Unofficial Fork & Note
+• This port was built independently under the open-source MIT License without prior permission from the owners or authors of VibeSkua and Skua.
+• Engineered and live-tested on 8 GB RAM macOS systems by Wstratos & Nguyen Gia Bao (NGB).
 
-Open-Source Scope & Upstream Credits
-• auqw/skua — Original Skua framework, AS3 bridge, and community script ecosystem (MIT).
-• ArrowDev123/Skua — Cross-platform Avalonia UI foundation (MIT).
-• NinjaXz/VibeSkua — Multi-tab workspace, OMNISCOPE, Manager, and Army Scheduler (MIT).
-• Ruffle & skua-mugetsu — Flash runtime core inside MacSkuaPlayer (MIT/Apache-2.0 & GPL-3.0).
-• Wstratos & Nguyen Gia Bao — macOS port, IOSurface host, .gbot engine, 1-click updater, and testing.
-• Bridge Interfaces: Skua.App.Avalonia/Bridges/Skadi/ (MIT).
+Credits & Copyright
+• Skadi Assistant: © 2026 Wstratos & Nguyen Gia Bao (NGB). All rights reserved.
+• auqw/skua — Original Skua framework, AS3 bridge, and community script ecosystem.
+• ArrowDev123/Skua — Cross-platform Avalonia UI foundation.
+• NinjaXz / VibeSkua — Multi-tab workspace, OMNISCOPE, Manager, and Army Scheduler.
+• Ruffle & skua-mugetsu — Native Rust/Metal Flash engine powering MacSkuaPlayer.
+• Wstratos & Nguyen Gia Bao (NGB) — Native macOS port, Skadi Assistant, and live testing.
 
-────────────────────────────────────────
-2. SKADI Assistant (Proprietary Partner Module — All Rights Reserved)
-────────────────────────────────────────
-© 2026 Wstratos & Nguyen Gia Bao. All rights reserved.
-Canonical Repository: https://github.com/WStratos1101/SKADI
-
-Module Highlights
-• Independent binary loaded dynamically at runtime via the thin MIT host bridge (Modules/SKADI/MacSkua.Skadi.dll).
-• Does NOT link into MacSkuaPlayer (GPL-3.0) and contains no open-source MIT/GPL-3.0 grant.
-• Launcher Autopilot (Auto combat, aura-aware skill rotation, Anti-Counter, Smart Heal) and dedicated Ultra Boss core (Ultra Speaker strategy).
-• Multi-account Raw-TCP companion engine (Bot .cs & Assistant Follow/Leech modes at 0% GPU).
-
-License Boundary
-• Governed exclusively by LICENSE-SKADI (All Rights Reserved).
-• The MIT License of MacSkua grants zero rights to copy, fork, modify, redistribute, or reverse engineer SKADI Assistant.
-
-────────────────────────────────────────
-Unofficial Fork & Disclaimer
-• MacSkua was ported independently under the open-source MIT License without prior permission from the upstream authors of VibeSkua and Skua.
-• AdventureQuest Worlds (AQW) and all game assets belong to Artix Entertainment, LLC.
-• Software is provided ""as is"" without warranty, for personal and educational use only; use at your own risk.";
+License & Disclaimer
+Distributed ""as is"" under the upstream MIT License (MacSkuaPlayer follows Ruffle MIT/Apache-2.0 and skua-mugetsu GPL-3.0). Educational and personal use only; use at your own risk.";
     }
 }

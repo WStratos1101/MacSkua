@@ -1,14 +1,12 @@
 # © 2026 Wstratos & Nguyen Gia Bao. All rights reserved.
 
 cask "macskua" do
-  arch arm: "arm64", intel: "x64"
-
-  version "2.6.0"
+  version "2.7.0"
   sha256 :no_check
 
-  url "https://github.com/WStratos1101/MacSkua/releases/download/v#{version}/MacSkua-#{version}-macos-#{arch}.dmg"
+  url "https://github.com/WStratos1101/MacSkua/releases/download/v#{version}/MacSkua-#{version}-macos-universal.dmg"
   name "MacSkua"
-  desc "Native macOS AQW automation client with Metal Ruffle and SKADI Assistant"
+  desc "Native macOS Universal AQW automation client with Metal Ruffle and SKADI Assistant"
   homepage "https://github.com/WStratos1101/MacSkua"
 
   livecheck do

@@ -21,6 +21,30 @@ internal static class SkuaExecutableLocator
         if (File.Exists(macPath))
             return macPath;
 
+        string? envMacOsDir = Environment.GetEnvironmentVariable("MACSKUA_BUNDLE_MACOS_DIR");
+        if (!string.IsNullOrWhiteSpace(envMacOsDir))
+        {
+            string envMacPath = Path.Combine(envMacOsDir, macName);
+            if (File.Exists(envMacPath))
+                return envMacPath;
+        }
+
+        DirectoryInfo? probe = new(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        for (int i = 0; i < 5 && probe is not null; i++)
+        {
+            if (probe.Name.Equals("Contents", StringComparison.OrdinalIgnoreCase))
+            {
+                string bundleMacPath = Path.Combine(probe.FullName, "MacOS", macName);
+                if (File.Exists(bundleMacPath))
+                    return bundleMacPath;
+                break;
+            }
+            string siblingMacPath = Path.Combine(probe.FullName, macName);
+            if (File.Exists(siblingMacPath))
+                return siblingMacPath;
+            probe = probe.Parent;
+        }
+
         string vibePath = Path.Combine(AppContext.BaseDirectory, vibeName);
         if (File.Exists(vibePath))
             return vibePath;

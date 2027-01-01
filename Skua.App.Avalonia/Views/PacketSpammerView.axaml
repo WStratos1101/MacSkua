@@ -80,7 +80,7 @@
         <Style Selector="ListBoxItem">
           <Setter Property="Padding" Value="8,2,4,2" />
           <Setter Property="MinHeight" Value="30" />
-          <Setter Property="CornerRadius" Value="4" />
+          <Setter Property="CornerRadius" Value="0" />
         </Style>
         <Style Selector="ListBoxItem Button.row-remove">
           <Setter Property="IsVisible" Value="False" />

@@ -32,7 +32,7 @@
                 <Border Grid.Column="0"
                         BorderBrush="{DynamicResource SkuaBorderBrush}"
                         BorderThickness="1"
-                        CornerRadius="6"
+                        CornerRadius="0"
                         Background="{DynamicResource SkuaSurfaceAltBrush}"
                         Padding="10,7"
                         ToolTip.Tip="Target destination folder for downloaded updates and clients">
@@ -64,7 +64,7 @@
                     Background="{DynamicResource SkuaSurfaceBrush}"
                     BorderBrush="{DynamicResource SkuaBorderBrush}"
                     BorderThickness="1"
-                    CornerRadius="8"
+                    CornerRadius="0"
                     ClipToBounds="True">
                 <ScrollViewer HorizontalScrollBarVisibility="Disabled"
                               VerticalScrollBarVisibility="Auto"

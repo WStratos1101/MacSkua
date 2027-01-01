@@ -13,7 +13,7 @@
     <Style Selector="Border.hotkey-row">
       <Setter Property="MinHeight" Value="44" />
       <Setter Property="Padding" Value="10,4,6,4" />
-      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="CornerRadius" Value="0" />
       <Setter Property="Background" Value="Transparent" />
     </Style>
     <Style Selector="Border.hotkey-row:pointerover">
@@ -105,7 +105,7 @@
             Background="{DynamicResource SkuaSurfaceBrush}"
             BorderBrush="{DynamicResource SkuaBorderBrush}"
             BorderThickness="1"
-            CornerRadius="8"
+            CornerRadius="0"
             Padding="4">
       <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
         <ItemsControl ItemsSource="{Binding FilteredHotKeys}">

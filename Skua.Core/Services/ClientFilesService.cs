@@ -39,20 +39,20 @@ public class ClientFilesService : IClientFilesService
     {
         if (!File.Exists(ClientFileSources.SkuaAdvancedSkillsFile))
         {
-            string rootAdvancedSkillsFile = Path.Combine(AppContext.BaseDirectory, "AdvancedSkills.json");
-            if (File.Exists(rootAdvancedSkillsFile))
+            string? rootAdvancedSkillsFile = ResolveBundledDataFile("AdvancedSkills.json");
+            if (rootAdvancedSkillsFile is not null)
                 File.Copy(rootAdvancedSkillsFile, ClientFileSources.SkuaAdvancedSkillsFile);
             else
-                File.Create(ClientFileSources.SkuaAdvancedSkillsFile);
+                File.WriteAllText(ClientFileSources.SkuaAdvancedSkillsFile, "{}");
         }
 
         if (!File.Exists(ClientFileSources.SkuaQuestsFile))
         {
-            string rootQuestsFile = Path.Combine(AppContext.BaseDirectory, "QuestData.json");
-            if (File.Exists(rootQuestsFile))
+            string? rootQuestsFile = ResolveBundledDataFile("QuestData.json");
+            if (rootQuestsFile is not null)
                 File.Copy(rootQuestsFile, ClientFileSources.SkuaQuestsFile);
             else
-                File.Create(ClientFileSources.SkuaQuestsFile);
+                File.WriteAllText(ClientFileSources.SkuaQuestsFile, "[]");
         }
 
         if (!File.Exists(ClientFileSources.SkuaJunkItemsFile))
@@ -67,5 +67,19 @@ public class ClientFilesService : IClientFilesService
                 // ignored
             }
         }
+    }
+
+    private static string? ResolveBundledDataFile(string fileName)
+    {
+        string? dir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        for (int i = 0; i < 4 && !string.IsNullOrEmpty(dir); i++)
+        {
+            string candidate = Path.Combine(dir, fileName);
+            if (File.Exists(candidate))
+                return candidate;
+            dir = Directory.GetParent(dir)?.FullName;
+        }
+
+        return null;
     }
 }

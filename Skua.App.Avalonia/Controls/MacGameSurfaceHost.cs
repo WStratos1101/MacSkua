@@ -97,6 +97,40 @@ public sealed class MacGameSurfaceHost : NativeControlHost
     private int _pendingSurfaceId;
     private double _pendingScale = 2.0;
     private int _presentScheduled;
+    private int _layoutRefreshScheduled;
+
+    protected override void OnPropertyChanged(global::Avalonia.AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (OperatingSystem.IsMacOS() && (change.Property == IsVisibleProperty || change.Property == BoundsProperty))
+        {
+            ForceRefreshNativeLayout();
+        }
+    }
+
+    /// <summary>
+    /// Forces Avalonia.Native's NativeControlHost to re-sync the backing NSView frame with
+    /// ViewportContainer after visibility toggles, SKADI dock changes, or macOS Full Screen transitions.
+    /// </summary>
+    public void ForceRefreshNativeLayout()
+    {
+        if (!OperatingSystem.IsMacOS() || _nsView == IntPtr.Zero)
+            return;
+        if (System.Threading.Interlocked.Exchange(ref _layoutRefreshScheduled, 1) != 0)
+            return;
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            System.Threading.Interlocked.Exchange(ref _layoutRefreshScheduled, 0);
+            try
+            {
+                InvalidateArrange();
+                InvalidateVisual();
+                TryUpdateNativeControlPosition();
+            }
+            catch { }
+        }, DispatcherPriority.Render);
+    }
 
     private static void EnsureObjCInitialized()
     {

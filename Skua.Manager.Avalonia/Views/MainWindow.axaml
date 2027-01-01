@@ -5,57 +5,160 @@
         xmlns:sharedShell="clr-namespace:Skua.Shared.Avalonia.Controls.Shell;assembly=Skua.Shared.Avalonia"
         x:Class="Skua.Manager.Avalonia.Views.MainWindow"
         Classes="skua"
-        d:DesignWidth="850"
-        d:DesignHeight="500"
+        d:DesignWidth="980"
+        d:DesignHeight="620"
         Title="{Binding Title}"
-        Width="860"
-        Height="560"
-        MinWidth="740"
-        MinHeight="460"
+        Width="980"
+        Height="620"
+        MinWidth="820"
+        MinHeight="500"
         WindowStartupLocation="CenterScreen"
         Icon="avares://Skua.Shared.Avalonia/Assets/SkuaIcon.ico">
 
-    <!-- This root class enables shared shell selectors from Theme.axaml (Window.skua ...). -->
-    <Grid RowDefinitions="Auto,Auto,*">
+    <Window.Styles>
+        <Style Selector="ListBox.manager-sidebar">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+        </Style>
+        <Style Selector="ListBox.manager-sidebar > ListBoxItem">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="MinHeight" Value="36" />
+        </Style>
+        <Style Selector="ListBox.manager-sidebar > ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SkuaNavHoverBrush}" />
+            <Setter Property="CornerRadius" Value="0" />
+        </Style>
+        <Style Selector="ListBox.manager-sidebar > ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SkuaSurfaceAltBrush}" />
+            <Setter Property="CornerRadius" Value="0" />
+        </Style>
+        <Style Selector="ListBox.manager-sidebar > ListBoxItem Border.nav-accent">
+            <Setter Property="Opacity" Value="0" />
+        </Style>
+        <Style Selector="ListBox.manager-sidebar > ListBoxItem:selected Border.nav-accent">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+        <Style Selector="ListBox.manager-sidebar > ListBoxItem TextBlock.nav-label">
+            <Setter Property="Foreground" Value="{DynamicResource SkuaMutedTextBrush}" />
+            <Setter Property="FontWeight" Value="Medium" />
+        </Style>
+        <Style Selector="ListBox.manager-sidebar > ListBoxItem:selected TextBlock.nav-label">
+            <Setter Property="Foreground" Value="{DynamicResource SkuaTextBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+    </Window.Styles>
+
+    <!-- Sharp 2-column architectural Manager shell (flat, zero nested cards, zero rounding) -->
+    <Grid RowDefinitions="Auto,*">
         <sharedShell:WindowTitleBar Grid.Row="0"
                                     x:Name="TitleBar"
                                     IsVisible="False"
                                     TitleText="{Binding Title}" />
 
-        <!-- Top Nav -->
-        <Border Grid.Row="1"
-                Background="{DynamicResource SkuaSurfaceBrush}"
-                BorderBrush="{DynamicResource SkuaBorderBrush}"
-                BorderThickness="0,0,0,1"
-                Padding="12,6">
-            <ListBox Classes="top-tabs-client"
-                     ItemsSource="{Binding Tabs}"
-                     SelectedItem="{Binding SelectedTab}"
-                     ScrollViewer.HorizontalScrollBarVisibility="Auto"
-                     ScrollViewer.VerticalScrollBarVisibility="Disabled"
-                     HorizontalAlignment="Stretch">
-                <ListBox.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <StackPanel Orientation="Horizontal" Spacing="2" />
-                    </ItemsPanelTemplate>
-                </ListBox.ItemsPanel>
-                <ListBox.ItemTemplate>
-                    <DataTemplate>
-                        <TextBlock Text="{Binding Header}"
-                                   VerticalAlignment="Center"
-                                   TextAlignment="Center"
-                                   Margin="12,0"
-                                   Padding="0" />
-                    </DataTemplate>
-                </ListBox.ItemTemplate>
-            </ListBox>
-        </Border>
+        <Grid Grid.Row="1" ColumnDefinitions="200,*">
+            <!-- Left Navigation Sidebar -->
+            <Border Grid.Column="0"
+                    Background="{DynamicResource SkuaSurfaceBrush}"
+                    BorderBrush="{DynamicResource SkuaBorderBrush}"
+                    BorderThickness="0,0,1,0"
+                    Padding="0">
+                <Grid RowDefinitions="Auto,*,Auto">
+                    <!-- Brand Header -->
+                    <Border Grid.Row="0"
+                            BorderBrush="{DynamicResource SkuaBorderBrush}"
+                            BorderThickness="0,0,0,1"
+                            Padding="16,13">
+                        <StackPanel Spacing="1">
+                            <TextBlock Text="MACSKUA"
+                                       FontSize="12.5"
+                                       FontWeight="Bold"
+                                       LetterSpacing="1.2"
+                                       Foreground="{DynamicResource SkuaTextBrush}" />
+                            <TextBlock Text="Army Manager"
+                                       FontSize="11"
+                                       Foreground="{DynamicResource SkuaMutedTextBrush}" />
+                        </StackPanel>
+                    </Border>
 
-        <!-- Content Area -->
-        <ContentControl Grid.Row="2"
-                        Content="{Binding SelectedTab.Content}"
-                        HorizontalAlignment="Stretch"
-                        VerticalAlignment="Stretch" />
+                    <!-- Vertical Tab Navigation -->
+                    <ListBox Grid.Row="1"
+                             Classes="manager-sidebar"
+                             ItemsSource="{Binding Tabs}"
+                             SelectedItem="{Binding SelectedTab}"
+                             Margin="0,6,0,0"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             ScrollViewer.VerticalScrollBarVisibility="Auto">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid ColumnDefinitions="3,*" Height="36">
+                                    <Border Grid.Column="0"
+                                            Classes="nav-accent"
+                                            Width="3"
+                                            VerticalAlignment="Stretch"
+                                            CornerRadius="0"
+                                            Background="{DynamicResource SkuaAccentBrush}" />
+                                    <TextBlock Grid.Column="1"
+                                               Classes="nav-label"
+                                               Text="{Binding Header}"
+                                               FontSize="12.5"
+                                               VerticalAlignment="Center"
+                                               Margin="14,0,12,0"
+                                               TextTrimming="CharacterEllipsis" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <!-- Footer Info -->
+                    <Border Grid.Row="2"
+                            BorderBrush="{DynamicResource SkuaBorderBrush}"
+                            BorderThickness="0,1,0,0"
+                            Padding="16,10">
+                        <StackPanel Spacing="1">
+                            <TextBlock Text="v2.7.0 · Universal"
+                                       FontSize="11"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource SkuaMutedTextBrush}" />
+                            <TextBlock Text="© 2026 Wstratos"
+                                       FontSize="10"
+                                       Foreground="{DynamicResource SkuaMutedTextBrush}"
+                                       Opacity="0.75" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <!-- Right Content Workspace -->
+            <Grid Grid.Column="1"
+                  RowDefinitions="Auto,*"
+                  Background="{DynamicResource SkuaBackgroundBrush}">
+                <!-- Section Header Bar -->
+                <Border Grid.Row="0"
+                        Background="{DynamicResource SkuaSurfaceBrush}"
+                        BorderBrush="{DynamicResource SkuaBorderBrush}"
+                        BorderThickness="0,0,0,1"
+                        Padding="18,12">
+                    <TextBlock Text="{Binding SelectedTab.Header}"
+                               FontSize="14.5"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource SkuaTextBrush}"
+                               VerticalAlignment="Center" />
+                </Border>
+
+                <!-- Active Section Content (flush, no nested wrapper box) -->
+                <ContentControl Grid.Row="1"
+                                Content="{Binding SelectedTab.Content}"
+                                HorizontalAlignment="Stretch"
+                                VerticalAlignment="Stretch"
+                                Margin="0" />
+            </Grid>
+        </Grid>
     </Grid>
 
 </Window>

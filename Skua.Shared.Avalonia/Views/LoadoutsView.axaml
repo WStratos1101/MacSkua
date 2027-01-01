@@ -52,7 +52,7 @@
                Background="{DynamicResource SkuaSurfaceBrush}"
                BorderBrush="{DynamicResource SkuaBorderBrush}"
                BorderThickness="1"
-               CornerRadius="10"
+               CornerRadius="0"
                Padding="4"
                ItemsSource="{Binding Loadouts}"
                SelectedItem="{Binding SelectedLoadout, Mode=TwoWay}">
@@ -103,7 +103,7 @@
               Background="{DynamicResource SkuaSurfaceBrush}"
               BorderBrush="{DynamicResource SkuaBorderBrush}"
               BorderThickness="1"
-              CornerRadius="10">
+              CornerRadius="0">
         <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
           <StackPanel>
             <Grid Classes="slot" ColumnDefinitions="24,64,*,Auto">

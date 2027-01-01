@@ -15,7 +15,7 @@
             Background="{DynamicResource SkuaSurfaceAltBrush}"
             BorderBrush="{DynamicResource SkuaAccentBrush}"
             BorderThickness="1"
-            CornerRadius="8"
+            CornerRadius="0"
             Padding="12,8"
             IsVisible="{Binding ResetNotice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
       <Grid ColumnDefinitions="Auto,*">
@@ -35,7 +35,7 @@
             Background="{DynamicResource SkuaSurfaceBrush}"
             BorderBrush="{DynamicResource SkuaBorderBrush}"
             BorderThickness="1"
-            CornerRadius="8"
+            CornerRadius="0"
             Padding="8">
       <ScrollViewer HorizontalScrollBarVisibility="Disabled"
                     VerticalScrollBarVisibility="Auto"
@@ -48,7 +48,7 @@
                         Background="{DynamicResource SkuaSurfaceAltBrush}"
                         BorderBrush="{DynamicResource SkuaBorderBrush}"
                         BorderThickness="1"
-                        CornerRadius="6">
+                        CornerRadius="0">
                 <Expander.Header>
                   <StackPanel Orientation="Horizontal" Spacing="8">
                     <materialIcons:MaterialIcon Kind="FolderCogOutline" Width="16" Height="16" Foreground="{DynamicResource SkuaAccentBrush}" />
@@ -65,7 +65,7 @@
                     <DataTemplate DataType="vms:OptionContainerItemViewModel">
                       <Border Margin="0,2"
                               Padding="8,6"
-                              CornerRadius="6"
+                              CornerRadius="0"
                               Background="{DynamicResource SkuaSurfaceBrush}"
                               BorderBrush="{DynamicResource SkuaBorderBrush}"
                               BorderThickness="1"
@@ -105,7 +105,7 @@
             Background="{DynamicResource SkuaSurfaceAltBrush}"
             BorderBrush="{DynamicResource SkuaBorderBrush}"
             BorderThickness="1"
-            CornerRadius="8"
+            CornerRadius="0"
             Padding="12,10">
       <StackPanel Spacing="4">
         <Grid ColumnDefinitions="*,Auto">

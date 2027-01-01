@@ -7,7 +7,7 @@
            IsLightDismissEnabled="True"
            PlacementTarget="{Binding Anchor, ElementName=Root}">
         <Border Classes="card"
-                CornerRadius="4"
+                CornerRadius="0"
                 Padding="8"
                 MinWidth="240"
                 MaxWidth="360"
