@@ -56,6 +56,7 @@ public class RemoteControlService : IRemoteControlService
     private Task? _listenerTask;
     private bool _isRunning;
     private int _port = 8088;
+    private string _authToken = string.Empty;
     private readonly object _lock = new();
     private DateTime _serverStartTime = DateTime.UtcNow;
     private readonly System.Collections.Concurrent.ConcurrentQueue<ChatMessageDto> _chatMessages = new();
@@ -294,6 +295,71 @@ public class RemoteControlService : IRemoteControlService
         _serviceProvider = serviceProvider;
     }
 
+    private string EnsureAuthToken()
+    {
+        string? configured = _settingsService.GetClient()?.RemoteControlAuthToken?.Trim();
+        if (!string.IsNullOrEmpty(configured))
+        {
+            _authToken = configured;
+            Skua.Core.Utils.CredentialRedactor.RegisterSecret(configured);
+            return configured;
+        }
+
+        if (!string.IsNullOrEmpty(_authToken))
+            return _authToken;
+
+        string generated = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(24));
+        _authToken = generated;
+        Skua.Core.Utils.CredentialRedactor.RegisterSecret(generated);
+        try
+        {
+            _settingsService.Set("RemoteControlAuthToken", generated);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.WriteLine($"[RemoteControlService] Failed to persist generated auth token: {ex.Message}");
+        }
+        return generated;
+    }
+
+    internal static bool IsValidAuthToken(string expectedToken, Dictionary<string, string> headers, string query)
+    {
+        if (string.IsNullOrEmpty(expectedToken))
+            return false;
+
+        string? provided = null;
+        if (headers.TryGetValue("Authorization", out string? authHeader) && !string.IsNullOrWhiteSpace(authHeader))
+        {
+            const string bearerPrefix = "Bearer ";
+            if (authHeader.StartsWith(bearerPrefix, StringComparison.OrdinalIgnoreCase))
+                provided = authHeader[bearerPrefix.Length..].Trim();
+        }
+
+        if (string.IsNullOrEmpty(provided) && headers.TryGetValue("X-Api-Key", out string? apiKey) && !string.IsNullOrWhiteSpace(apiKey))
+            provided = apiKey.Trim();
+
+        if (string.IsNullOrEmpty(provided) && !string.IsNullOrWhiteSpace(query))
+        {
+            foreach (string part in query.Split('&', StringSplitOptions.RemoveEmptyEntries))
+            {
+                int eq = part.IndexOf('=');
+                if (eq > 0 && part[..eq].Equals("token", StringComparison.OrdinalIgnoreCase))
+                {
+                    provided = Uri.UnescapeDataString(part[(eq + 1)..]).Trim();
+                    break;
+                }
+            }
+        }
+
+        if (string.IsNullOrEmpty(provided))
+            return false;
+
+        byte[] expectedBytes = Encoding.UTF8.GetBytes(expectedToken);
+        byte[] providedBytes = Encoding.UTF8.GetBytes(provided);
+        return expectedBytes.Length == providedBytes.Length
+            && System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(expectedBytes, providedBytes);
+    }
+
     public void Start()
     {
         EnsureChatHooked();
@@ -303,8 +369,10 @@ public class RemoteControlService : IRemoteControlService
                 return;
 
             var clientSettings = _settingsService.GetClient();
-            if (clientSettings != null && !clientSettings.RemoteControlServerEnabled)
+            if (clientSettings is null || !clientSettings.RemoteControlServerEnabled)
                 return;
+
+            EnsureAuthToken();
 
             bool isHost = HotKeys.IsHostProcess;
             bool isChild = !isHost && HotKeys.ParentHostProcessId > 0;
@@ -672,6 +740,16 @@ public class RemoteControlService : IRemoteControlService
         try
         {
             string lowerPath = path.ToLowerInvariant();
+
+            if (lowerPath.StartsWith("/api/", StringComparison.Ordinal))
+            {
+                string expectedToken = EnsureAuthToken();
+                if (!IsValidAuthToken(expectedToken, headers, query))
+                {
+                    await SendJsonResponseAsync(stream, 401, RemoteActionResult.Fail("Unauthorized: valid Bearer token required")).ConfigureAwait(false);
+                    return;
+                }
+            }
 
             // When running in Host Gateway or Manager mode, proxy API requests or serve fleet commands
             if (HotKeys.IsHostProcess || IsManagerMode)
@@ -1855,11 +1933,16 @@ public class RemoteControlService : IRemoteControlService
             {
                 if (h.Key.Equals("Content-Type", StringComparison.OrdinalIgnoreCase) ||
                     h.Key.Equals("Content-Length", StringComparison.OrdinalIgnoreCase) ||
-                    h.Key.Equals("Host", StringComparison.OrdinalIgnoreCase))
+                    h.Key.Equals("Host", StringComparison.OrdinalIgnoreCase) ||
+                    h.Key.Equals("Authorization", StringComparison.OrdinalIgnoreCase))
                     continue;
 
                 req.Headers.TryAddWithoutValidation(h.Key, h.Value);
             }
+
+            string authToken = EnsureAuthToken();
+            if (!string.IsNullOrEmpty(authToken))
+                req.Headers.TryAddWithoutValidation("Authorization", $"Bearer {authToken}");
 
             using var resp = await _proxyClient.SendAsync(req, HttpCompletionOption.ResponseContentRead, token).ConfigureAwait(false);
             int statusCode = (int)resp.StatusCode;
@@ -2686,22 +2769,61 @@ public class RemoteControlService : IRemoteControlService
         return string.Empty;
     }
 
+    internal static bool IsPathInsideDirectory(string candidatePath, string baseDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(candidatePath) || string.IsNullOrWhiteSpace(baseDirectory))
+            return false;
+
+        string fullBase = Path.GetFullPath(baseDirectory)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            + Path.DirectorySeparatorChar;
+        string fullCandidate = Path.GetFullPath(candidatePath);
+        StringComparison cmp = OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+        return fullCandidate.StartsWith(fullBase, cmp);
+    }
+
+    internal static string? TryResolveAllowedLocalScriptPath(string scriptPath, string primaryScriptsDir, string legacyScriptsDir)
+    {
+        if (string.IsNullOrWhiteSpace(scriptPath))
+            return null;
+
+        string normalized = scriptPath.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar).Trim();
+        if (string.IsNullOrEmpty(normalized))
+            return null;
+
+        if (Path.IsPathRooted(normalized))
+        {
+            string fullRooted = Path.GetFullPath(normalized);
+            if ((IsPathInsideDirectory(fullRooted, primaryScriptsDir) || IsPathInsideDirectory(fullRooted, legacyScriptsDir))
+                && File.Exists(fullRooted))
+                return fullRooted;
+            return null;
+        }
+
+        string primaryCandidate = Path.GetFullPath(Path.Combine(primaryScriptsDir, normalized));
+        if (IsPathInsideDirectory(primaryCandidate, primaryScriptsDir) && File.Exists(primaryCandidate))
+            return primaryCandidate;
+
+        string legacyCandidate = Path.GetFullPath(Path.Combine(legacyScriptsDir, normalized));
+        if (IsPathInsideDirectory(legacyCandidate, legacyScriptsDir) && File.Exists(legacyCandidate))
+            return legacyCandidate;
+
+        return null;
+    }
+
     private async Task<string?> ResolveScriptPathAsync(string scriptPath)
     {
         if (string.IsNullOrWhiteSpace(scriptPath))
             return null;
 
-        string normalized = scriptPath.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar);
-        string fullPath = Path.IsPathRooted(normalized)
-            ? normalized
-            : Path.Combine(ClientFileSources.SkuaScriptsDIR, normalized);
+        string legacyScriptsDir = Path.Combine(ClientFileSources.LegacySkuaDIR, "Scripts");
+        string? localMatch = TryResolveAllowedLocalScriptPath(scriptPath, ClientFileSources.SkuaScriptsDIR, legacyScriptsDir);
+        if (!string.IsNullOrEmpty(localMatch))
+            return localMatch;
 
-        if (File.Exists(fullPath))
-            return fullPath;
-
-        string legacyPath = Path.Combine(ClientFileSources.LegacySkuaDIR, "Scripts", normalized);
-        if (File.Exists(legacyPath))
-            return legacyPath;
+        string normalized = scriptPath.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar).Trim();
+        if (Path.IsPathRooted(normalized) || normalized.Contains("..", StringComparison.Ordinal))
+            return null;
 
         // Check if file exists recursively in SkuaScriptsDIR by file name
         try
@@ -2710,11 +2832,15 @@ public class RemoteControlService : IRemoteControlService
             if (!string.IsNullOrEmpty(fileName) && Directory.Exists(ClientFileSources.SkuaScriptsDIR))
             {
                 var found = Directory.EnumerateFiles(ClientFileSources.SkuaScriptsDIR, fileName, SearchOption.AllDirectories).FirstOrDefault();
-                if (!string.IsNullOrEmpty(found) && File.Exists(found))
+                if (!string.IsNullOrEmpty(found) && IsPathInsideDirectory(found, ClientFileSources.SkuaScriptsDIR) && File.Exists(found))
                     return found;
             }
         }
         catch { }
+
+        string fullPath = Path.GetFullPath(Path.Combine(ClientFileSources.SkuaScriptsDIR, normalized));
+        if (!IsPathInsideDirectory(fullPath, ClientFileSources.SkuaScriptsDIR))
+            return null;
 
         // Attempt download from IGetScriptsService
         bool downloaded = false;
@@ -2729,22 +2855,23 @@ public class RemoteControlService : IRemoteControlService
                 if (info != null)
                 {
                     await getScripts.DownloadScriptAsync(info).ConfigureAwait(false);
+                    if (!string.IsNullOrEmpty(info.LocalFile) && File.Exists(info.LocalFile))
+                        return info.LocalFile;
                     downloaded = File.Exists(fullPath);
                 }
             }
         }
         catch { }
 
-        // Fallback: direct GitHub download
         if (!downloaded && !File.Exists(fullPath))
         {
             try
             {
                 string urlRel = scriptPath.Replace('\\', '/').TrimStart('/');
+                if (urlRel.Contains("..", StringComparison.Ordinal))
+                    return null;
                 string rawUrl = $"https://raw.githubusercontent.com/auqw/Scripts/refs/heads/Skua/{urlRel}";
-                using var http = new HttpClient();
-                http.Timeout = TimeSpan.FromSeconds(15);
-                byte[] content = await http.GetByteArrayAsync(rawUrl).ConfigureAwait(false);
+                byte[] content = await Skua.Core.Utils.HttpClients.GitHubRaw.GetByteArrayAsync(rawUrl).ConfigureAwait(false);
                 string? dir = Path.GetDirectoryName(fullPath);
                 if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
                     Directory.CreateDirectory(dir);
@@ -2941,19 +3068,21 @@ public class RemoteControlService : IRemoteControlService
             if (accs != null && accs.TryGetValue(username, out var acc))
             {
                 pass = acc.Password ?? string.Empty;
-                if (pass.StartsWith("enc:"))
+                if (Skua.Core.Utils.CryptoUtils.IsEncrypted(pass))
                 {
-                    try { pass = Skua.Core.Utils.CryptoUtils.Decrypt(pass); } catch { }
+                    try { pass = Skua.Core.Utils.CryptoUtils.Decrypt(pass); } catch { pass = string.Empty; }
                 }
+                Skua.Core.Utils.CredentialRedactor.RegisterSecret(pass);
             }
             string srv = !string.IsNullOrEmpty(server) ? server : (_settingsService.Get("LastServer", "Twilly") ?? "Twilly");
 
             string exePath = Process.GetCurrentProcess().MainModule?.FileName ?? "";
-            ProcessStartInfo psi = new ProcessStartInfo();
+            ProcessStartInfo psi = new ProcessStartInfo { UseShellExecute = false };
             if (exePath.EndsWith("dotnet.exe", StringComparison.OrdinalIgnoreCase) || exePath.EndsWith("dotnet", StringComparison.OrdinalIgnoreCase))
             {
                 psi.FileName = exePath;
-                psi.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "VibeSkua.dll"));
+                string macEntry = Path.Combine(AppContext.BaseDirectory, "MacSkua.dll");
+                psi.ArgumentList.Add(File.Exists(macEntry) ? macEntry : Path.Combine(AppContext.BaseDirectory, "VibeSkua.dll"));
             }
             else
             {
@@ -4186,6 +4315,8 @@ public class RemoteControlService : IRemoteControlService
             200 => "OK",
             204 => "No Content",
             400 => "Bad Request",
+            401 => "Unauthorized",
+            403 => "Forbidden",
             404 => "Not Found",
             405 => "Method Not Allowed",
             _ => "Internal Error"
@@ -4199,9 +4330,7 @@ public class RemoteControlService : IRemoteControlService
         header.Append($"HTTP/1.1 {statusCode} {statusText}\r\n");
         header.Append($"Content-Type: {contentType}\r\n");
         header.Append($"Content-Length: {bodyBytes.Length}\r\n");
-        header.Append("Access-Control-Allow-Origin: *\r\n");
-        header.Append("Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n");
-        header.Append("Access-Control-Allow-Headers: Content-Type, Authorization\r\n");
+        header.Append("X-Content-Type-Options: nosniff\r\n");
         header.Append("Connection: close\r\n\r\n");
 
         byte[] headerBytes = Encoding.UTF8.GetBytes(header.ToString());
@@ -4558,9 +4687,37 @@ public class RemoteControlService : IRemoteControlService
             if (name === 'inventory') loadInv();
         }
 
+        function getApiToken() {
+            const q = new URLSearchParams(window.location.search).get('token');
+            if (q) {
+                try { localStorage.setItem('macskua_rc_token', q); } catch {}
+                return q;
+            }
+            try { return localStorage.getItem('macskua_rc_token') || ''; } catch { return ''; }
+        }
+
+        let authPrompted = false;
+        async function apiFetch(url, options = {}) {
+            const token = getApiToken();
+            const headers = Object.assign({}, options.headers || {});
+            if (token) headers['Authorization'] = 'Bearer ' + token;
+            const res = await fetch(url, Object.assign({}, options, { headers }));
+            if (res.status === 401 && !authPrompted) {
+                authPrompted = true;
+                const entered = window.prompt('Enter MacSkua Remote Control Auth Token (from Options):');
+                if (entered) {
+                    try { localStorage.setItem('macskua_rc_token', entered.trim()); } catch {}
+                    authPrompted = false;
+                    headers['Authorization'] = 'Bearer ' + entered.trim();
+                    return fetch(url, Object.assign({}, options, { headers }));
+                }
+            }
+            return res;
+        }
+
         async function postAction(url, data = {}) {
             try {
-                const res = await fetch(url, {
+                const res = await apiFetch(url, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(data)
@@ -4575,7 +4732,7 @@ public class RemoteControlService : IRemoteControlService
 
         async function updateStatus() {
             try {
-                const res = await fetch('/api/status');
+                const res = await apiFetch('/api/status');
                 const data = await res.json();
 
                 document.getElementById('playerName').innerText = data.username + ' (Lv. ' + data.level + ')';
@@ -4741,7 +4898,7 @@ public class RemoteControlService : IRemoteControlService
 
         async function fetchScripts() {
             try {
-                const res = await fetch('/api/scripts');
+                const res = await apiFetch('/api/scripts');
                 const data = await res.json();
                 allScripts = data.scripts || [];
                 renderScripts(allScripts);
@@ -4851,7 +5008,7 @@ public class RemoteControlService : IRemoteControlService
 
         async function loadTempInv() {
             try {
-                const res = await fetch('/api/temp-items');
+                const res = await apiFetch('/api/temp-items');
                 const data = await res.json();
                 const tempDiv = document.getElementById('tempDropList');
                 const list = data.items || [];
@@ -4872,7 +5029,7 @@ public class RemoteControlService : IRemoteControlService
             try {
                 let endpoint = currentInvMode === 'bank' ? '/api/bank' : '/api/inventory';
 
-                const res = await fetch(endpoint);
+                const res = await apiFetch(endpoint);
                 const data = await res.json();
                 allInv = data.items || [];
                 const label = document.getElementById('invCountLabel');

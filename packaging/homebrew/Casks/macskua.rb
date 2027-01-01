@@ -1,7 +1,7 @@
 # © 2026 Wstratos & Nguyen Gia Bao. All rights reserved.
 
 cask "macskua" do
-  version "2.7.0"
+  version "2.7.1"
   sha256 :no_check
 
   url "https://github.com/WStratos1101/MacSkua/releases/download/v#{version}/MacSkua-#{version}-macos-universal.dmg"

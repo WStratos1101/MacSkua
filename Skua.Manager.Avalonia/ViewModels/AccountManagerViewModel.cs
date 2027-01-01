@@ -439,37 +439,41 @@ public sealed partial class AccountManagerViewModel : BotControlViewModelBase
     {
         try
         {
-            ProcessStartInfo psi = new(_exePath)
+            List<string> rawArgs = new()
             {
-                ArgumentList =
-                {
-                    "-u",
-                    username,
-                    "-p",
-                    password,
-                    "-s",
-                    SelectedServer?.Name ?? "Twilly"
-                },
-                WorkingDirectory = SkuaExecutableLocator.WorkingDirectory
+                "-u",
+                username,
+                "-p",
+                password,
+                "-s",
+                SelectedServer?.Name ?? "Twilly"
             };
 
             if (!string.IsNullOrWhiteSpace(hostInstanceId))
             {
-                psi.ArgumentList.Add("--host-instance");
-                psi.ArgumentList.Add(hostInstanceId);
+                rawArgs.Add("--host-instance");
+                rawArgs.Add(hostInstanceId);
             }
             if (_syncThemes)
             {
-                psi.ArgumentList.Add("--use-theme");
-                psi.ArgumentList.Add(_settingsService.Get("CurrentTheme", "no-theme"));
+                rawArgs.Add("--use-theme");
+                rawArgs.Add(_settingsService.Get("CurrentTheme", "no-theme"));
             }
 
             bool shouldUseScript = withScript == true;
             if (shouldUseScript && !string.IsNullOrEmpty(ScriptPath))
             {
-                psi.ArgumentList.Add("--run-script");
-                psi.ArgumentList.Add(ScriptPath);
+                rawArgs.Add("--run-script");
+                rawArgs.Add(ScriptPath);
             }
+
+            ProcessStartInfo psi = new(_exePath)
+            {
+                UseShellExecute = false,
+                WorkingDirectory = SkuaExecutableLocator.WorkingDirectory
+            };
+            foreach (string arg in Skua.Core.Utils.StartupSecrets.MoveToEnvironment(rawArgs, psi.Environment))
+                psi.ArgumentList.Add(arg);
 
             Process? process = Process.Start(psi);
             if (process != null)

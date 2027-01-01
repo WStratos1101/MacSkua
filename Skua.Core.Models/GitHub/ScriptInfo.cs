@@ -59,9 +59,33 @@ public class ScriptInfo
 
     public string RelativePath => FilePath == FileName ? "Scripts/" : $"Scripts/{FilePath.Replace(FileName, "")}";
 
-    public string LocalFile => Path.GetFullPath(Path.Combine(ClientFileSources.SkuaScriptsDIR, FilePath.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar)));
+    public static bool TryResolveSafeLocalPath(string? relativePath, out string fullPath)
+    {
+        fullPath = string.Empty;
+        if (string.IsNullOrWhiteSpace(relativePath))
+            return false;
 
-    public string ManagerLocalFile => Path.GetFullPath(Path.Combine(ClientFileSources.SkuaScriptsDIR, FilePath.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar)));
+        string scriptsRoot = Path.GetFullPath(ClientFileSources.SkuaScriptsDIR)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            + Path.DirectorySeparatorChar;
+        string normalized = relativePath
+            .Replace('\\', Path.DirectorySeparatorChar)
+            .Replace('/', Path.DirectorySeparatorChar);
+        if (Path.IsPathRooted(normalized))
+            return false;
+
+        string candidate = Path.GetFullPath(Path.Combine(scriptsRoot, normalized));
+        StringComparison cmp = OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+        if (!candidate.StartsWith(scriptsRoot, cmp))
+            return false;
+
+        fullPath = candidate;
+        return true;
+    }
+
+    public string LocalFile => TryResolveSafeLocalPath(FilePath, out string safePath) ? safePath : string.Empty;
+
+    public string ManagerLocalFile => LocalFile;
 
     [JsonIgnore]
     public bool? CachedDownloaded { get; set; }
@@ -69,9 +93,9 @@ public class ScriptInfo
     [JsonIgnore]
     public int? CachedLocalSize { get; set; }
 
-    public bool Downloaded => CachedDownloaded ?? File.Exists(LocalFile);
+    public bool Downloaded => CachedDownloaded ?? (!string.IsNullOrEmpty(LocalFile) && File.Exists(LocalFile));
 
-    public int LocalSize => CachedLocalSize ?? (Downloaded ? (int)new FileInfo(LocalFile).Length : 0);
+    public int LocalSize => CachedLocalSize ?? (Downloaded && !string.IsNullOrEmpty(LocalFile) ? (int)new FileInfo(LocalFile).Length : 0);
 
     private string? _cachedSha256;
     private long _cachedSha256Size = -1;

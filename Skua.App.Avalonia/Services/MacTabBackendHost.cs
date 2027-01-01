@@ -68,6 +68,8 @@ public sealed class MacTabBackendHost : IDisposable
     private DateTime _lastSlowStatusPollUtc = DateTime.MinValue;
     private readonly ConcurrentQueue<string> _rawTcpLogs = new();
     private readonly ConcurrentQueue<(string Action, int QuestId)> _pendingQuestEvents = new();
+    public const string IpcTokenEnvVar = "MACSKUA_TAB_IPC_TOKEN";
+    private readonly string _ipcToken;
     private ISkadiAssistController? _skadiAssist;
     private LauncherAutopilotEngine? _launcherAutopilot;
 
@@ -75,6 +77,17 @@ public sealed class MacTabBackendHost : IDisposable
     {
         _controlPort = controlPort;
         _hostPid = hostPid;
+        string? envToken = Environment.GetEnvironmentVariable(IpcTokenEnvVar);
+        if (!string.IsNullOrEmpty(envToken))
+        {
+            _ipcToken = envToken;
+            Environment.SetEnvironmentVariable(IpcTokenEnvVar, null);
+            Skua.Core.Utils.CredentialRedactor.RegisterSecret(envToken);
+        }
+        else
+        {
+            _ipcToken = string.Empty;
+        }
         _flash = Ioc.Default.GetRequiredService<IFlashUtil>();
         _bot = Ioc.Default.GetRequiredService<IScriptInterface>();
         _options = Ioc.Default.GetRequiredService<IScriptOption>();
@@ -571,6 +584,15 @@ public sealed class MacTabBackendHost : IDisposable
         catch { }
     }
 
+    internal static bool IsTokenMatch(string expected, string? provided)
+    {
+        if (string.IsNullOrEmpty(expected) || string.IsNullOrEmpty(provided))
+            return false;
+        byte[] a = Encoding.UTF8.GetBytes(expected);
+        byte[] b = Encoding.UTF8.GetBytes(provided);
+        return a.Length == b.Length && System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(a, b);
+    }
+
     private async Task HandleClientAsync(TcpClient client, CancellationToken ct)
     {
         client.NoDelay = true;
@@ -579,6 +601,7 @@ public sealed class MacTabBackendHost : IDisposable
         using (StreamReader reader = new(stream, Encoding.UTF8))
         using (StreamWriter writer = new(stream, new UTF8Encoding(false)) { AutoFlush = true })
         {
+            bool authenticated = string.IsNullOrEmpty(_ipcToken);
             while (!ct.IsCancellationRequested)
             {
                 string? line;
@@ -595,6 +618,39 @@ public sealed class MacTabBackendHost : IDisposable
                     break;
                 if (string.IsNullOrWhiteSpace(line))
                     continue;
+
+                if (!authenticated)
+                {
+                    try
+                    {
+                        using JsonDocument authDoc = JsonDocument.Parse(line);
+                        JsonElement authRoot = authDoc.RootElement;
+                        string authCmd = authRoot.TryGetProperty("cmd", out var cmdEl) ? (cmdEl.GetString() ?? string.Empty) : string.Empty;
+                        string? providedToken = authRoot.TryGetProperty("token", out var tokEl) ? tokEl.GetString() : null;
+
+                        if (authCmd == "auth" && IsTokenMatch(_ipcToken, providedToken))
+                        {
+                            authenticated = true;
+                            await writer.WriteLineAsync("{\"ok\":true}").ConfigureAwait(false);
+                            continue;
+                        }
+
+                        if (authCmd == "surfaceChannel" && IsTokenMatch(_ipcToken, providedToken))
+                        {
+                            authenticated = true;
+                            await HandleSurfaceChannelAsync(reader, writer, ct).ConfigureAwait(false);
+                            break;
+                        }
+                    }
+                    catch { }
+
+                    try
+                    {
+                        await writer.WriteLineAsync("{\"ok\":false,\"error\":\"unauthorized\"}").ConfigureAwait(false);
+                    }
+                    catch { }
+                    break;
+                }
 
                 if (line.Contains("\"surfaceChannel\"", StringComparison.Ordinal))
                 {

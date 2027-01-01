@@ -42,6 +42,7 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost, IHostPluginContex
     {
         public required int Id { get; init; }
         public required int ControlPort { get; init; }
+        public string IpcToken { get; init; } = string.Empty;
         public required Process Process { get; init; }
         public required PersistentBackendClient RpcClient { get; init; }
         public string DisplayName { get; set; } = "Account";
@@ -96,6 +97,7 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost, IHostPluginContex
     private readonly string[] _initialClientArgs;
     private readonly bool _isQaSelfTest;
     private TcpListener? _hostListener;
+    private string _hostListenerToken = string.Empty;
     private CancellationTokenSource? _cts;
     private DispatcherTimer? _statusTimer;
     private DispatcherTimer? _boundsSyncTimer;
@@ -532,9 +534,12 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost, IHostPluginContex
 
     public static bool IsExistingHostRunning() => IsHostAlive(out _);
 
-    private static bool IsHostAlive(out int port)
+    private static bool IsHostAlive(out int port) => IsHostAlive(out port, out _);
+
+    private static bool IsHostAlive(out int port, out string token)
     {
         port = 0;
+        token = string.Empty;
         try
         {
             if (!File.Exists(HostPortFile))
@@ -542,11 +547,13 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost, IHostPluginContex
 
             string raw = File.ReadAllText(HostPortFile).Trim();
             string[] parts = raw.Split(':', StringSplitOptions.RemoveEmptyEntries);
-            if (parts.Length == 2 && int.TryParse(parts[0], out int hostPid) && int.TryParse(parts[1], out port))
+            if (parts.Length >= 2 && int.TryParse(parts[0], out int hostPid) && int.TryParse(parts[1], out port))
             {
                 using Process hostProc = Process.GetProcessById(hostPid);
                 if (hostProc.HasExited)
                     return false;
+                if (parts.Length >= 3)
+                    token = parts[2];
                 return port > 0;
             }
             if (int.TryParse(raw, out port))
@@ -561,7 +568,7 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost, IHostPluginContex
         tabPid = 0;
         try
         {
-            if (!IsHostAlive(out int port))
+            if (!IsHostAlive(out int port, out string hostToken))
                 return false;
 
             using TcpClient tcp = new();
@@ -573,7 +580,10 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost, IHostPluginContex
             ns.ReadTimeout = 5000;
             using StreamWriter sw = new(ns, new UTF8Encoding(false)) { AutoFlush = true };
             using StreamReader sr = new(ns, Encoding.UTF8);
-            sw.WriteLine(JsonSerializer.Serialize(clientArgs));
+            string payload = string.IsNullOrEmpty(hostToken)
+                ? JsonSerializer.Serialize(clientArgs)
+                : JsonSerializer.Serialize(new { token = hostToken, args = clientArgs });
+            sw.WriteLine(payload);
 
             try
             {
@@ -644,7 +654,28 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost, IHostPluginContex
             _hostListener = new TcpListener(IPAddress.Loopback, 0);
             _hostListener.Start();
             int port = ((IPEndPoint)_hostListener.LocalEndpoint).Port;
-            File.WriteAllText(HostPortFile, $"{Environment.ProcessId}:{port}");
+            _hostListenerToken = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(24));
+            Skua.Core.Utils.CredentialRedactor.RegisterSecret(_hostListenerToken);
+
+            string portContent = $"{Environment.ProcessId}:{port}:{_hostListenerToken}";
+            if (!OperatingSystem.IsWindows())
+            {
+                FileStreamOptions fsOpts = new()
+                {
+                    Mode = FileMode.Create,
+                    Access = FileAccess.Write,
+                    UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite
+                };
+                using FileStream fs = new(HostPortFile, fsOpts);
+                using StreamWriter portSw = new(fs, new UTF8Encoding(false));
+                portSw.Write(portContent);
+                portSw.Flush();
+                try { File.SetUnixFileMode(HostPortFile, UnixFileMode.UserRead | UnixFileMode.UserWrite); } catch { }
+            }
+            else
+            {
+                File.WriteAllText(HostPortFile, portContent);
+            }
 
             CancellationToken ct = _cts!.Token;
             _ = Task.Run(async () =>
@@ -663,7 +694,23 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost, IHostPluginContex
                             {
                                 string? line = await sr.ReadLineAsync(ct).ConfigureAwait(false);
                                 if (string.IsNullOrWhiteSpace(line)) return;
-                                string[]? args = JsonSerializer.Deserialize<string[]>(line);
+
+                                string[]? args = null;
+                                try
+                                {
+                                    using JsonDocument reqDoc = JsonDocument.Parse(line);
+                                    if (reqDoc.RootElement.ValueKind != JsonValueKind.Object)
+                                        return;
+                                    string? provided = reqDoc.RootElement.TryGetProperty("token", out var tokEl) ? tokEl.GetString() : null;
+                                    if (!MacTabBackendHost.IsTokenMatch(_hostListenerToken, provided))
+                                        return;
+                                    if (reqDoc.RootElement.TryGetProperty("args", out var argsEl) && argsEl.ValueKind == JsonValueKind.Array)
+                                        args = JsonSerializer.Deserialize<string[]>(argsEl.GetRawText());
+                                }
+                                catch
+                                {
+                                    return;
+                                }
                                 await _spawnGate.WaitAsync(ct).ConfigureAwait(false);
                                 int spawnedPid;
                                 try
@@ -739,7 +786,10 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost, IHostPluginContex
             WorkingDirectory = AppContext.BaseDirectory,
             UseShellExecute = false
         };
+        string ipcToken = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+        Skua.Core.Utils.CredentialRedactor.RegisterSecret(ipcToken);
         psi.Environment["DOTNET_GCConserveMemory"] = "9";
+        psi.Environment[MacTabBackendHost.IpcTokenEnvVar] = ipcToken;
 
         if (exePath.EndsWith("dotnet", StringComparison.OrdinalIgnoreCase))
         {
@@ -767,8 +817,9 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost, IHostPluginContex
         {
             Id = tabId,
             ControlPort = ctrlPort,
+            IpcToken = ipcToken,
             Process = proc,
-            RpcClient = new PersistentBackendClient(ctrlPort),
+            RpcClient = new PersistentBackendClient(ctrlPort, ipcToken),
             DisplayName = ExtractInitialTitle(accountArgs, tabId)
         };
 
@@ -942,6 +993,7 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost, IHostPluginContex
 
         DisconnectSurfaceChannel();
         int port = tab.ControlPort;
+        string ipcToken = tab.IpcToken;
         _surfaceChannelPort = port;
         var cts = new CancellationTokenSource();
         _surfaceChannelCts = cts;
@@ -971,7 +1023,10 @@ public partial class MacTabbedHostWindow : Window, ISkadiHost, IHostPluginContex
                     using StreamReader reader = new(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, bufferSize: 16384, leaveOpen: true);
                     using StreamWriter writer = new(stream, new UTF8Encoding(false), leaveOpen: true) { AutoFlush = true };
 
-                    await writer.WriteLineAsync("{\"cmd\":\"surfaceChannel\"}").ConfigureAwait(false);
+                    string surfaceHandshake = string.IsNullOrEmpty(ipcToken)
+                        ? "{\"cmd\":\"surfaceChannel\"}"
+                        : JsonSerializer.Serialize(new { cmd = "surfaceChannel", token = ipcToken });
+                    await writer.WriteLineAsync(surfaceHandshake).ConfigureAwait(false);
                     string? ack = await reader.ReadLineAsync(ct).ConfigureAwait(false);
                     if (ack is null)
                         continue;

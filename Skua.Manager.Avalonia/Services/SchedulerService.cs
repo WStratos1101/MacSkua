@@ -865,47 +865,51 @@ public sealed class SchedulerService : ISchedulerService, IDisposable
                 ? server
                 : _settingsService.Get("LastServer", "Twilly");
 
-            ProcessStartInfo psi = new(exePath)
+            List<string> rawArgs = new()
             {
-                WorkingDirectory = SkuaExecutableLocator.WorkingDirectory,
-                ArgumentList =
-                {
-                    "-u",
-                    acc.Username,
-                    "-p",
-                    acc.Password,
-                    "-s",
-                    targetServer
-                }
+                "-u",
+                acc.Username,
+                "-p",
+                acc.Password,
+                "-s",
+                targetServer
             };
 
             if (!string.IsNullOrWhiteSpace(scriptPath))
             {
-                psi.ArgumentList.Add("--run-script");
-                psi.ArgumentList.Add(scriptPath);
+                rawArgs.Add("--run-script");
+                rawArgs.Add(scriptPath);
 
                 if (!string.IsNullOrWhiteSpace(optionsStorage))
                 {
-                    psi.ArgumentList.Add("--script-options-storage");
-                    psi.ArgumentList.Add(optionsStorage);
+                    rawArgs.Add("--script-options-storage");
+                    rawArgs.Add(optionsStorage);
                 }
             }
             else if (!string.IsNullOrWhiteSpace(playlistPath))
             {
-                psi.ArgumentList.Add("--run-playlist");
-                psi.ArgumentList.Add(playlistPath);
+                rawArgs.Add("--run-playlist");
+                rawArgs.Add(playlistPath);
             }
 
             if (exitOnFinish)
             {
-                psi.ArgumentList.Add("--exit-on-script-stop");
+                rawArgs.Add("--exit-on-script-stop");
             }
 
             if (_settingsService.Get("syncTheme", false))
             {
-                psi.ArgumentList.Add("--use-theme");
-                psi.ArgumentList.Add(_settingsService.Get("CurrentTheme", "no-theme"));
+                rawArgs.Add("--use-theme");
+                rawArgs.Add(_settingsService.Get("CurrentTheme", "no-theme"));
             }
+
+            ProcessStartInfo psi = new(exePath)
+            {
+                UseShellExecute = false,
+                WorkingDirectory = SkuaExecutableLocator.WorkingDirectory
+            };
+            foreach (string arg in Skua.Core.Utils.StartupSecrets.MoveToEnvironment(rawArgs, psi.Environment))
+                psi.ArgumentList.Add(arg);
 
             Process? process = Process.Start(psi);
             if (process != null)

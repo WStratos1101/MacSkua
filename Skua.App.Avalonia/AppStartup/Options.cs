@@ -454,6 +454,7 @@ internal class Options
                     remoteService.Start();
                 }
             }), s.GetRequiredService<ISettingsService>().Get<int>("RemoteControlPort")),
+            CreateSettingOptionItem<string>("Remote Control Auth Token", "Bearer token required by mobile controller and web dashboard (auto-generated when Remote Control is enabled)", "RemoteControlAuthToken"),
             CreateSettingOptionItem<bool>("Notify on Script Started", "Send alerts and initial statistics when a script starts running", "WebhookNotifyStarted"),
             CreateSettingOptionItem<bool>("Notify on Script Stopped", "Send session summary and statistics when a script finishes or stops", "WebhookNotifyStopped"),
             CreateSettingOptionItem<bool>("Notify on Script Crashed", "Send alerts when a script crashes with an error", "WebhookNotifyCrashed"),

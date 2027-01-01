@@ -688,7 +688,24 @@ public class UnifiedSettingsService
 
             JsonSerializerOptions options = GetJsonOptions();
             string json = JsonSerializer.Serialize(_root, options);
-            File.WriteAllText(tempFile, json);
+            if (!OperatingSystem.IsWindows())
+            {
+                FileStreamOptions fsOptions = new()
+                {
+                    Mode = FileMode.Create,
+                    Access = FileAccess.Write,
+                    UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite
+                };
+                using FileStream fs = new(tempFile, fsOptions);
+                using StreamWriter sw = new(fs, new System.Text.UTF8Encoding(false));
+                sw.Write(json);
+                sw.Flush();
+                fs.Flush(true);
+            }
+            else
+            {
+                File.WriteAllText(tempFile, json);
+            }
 
             // Preserve the previous last-known-good settings file as .bak before atomic replacement.
             if (File.Exists(ClientFileSources.SkuaSettingsDIR))
@@ -697,13 +714,21 @@ public class UnifiedSettingsService
                 {
                     var fi = new FileInfo(ClientFileSources.SkuaSettingsDIR);
                     if (fi.Length > 2)
+                    {
                         File.Copy(ClientFileSources.SkuaSettingsDIR, bakFile, overwrite: true);
+                        if (!OperatingSystem.IsWindows())
+                            File.SetUnixFileMode(bakFile, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                    }
                 }
                 catch { }
             }
 
             // Replace the destination directly so a failed write does not delete the last good settings file.
             File.Move(tempFile, ClientFileSources.SkuaSettingsDIR, overwrite: true);
+            if (!OperatingSystem.IsWindows())
+            {
+                try { File.SetUnixFileMode(ClientFileSources.SkuaSettingsDIR, UnixFileMode.UserRead | UnixFileMode.UserWrite); } catch { }
+            }
 
             // Signal cross-process settings change event
             try

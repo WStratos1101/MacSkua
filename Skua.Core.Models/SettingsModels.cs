@@ -145,6 +145,32 @@ public class StringCollectionJsonConverter : JsonConverter<System.Collections.Sp
     }
 }
 
+public class ProtectedStringJsonConverter : JsonConverter<string>
+{
+    public override string Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.Null)
+            return string.Empty;
+        string raw = reader.GetString() ?? string.Empty;
+        if (string.IsNullOrEmpty(raw))
+            return string.Empty;
+        string plain = Skua.Core.Utils.CryptoUtils.Decrypt(raw);
+        Skua.Core.Utils.CredentialRedactor.RegisterSecret(plain);
+        return plain;
+    }
+
+    public override void Write(Utf8JsonWriter writer, string value, JsonSerializerOptions options)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            writer.WriteStringValue(string.Empty);
+            return;
+        }
+        string plain = Skua.Core.Utils.CryptoUtils.Decrypt(value);
+        writer.WriteStringValue(Skua.Core.Utils.CryptoUtils.Encrypt(plain));
+    }
+}
+
 public class SharedSettings
 {
     [JsonPropertyName("sBG")]
@@ -160,6 +186,7 @@ public class SharedSettings
     public string CurrentTheme { get; set; } = "Skua,Dark,#FF607D8B,#FF607D8B,#FF000000,#FF000000,true,4.5,Medium,All";
 
     [JsonPropertyName("UserGitHubToken")]
+    [JsonConverter(typeof(ProtectedStringJsonConverter))]
     public string UserGitHubToken { get; set; } = string.Empty;
 
     [JsonPropertyName("UserCustomScriptsFolder")]
@@ -282,12 +309,13 @@ public class ClientSettings
     public string NexusWebhookUrl { get; set; } = string.Empty;
 
     [JsonPropertyName("RemoteControlServerEnabled")]
-    public bool RemoteControlServerEnabled { get; set; } = true;
+    public bool RemoteControlServerEnabled { get; set; } = false;
 
     [JsonPropertyName("RemoteControlPort")]
     public int RemoteControlPort { get; set; } = 8088;
 
     [JsonPropertyName("RemoteControlAuthToken")]
+    [JsonConverter(typeof(ProtectedStringJsonConverter))]
     public string RemoteControlAuthToken { get; set; } = string.Empty;
 
     [JsonPropertyName("WebhookNotifyStarted")]

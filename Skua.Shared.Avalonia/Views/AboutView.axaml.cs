@@ -18,6 +18,5 @@ public partial class AboutView : UserControl
         DataContext = Ioc.Default.GetService<AboutViewModel>()
             ?? new AboutViewModel(Ioc.Default.GetService<IProcessService>()!);
     }
-
 }
 

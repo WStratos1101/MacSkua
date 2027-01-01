@@ -21,7 +21,7 @@
 </p>
 
 <p>
-  MacSkua <code>v2.7.0</code> · SKADI <code>v2.8.5</code> · macOS 13+ · Universal Binary (<code>arm64</code> + <code>x86_64</code>) · <code>Mugetsu 3.0.0</code> core
+  MacSkua <code>v2.7.1</code> · SKADI <code>v2.8.7</code> · macOS 13+ · Universal Binary (<code>arm64</code> + <code>x86_64</code>) · <code>Mugetsu 3.0.0</code> core
 </p>
 
 <p>
@@ -29,8 +29,8 @@
   <img src="https://img.shields.io/badge/macOS-13%2B-4CBB17?style=flat-square" alt="macOS 13+" />
   <img src="https://img.shields.io/badge/core-Mugetsu%203.0.0-E05D44?style=flat-square" alt="Mugetsu 3.0.0" />
   <img src="https://img.shields.io/badge/audit-24%2F24%20PASS-4CBB17?style=flat-square" alt="Audit 24/24 PASS" />
-  <img src="https://img.shields.io/badge/MacSkua-v2.7.0%20MIT-2E8B57?style=flat-square" alt="MacSkua v2.7.0 MIT" />
-  <img src="https://img.shields.io/badge/SKADI-v2.8.5%20All%20Rights%20Reserved-555555?style=flat-square" alt="SKADI v2.8.5 All Rights Reserved" />
+  <img src="https://img.shields.io/badge/MacSkua-v2.7.1%20MIT-2E8B57?style=flat-square" alt="MacSkua v2.7.1 MIT" />
+  <img src="https://img.shields.io/badge/SKADI-v2.8.7%20All%20Rights%20Reserved-555555?style=flat-square" alt="SKADI v2.8.7 All Rights Reserved" />
 </p>
 
 <p>
@@ -43,7 +43,7 @@
 <h3>⬇️ <a href="https://github.com/WStratos1101/MacSkua/releases/latest">Download Latest (Releases)</a> · <a href="https://github.com/WStratos1101/MacSkua/releases">All Releases</a></h3>
 
 <p>
-  Latest: <a href="https://github.com/WStratos1101/MacSkua/releases/tag/v2.7.0">MacSkua v2.7.0 × SKADI v2.8.5</a>. One Universal installer (<code>MacSkua-2.7.0-macos-universal.dmg</code> / <code>.zip</code>) for both Apple Silicon (<code>arm64</code>) and Intel (<code>x86_64</code>), or install via <code>brew install --cask WStratos1101/macskua/macskua</code>.
+  Latest: <a href="https://github.com/WStratos1101/MacSkua/releases/tag/v2.7.1">MacSkua v2.7.1 × SKADI v2.8.7</a>. One Universal installer (<code>MacSkua-2.7.1-macos-universal.dmg</code> / <code>.zip</code>) for both Apple Silicon (<code>arm64</code>) and Intel (<code>x86_64</code>), or install via <code>brew install --cask WStratos1101/macskua/macskua</code>.
 </p>
 
 <p><em>Vietnamese guide first (<a href="#english">jump to Full English below</a>).</em></p>
@@ -59,7 +59,7 @@ Trước đây, người chơi AQW trên Mac muốn chạy bot gần như chỉ 
 
 ### Hỗ trợ phần cứng & Phân tách thành phần
 
-- Bản Universal duy nhất (`MacSkua-2.7.0-macos-universal.dmg` / `.zip`): Chạy chung cho cả Apple Silicon (`M1 / M2 / M3 / M4`, `arm64`) và Intel (`x86_64`). Trình khởi chạy mỏng tự chọn đúng kiến trúc runtime và nhánh `MacSkuaPlayer` tương ứng, kết hợp First-Run Setup Wizard kiểm tra phần cứng và cấu hình sẵn hồ sơ tối ưu.
+- Bản Universal duy nhất (`MacSkua-2.7.1-macos-universal.dmg` / `.zip`): Chạy chung cho cả Apple Silicon (`M1 / M2 / M3 / M4`, `arm64`) và Intel (`x86_64`). Trình khởi chạy mỏng tự chọn đúng kiến trúc runtime và nhánh `MacSkuaPlayer` tương ứng, kết hợp First-Run Setup Wizard kiểm tra phần cứng và cấu hình sẵn hồ sơ tối ưu.
 - Phân tách rõ MacSkua × SKADI Assistant:
   - MacSkua là dự án mã nguồn mở (MIT) port từ `auqw/skua`, `ArrowDev123/Skua`, `VibeSkua` và `Bonxie` sang macOS; riêng `MacSkuaPlayer` tuân theo Ruffle (MIT/Apache-2.0), Mugetsu 3.0 và `skua-mugetsu` (GPL-3.0).
   - SKADI Assistant là module đối tác độc lập, mã nguồn đóng (All Rights Reserved) do Wstratos và Nguyễn Gia Bảo sở hữu hoàn toàn ([WStratos1101/SKADI](https://github.com/WStratos1101/SKADI)), đóng gói dưới dạng `Modules/SKADI/MacSkua.Skadi.dll` và nạp động qua cầu nối mỏng MIT (`Skua.App.Avalonia/Bridges/Skadi/`). Giấy phép MIT/GPL-3.0 của MacSkua không áp dụng cho SKADI (xem chi tiết tại [LICENSE-SKADI](LICENSE-SKADI) và [COPYRIGHT.md](COPYRIGHT.md)).
@@ -71,22 +71,22 @@ Trước đây, người chơi AQW trên Mac muốn chạy bot gần như chỉ 
 ### Nâng cấp & Lịch sử phiên bản
 
 <details open>
-<summary>Nâng cấp nổi bật ở v2.7.0 (nhấn để thu gọn / mở rộng)</summary>
+<summary>Nâng cấp nổi bật ở v2.7.1 (nhấn để thu gọn / mở rộng)</summary>
 
 | Hạng mục | Chi tiết nâng cấp |
 | --- | --- |
-| Bản Universal macOS (`arm64` + `x86_64`) & Setup Wizard | Gộp 1 bộ cài `MacSkua-2.7.0-macos-universal.dmg` duy nhất cho cả chip M và Intel với launcher `.NET 10` in-process và `MacSkuaPlayer` Universal (`lipo`). Trình Setup Wizard lần đầu tự kiểm tra kiến trúc chip, dung lượng đĩa và áp dụng đúng hồ sơ vận hành. |
-| Official Mode (`Cmd+0`) & Phím tắt Touch Bar | Ra mắt chế độ Official Mode gọn gàng kiểu `Artix Game Launcher`. Bật `--open-url-mode allow` để mở link trực tiếp từ game và tự cân chỉnh viewport `Metal-IOSurface` chống thanh đen đáy. |
-| <img src="Skua.Shared.Avalonia/Assets/skadi-icon.png" width="16" height="16" alt="SKADI" align="absmiddle" /> SKADI Assistant `v2.8.5` | Bổ sung thu gọn từng cánh (`◀`/`▶`) và Pop-out (`⧉`) / Re-dock (`⊟`) không đè lên màn hình game. Nâng cấp lõi Ultra Boss thực chiến (`UltraGramiel`, `ChampionDrakath` 2-man taunt, giữ chiến thuật 3-man taunt `UltraSpeaker`, tự động fallback DPS khi thiếu CAV, tự phục hồi Slot 5 sau reconnect), Smart Ultra Prep (rà Inventory & Bank, xác nhận mua Potion bằng Gold trực tiếp với khóa tuyệt đối 0 AC, rút Gold Voucher từ Bank trước) và QuestSync xả đủ lượt stack. Xem [SKADI_GUIDE.md](SKADI_GUIDE.md). |
-| Plugin tích hợp & Kiểm định 24/24 | Cosmetics bổ sung `Apply to: Self | Target`, phủ tên/guild/màu tầng hiển thị an toàn và nút `Revert`. DailyTracker thêm đếm ngược Daily/Weekly Reset (EST) và lọc Ultra Weekly. Ký Hardened Runtime toàn bộ binary, đạt kiểm định phát hành `24/24 PASS`. |
+| Tăng cường bảo mật MacSkua & Manager | Củng cố bảo vệ dữ liệu cấu hình cục bộ, tài khoản người dùng, luồng khởi chạy và kết nối điều khiển nội bộ/từ xa trên toàn bộ hệ thống MacSkua. |
+| <img src="Skua.Shared.Avalonia/Assets/skadi-icon.png" width="16" height="16" alt="SKADI" align="absmiddle" /> SKADI Assistant `v2.8.7` | Tăng cường bảo vệ phiên làm việc và nhật ký cục bộ; nâng cấp tự nạp nhanh `Scroll of Enrage` bằng Gold (0 AC, rút Bank trước), chống lặp chuẩn bị Potion và cách ly QuestSync trong Ultra mode. Xem [SKADI_GUIDE.md](SKADI_GUIDE.md). |
+| Ổn định bản Universal & Kiểm định 24/24 | Giữ trọn gói Universal (`arm64` + `x86_64`), Official Mode (`Cmd+0`), Cosmetics, DailyTracker và Hardened Runtime đạt kiểm định `24/24 PASS`. |
 
 </details>
 
 <details>
-<summary>So sánh các phiên bản trước (v2.0.0 đến v2.7.0)</summary>
+<summary>So sánh các phiên bản trước (v2.0.0 đến v2.7.1)</summary>
 
 | Phiên bản | Điểm thay đổi chính |
 | --- | --- |
+| `v2.7.1` | Bản cập nhật tăng cường bảo mật toàn diện cho MacSkua, `MacSkua.Manager` và `SKADI v2.8.7` (kèm nạp nhanh Scroll of Enrage bằng Gold 0 AC & chống lặp Ultra Prep); đạt kiểm thử bảo mật và kiểm định Universal `24/24 PASS`. |
 | `v2.7.0` | Bản Universal (`arm64` + `x86_64`) kèm First-Run Setup Wizard, Official Mode (`Cmd+0`), SKADI `v2.8.5` (thu gọn cánh, Pop-out, Ultra Boss & Smart Gold Prep 0 AC), Cosmetics Self/Target/Revert, DailyTracker EST countdown, kiểm định 24/24 PASS. |
 | `v2.6.0` | Biên dịch Roslyn ngoài tiến trình (`--compile-worker`), `getListIfChanged` delta-stamp, SKADI `v2.7.0` chuẩn hóa 10 nhóm Quest, `SquadMonitor` HostPlugin, chống App Nap, `Save All Logs`, Update Snooze, sửa tự phục hồi Player restart, vá ABI Intel Sequoia (`_objc_msgSend_stret`), kiểm định 16/16 + mô phỏng 100h PASS. |
 | `v2.5.0` | Kiến trúc 1 cửa sổ Metal IOSurface, lõi Mugetsu `3.0.0-skua.1`, chạy trực tiếp `.gbot`, tách module SKADI cập nhật độc lập trên thanh công cụ, Launcher Autopilot, lõi Ultra Boss, Cosmetics `Override Preview`, `PersistentBackendClient`, kiểm định 16/16 PASS. |
@@ -164,7 +164,7 @@ brew uninstall --cask macskua
 #### Cách 2: Không dùng Homebrew (tải thủ công từ GitHub Releases)
 
 1. Yêu cầu hệ thống: macOS 13.0 (Ventura) trở lên, dùng chung cho cả máy Apple Silicon (`M1 / M2 / M3 / M4`) và Intel (`x86_64`).
-2. Vào [Releases](https://github.com/WStratos1101/MacSkua/releases/latest) tải `MacSkua-2.7.0-macos-universal.dmg` (khuyên dùng) hoặc `.zip`.
+2. Vào [Releases](https://github.com/WStratos1101/MacSkua/releases/latest) tải `MacSkua-2.7.1-macos-universal.dmg` (khuyên dùng) hoặc `.zip`.
 3. Mở `.dmg` (hoặc giải nén `.zip`), kéo `MacSkua` thả vào `Applications`.
 4. Bỏ chặn Gatekeeper lần đầu trong Terminal (`Cmd + Space` → `Terminal`):
 ```bash
@@ -236,7 +236,7 @@ Until now, running AQW bots on macOS meant wrestling with virtual machines or la
 
 ### Hardware Support & Module Separation
 
-- Single Universal Package (`MacSkua-2.7.0-macos-universal.dmg` / `.zip`): Runs natively on both Apple Silicon (`M1 / M2 / M3 / M4`, `arm64`) and Intel (`x86_64`). A thin in-process `.NET 10` Universal launcher selects the matching runtime slice and `MacSkuaPlayer` architecture automatically, paired with a First-Run Setup Wizard that verifies your hardware and applies the right profile.
+- Single Universal Package (`MacSkua-2.7.1-macos-universal.dmg` / `.zip`): Runs natively on both Apple Silicon (`M1 / M2 / M3 / M4`, `arm64`) and Intel (`x86_64`). A thin in-process `.NET 10` Universal launcher selects the matching runtime slice and `MacSkuaPlayer` architecture automatically, paired with a First-Run Setup Wizard that verifies your hardware and applies the right profile.
 - Clear separation between MacSkua × SKADI Assistant:
   - MacSkua is an open-source (MIT) macOS port built on `auqw/skua`, `ArrowDev123/Skua`, `VibeSkua`, and `Bonxie`; `MacSkuaPlayer` follows Ruffle (MIT/Apache-2.0), Mugetsu 3.0, and `skua-mugetsu` (GPL-3.0).
   - SKADI Assistant is an independent proprietary partner module (All Rights Reserved) owned exclusively by Wstratos & Nguyen Gia Bao ([WStratos1101/SKADI](https://github.com/WStratos1101/SKADI)), bundled as `Modules/SKADI/MacSkua.Skadi.dll` and dynamically loaded via a thin MIT bridge (`Skua.App.Avalonia/Bridges/Skadi/`). MacSkua's MIT/GPL-3.0 licenses do not cover SKADI (see [LICENSE-SKADI](LICENSE-SKADI) and [COPYRIGHT.md](COPYRIGHT.md)).
@@ -248,22 +248,22 @@ Until now, running AQW bots on macOS meant wrestling with virtual machines or la
 ### Upgrades & Version History
 
 <details open>
-<summary>Key upgrades in v2.7.0 (click to collapse / expand)</summary>
+<summary>Key upgrades in v2.7.1 (click to collapse / expand)</summary>
 
 | Area | Details |
 | --- | --- |
-| Universal macOS App (`arm64` + `x86_64`) & Setup Wizard | Unified `MacSkua-2.7.0-macos-universal.dmg` supporting both Apple Silicon and Intel via an in-process `.NET 10` Universal launcher and `lipo`-merged `MacSkuaPlayer`. First-Run Setup Wizard validates hardware architecture, free disk space, and optimal runtime profile. |
-| Official Mode (`Cmd+0`) & Touch Bar Shortcuts | Adds clean Official Mode styled like `Artix Game Launcher`. Enables `--open-url-mode allow` for in-game links and self-healing `Metal-IOSurface` viewport alignment. |
-| <img src="Skua.Shared.Avalonia/Assets/skadi-icon.png" width="16" height="16" alt="SKADI" align="absmiddle" /> SKADI Assistant `v2.8.5` | Adds independent wing collapse (`◀`/`▶`) and Pop-out (`⧉`) / Re-dock (`⊟`) without overlapping the game viewport. Upgrades the Ultra Boss engine (`UltraGramiel`, 2-man `ChampionDrakath`, preserved 3-man `UltraSpeaker`, automatic DPS fallback when CAV is missing, reconnect Slot 5 recovery), Smart Ultra Prep (Inventory & Bank scan, confirmed Gold-only potion purchase with strict 0-AC guard, Bank Gold Voucher withdrawal), and multi-stack QuestSync. See [SKADI_GUIDE.md](SKADI_GUIDE.md). |
-| Built-in Plugins & 24/24 Release Audit | Cosmetics adds `Apply to: Self | Target`, display-layer name/guild/color overrides, and `Revert`. DailyTracker adds Daily/Weekly Reset (EST) countdowns and Ultra Weekly filtering. Full Hardened Runtime signing passes `24/24` release audit checks. |
+| MacSkua & Manager Security Hardening | Strengthens local configuration protection, account launch handling, internal/remote communication hygiene, and update safety across MacSkua. |
+| <img src="Skua.Shared.Avalonia/Assets/skadi-icon.png" width="16" height="16" alt="SKADI" align="absmiddle" /> SKADI Assistant `v2.8.7` | Hardens session and local log hygiene; upgrades Gold-only `Scroll of Enrage` restocking (0 AC, Bank-first), adds Ultra Prep loop/potion guards, and isolates internal Spellcraft quests from Ultra QuestSync. See [SKADI_GUIDE.md](SKADI_GUIDE.md). |
+| Universal Stability & 24/24 Release Audit | Preserves the unified Universal (`arm64` + `x86_64`) package, Official Mode (`Cmd+0`), Cosmetics, DailyTracker, and full Hardened Runtime signing passing `24/24` audit checks. |
 
 </details>
 
 <details>
-<summary>Previous versions comparison (v2.0.0 to v2.7.0)</summary>
+<summary>Previous versions comparison (v2.0.0 to v2.7.1)</summary>
 
 | Version | Highlights |
 | --- | --- |
+| `v2.7.1` | Comprehensive security hardening update across MacSkua, `MacSkua.Manager`, and `SKADI v2.8.7` (with Gold-only Scroll of Enrage restock & Ultra Prep guards); verified by automated security tests and `24/24` Universal release audit. |
 | `v2.7.0` | Universal macOS package (`arm64` + `x86_64`) with First-Run Setup Wizard, Official Mode (`Cmd+0`), SKADI `v2.8.5` (wing collapse, Pop-out, Ultra Boss & Smart Gold Prep 0 AC), Cosmetics Self/Target/Revert, DailyTracker EST countdowns, 24/24 audit PASS. |
 | `v2.6.0` | Out-of-process Roslyn `--compile-worker`, `getListIfChanged` delta-stamping, SKADI `v2.7.0` (10 quest categories hardened), `SquadMonitor` HostPlugin, App Nap guard, `Save All Logs`, Update Snooze, Player restart recovery, Intel Sequoia `_objc_msgSend_stret` fix, 16/16 audit & 100h sim PASS. |
 | `v2.5.0` | True single-window Metal IOSurface architecture, Mugetsu `3.0.0-skua.1`, native `.gbot` runner, standalone SKADI with independent toolbar updates, Launcher Autopilot, Ultra Boss core, Cosmetics `Override Preview`, `PersistentBackendClient`, 16/16 PASS audit. |
@@ -341,7 +341,7 @@ brew uninstall --cask macskua
 #### Option 2: Manual download from GitHub Releases (no Homebrew required)
 
 1. System requirement: macOS 13.0 (Ventura) or newer on Apple Silicon (`arm64`) or Intel (`x86_64`).
-2. Open [Releases](https://github.com/WStratos1101/MacSkua/releases/latest) and download `MacSkua-2.7.0-macos-universal.dmg` (recommended) or `.zip`.
+2. Open [Releases](https://github.com/WStratos1101/MacSkua/releases/latest) and download `MacSkua-2.7.1-macos-universal.dmg` (recommended) or `.zip`.
 3. Open `.dmg` (or unzip `.zip`) and drag `MacSkua` into `Applications`.
 4. Clear Gatekeeper quarantine on first launch in Terminal (`Cmd + Space` → `Terminal`):
 ```bash
@@ -371,7 +371,7 @@ xattr -cr /Applications/MacSkua.app
    codesign --force --deep --sign - /Applications/MacSkua.app
    ```
 3. Seeing the old UI after updating:
-   - Quit all running MacSkua windows (`Cmd + Q`), remove the old `MacSkua.app` from `Applications`, then drag the new `v2.7.0` app in (or use `brew upgrade --cask macskua` or the toolbar updater).
+   - Quit all running MacSkua windows (`Cmd + Q`), remove the old `MacSkua.app` from `Applications`, then drag the new `v2.7.1` app in (or use `brew upgrade --cask macskua` or the toolbar updater).
 4. Extra performance headroom on 8 GB Macs:
    - Use `NoFX` or `LagKiller`, adjust `Performance Mode` / `Memory Limit` in `Application Options → MacSkua Player`, or toggle `Abyssal` for overnight background sessions.
 5. Unexpected crashes:

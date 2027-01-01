@@ -1,4 +1,3 @@
-
 using Skua.App.Avalonia.Bridges.Skadi;
 using Skua.Core.Utils;
 using System;
@@ -24,6 +23,11 @@ public sealed record SkadiReleaseInfo(
 public static class SkadiUpdaterService
 {
     private const string LatestReleaseApi = "https://api.github.com/repos/WStratos1101/SKADI/releases/latest";
+    private const string AllowedDownloadPrefix = "https://github.com/WStratos1101/SKADI/releases/download/";
+
+    internal static bool IsAllowedDownloadUrl(string? url) =>
+        !string.IsNullOrWhiteSpace(url)
+        && url.StartsWith(AllowedDownloadPrefix, StringComparison.OrdinalIgnoreCase);
 
     private static readonly HttpClient Http = CreateClient();
 
@@ -99,16 +103,16 @@ public static class SkadiUpdaterService
                     if (string.IsNullOrWhiteSpace(url))
                         continue;
 
-                    if (name.Equals("MacSkua.Skadi.dll", StringComparison.OrdinalIgnoreCase))
+                    if (name.Equals("MacSkua.Skadi.dll", StringComparison.OrdinalIgnoreCase) && IsAllowedDownloadUrl(url))
                     {
                         dllUrl = url;
                         dllSize = size;
                     }
-                    else if (name.Equals("LICENSE-SKADI", StringComparison.OrdinalIgnoreCase))
+                    else if (name.Equals("LICENSE-SKADI", StringComparison.OrdinalIgnoreCase) && IsAllowedDownloadUrl(url))
                     {
                         licenseUrl = url;
                     }
-                    else if (name.Equals("COPYRIGHT-SKADI.md", StringComparison.OrdinalIgnoreCase))
+                    else if (name.Equals("COPYRIGHT-SKADI.md", StringComparison.OrdinalIgnoreCase) && IsAllowedDownloadUrl(url))
                     {
                         copyrightUrl = url;
                     }
@@ -138,6 +142,9 @@ public static class SkadiUpdaterService
     {
         try
         {
+            if (!IsAllowedDownloadUrl(release.DllDownloadUrl))
+                return (false, false, "Refused to download SKADI module from an untrusted URL.");
+
             bool wasAlreadyLoaded = IsModuleLoaded;
             string targetDir = UserModulesDir;
             Directory.CreateDirectory(targetDir);
@@ -145,34 +152,41 @@ public static class SkadiUpdaterService
             string targetDll = Path.Combine(targetDir, "MacSkua.Skadi.dll");
             string tmpDll = targetDll + ".tmp";
 
-            onProgress?.Invoke($"Downloading SKADI {release.TagName} ({release.DllSizeBytes / 1024.0:F0} KB)...");
-            byte[] dllBytes = await Http.GetByteArrayAsync(release.DllDownloadUrl, ct).ConfigureAwait(false);
-            if (dllBytes.Length < 4096 || dllBytes[0] != (byte)'M' || dllBytes[1] != (byte)'Z')
-                return (false, false, "Downloaded MacSkua.Skadi.dll failed binary validation.");
-
-            await File.WriteAllBytesAsync(tmpDll, dllBytes, ct).ConfigureAwait(false);
-            if (File.Exists(targetDll))
+            try
             {
-                string backupDll = targetDll + ".bak";
-                try { File.Copy(targetDll, backupDll, overwrite: true); } catch { }
-            }
-            File.Move(tmpDll, targetDll, overwrite: true);
+                onProgress?.Invoke($"Downloading SKADI {release.TagName} ({release.DllSizeBytes / 1024.0:F0} KB)...");
+                byte[] dllBytes = await Http.GetByteArrayAsync(release.DllDownloadUrl, ct).ConfigureAwait(false);
+                if (dllBytes.Length < 4096 || dllBytes[0] != (byte)'M' || dllBytes[1] != (byte)'Z')
+                    return (false, false, "Downloaded MacSkua.Skadi.dll failed binary validation.");
 
-            if (!string.IsNullOrWhiteSpace(release.LicenseDownloadUrl))
+                await File.WriteAllBytesAsync(tmpDll, dllBytes, ct).ConfigureAwait(false);
+                if (File.Exists(targetDll))
+                {
+                    string backupDll = targetDll + ".bak";
+                    try { File.Copy(targetDll, backupDll, overwrite: true); } catch { }
+                }
+                File.Move(tmpDll, targetDll, overwrite: true);
+            }
+            finally
+            {
+                try { if (File.Exists(tmpDll)) File.Delete(tmpDll); } catch { }
+            }
+
+            if (IsAllowedDownloadUrl(release.LicenseDownloadUrl))
             {
                 try
                 {
-                    byte[] licBytes = await Http.GetByteArrayAsync(release.LicenseDownloadUrl, ct).ConfigureAwait(false);
+                    byte[] licBytes = await Http.GetByteArrayAsync(release.LicenseDownloadUrl!, ct).ConfigureAwait(false);
                     await File.WriteAllBytesAsync(Path.Combine(targetDir, "LICENSE-SKADI"), licBytes, ct).ConfigureAwait(false);
                 }
                 catch { }
             }
 
-            if (!string.IsNullOrWhiteSpace(release.CopyrightDownloadUrl))
+            if (IsAllowedDownloadUrl(release.CopyrightDownloadUrl))
             {
                 try
                 {
-                    byte[] copyBytes = await Http.GetByteArrayAsync(release.CopyrightDownloadUrl, ct).ConfigureAwait(false);
+                    byte[] copyBytes = await Http.GetByteArrayAsync(release.CopyrightDownloadUrl!, ct).ConfigureAwait(false);
                     await File.WriteAllBytesAsync(Path.Combine(targetDir, "COPYRIGHT-SKADI.md"), copyBytes, ct).ConfigureAwait(false);
                 }
                 catch { }

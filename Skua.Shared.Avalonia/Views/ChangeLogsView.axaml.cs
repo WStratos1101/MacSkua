@@ -16,6 +16,6 @@ public partial class ChangeLogsView : UserControl
         global::Avalonia.Markup.Xaml.AvaloniaXamlLoader.Load(this);
         DataContext = Ioc.Default.GetRequiredService<ChangeLogsViewModel>();
     }
-
 }
+
 

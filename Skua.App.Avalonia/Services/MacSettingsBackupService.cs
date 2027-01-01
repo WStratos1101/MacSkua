@@ -154,6 +154,7 @@ public static class MacSettingsBackupService
                 ScrubKeysRecursively(profileToWrite, ExcludedSensitiveKeys);
                 if (OperatingSystem.IsMacOS())
                 {
+                    // Keep the target Mac's physical hardware identity accurate while importing SelectedProfile.
                     MacHardwareSnapshot currentHw = MacHardwareProfileService.ProbeHardwareCore();
                     SetPropertyCaseInsensitive(profileToWrite, "ConfirmedArch", MacHardwareProfileService.NormalizeArch(currentHw.DetectedArch));
                     SetPropertyCaseInsensitive(profileToWrite, "HardwareModel", currentHw.ModelIdentifier);

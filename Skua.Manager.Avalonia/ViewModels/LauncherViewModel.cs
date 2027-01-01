@@ -101,9 +101,10 @@ public partial class LauncherViewModel : BotControlViewModelBase, IDisposable
             {
                 ProcessStartInfo startInfo = new(SkuaExecutableLocator.ExecutablePath)
                 {
+                    UseShellExecute = false,
                     WorkingDirectory = SkuaExecutableLocator.WorkingDirectory
                 };
-                foreach (string arg in args)
+                foreach (string arg in Skua.Core.Utils.StartupSecrets.MoveToEnvironment(args, startInfo.Environment))
                     startInfo.ArgumentList.Add(arg);
 
                 Process? proc = Process.Start(startInfo);

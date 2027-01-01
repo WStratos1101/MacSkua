@@ -21,15 +21,21 @@ public class ProcessStartService : IProcessService
     {
         try
         {
+            if (!Skua.Core.Utils.Link.TryGetWebAddress(link, out string safeAddress))
+            {
+                Trace.WriteLine($"[ProcessStartService] Refused to open non-http(s) link '{link}'.");
+                return;
+            }
+
             if (OperatingSystem.IsMacOS())
             {
                 ProcessStartInfo macPs = new("open") { UseShellExecute = false };
-                macPs.ArgumentList.Add(link);
+                macPs.ArgumentList.Add(safeAddress);
                 Process.Start(macPs);
                 return;
             }
 
-            ProcessStartInfo ps = new(link)
+            ProcessStartInfo ps = new(safeAddress)
             {
                 UseShellExecute = true,
                 Verb = "open"
